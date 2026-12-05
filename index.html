@@ -25,9 +25,9 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 48px 20px 32px;
+      padding: 28px 20px 24px;
     }
-    header { text-align: center; margin-bottom: 40px; }
+    header { text-align: center; margin-bottom: 24px; }
     h1 {
       font-size: clamp(2rem, 6vw, 3.25rem);
       font-weight: 800;
@@ -44,12 +44,12 @@
     .game-card {
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: 14px;
       width: 100%;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 11px 24px;
+      border-radius: 14px;
+      padding: 8px 16px;
       text-decoration: none;
       color: inherit;
       transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
@@ -62,8 +62,8 @@
     }
     .game-art {
       flex: 0 0 auto;
-      width: 48px;
-      height: 48px;
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
       background:
         radial-gradient(circle at 32% 28%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 26%),
@@ -71,26 +71,20 @@
       box-shadow: 0 0 28px rgba(176, 77, 255, 0.45);
     }
     .game-info { flex: 1 1 auto; min-width: 0; }
-    .game-info h2 { font-size: 1.3rem; font-weight: 750; letter-spacing: -0.01em; }
-    .game-info p { color: var(--ink-dim); margin-top: 4px; line-height: 1.4; font-size: 0.95rem; }
-    .play-btn {
+    .game-info h2 { font-size: 1.15rem; font-weight: 750; letter-spacing: -0.01em; }
+    .game-info p { color: var(--ink-dim); margin-top: 2px; line-height: 1.35; font-size: 0.88rem; }
+    .game-chev {
       flex: 0 0 auto;
-      background: var(--accent);
-      color: #08202b;
-      font-weight: 800;
-      font-size: 1rem;
-      letter-spacing: 0.04em;
-      border: none;
-      border-radius: 999px;
-      padding: 10px 22px;
-      cursor: pointer;
+      color: var(--ink-dim);
+      font-size: 1.5rem;
+      font-weight: 700;
+      line-height: 1;
+      padding-left: 4px;
     }
-    footer { margin-top: 44px; color: var(--ink-dim); font-size: 0.9rem; }
+    footer { margin-top: 28px; color: var(--ink-dim); font-size: 0.9rem; }
     @media (max-width: 560px) {
-      .game-card { flex-wrap: wrap; }
-      .game-art { width: 36px; height: 36px; }
-      .game-info h2 { font-size: 1.25rem; }
-      .play-btn { width: 100%; }
+      .game-art { width: 32px; height: 32px; }
+      .game-info h2 { font-size: 1.1rem; }
     }
   </style>
 </head>
@@ -109,7 +103,7 @@
         <h2>Orb Sucker</h2>
         <p>Hold to pull shiny orbs in and absorb them. Let go to blast them back out.</p>
       </div>
-      <span class="play-btn">Play</span>
+      <span class="game-chev" aria-hidden="true">›</span>
     </a>
   </main>
   <footer>Built for fun. New games land here as they're made.</footer>
