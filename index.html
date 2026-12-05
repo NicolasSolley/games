@@ -49,7 +49,7 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 22px 24px;
+      padding: 11px 24px;
       text-decoration: none;
       color: inherit;
       transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
@@ -62,8 +62,8 @@
     }
     .game-art {
       flex: 0 0 auto;
-      width: 84px;
-      height: 84px;
+      width: 48px;
+      height: 48px;
       border-radius: 50%;
       background:
         radial-gradient(circle at 32% 28%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 26%),
@@ -71,8 +71,8 @@
       box-shadow: 0 0 28px rgba(176, 77, 255, 0.45);
     }
     .game-info { flex: 1 1 auto; min-width: 0; }
-    .game-info h2 { font-size: 1.5rem; font-weight: 750; letter-spacing: -0.01em; }
-    .game-info p { color: var(--ink-dim); margin-top: 6px; line-height: 1.45; }
+    .game-info h2 { font-size: 1.3rem; font-weight: 750; letter-spacing: -0.01em; }
+    .game-info p { color: var(--ink-dim); margin-top: 4px; line-height: 1.4; font-size: 0.95rem; }
     .play-btn {
       flex: 0 0 auto;
       background: var(--accent);
@@ -82,13 +82,13 @@
       letter-spacing: 0.04em;
       border: none;
       border-radius: 999px;
-      padding: 12px 26px;
+      padding: 10px 22px;
       cursor: pointer;
     }
     footer { margin-top: 44px; color: var(--ink-dim); font-size: 0.9rem; }
     @media (max-width: 560px) {
       .game-card { flex-wrap: wrap; }
-      .game-art { width: 64px; height: 64px; }
+      .game-art { width: 36px; height: 36px; }
       .game-info h2 { font-size: 1.25rem; }
       .play-btn { width: 100%; }
     }
@@ -107,7 +107,7 @@
       <div class="game-art" aria-hidden="true"></div>
       <div class="game-info">
         <h2>Orb Sucker</h2>
-        <p>Hold to pull shiny orbs into your circle and absorb them. Let go to blast them back out — and dodge the spiky red ones.</p>
+        <p>Hold to pull shiny orbs in and absorb them. Let go to blast them back out.</p>
       </div>
       <span class="play-btn">Play</span>
     </a>
