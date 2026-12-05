@@ -234,7 +234,7 @@
          AUDIO — all synthesized with Web Audio, no files.
          ============================================================ */
       var AudioSys = {
-        ctx:null, master:null, muted:false, vac:null, _chirped:false,
+        ctx:null, master:null, vac:null, _chirped:false,
         // prime() builds the context + output chain WITHOUT playing
         // anything. It runs the moment this script parses (see the
         // call right under this object) and adopts the context the
@@ -248,14 +248,13 @@
           if(E && E.ctx){
             this.ctx = E.ctx; this.master = E.master;
             this._chirped = !!E.chirped;
-            if(this.muted && this.master) this.master.gain.value = 0;
             return;
           }
           var AC = window.AudioContext || window.webkitAudioContext;
           if(!AC) return;
           try{ this.ctx = new AC(); }catch(e){ return; }
           this.master = this.ctx.createGain();
-          this.master.gain.value = this.muted ? 0 : 0.5;
+          this.master.gain.value = 0.5;
           var comp = this.ctx.createDynamicsCompressor();
           comp.threshold.value = -18; comp.ratio.value = 6;
           this.master.connect(comp); comp.connect(this.ctx.destination);
@@ -300,10 +299,6 @@
               clearInterval(iv); self._chirp();
             } else { try{ self.ctx.resume(); }catch(e){} }
           }, 120);
-        },
-        setMuted:function(m){
-          this.muted = m;
-          if(this.master) this.master.gain.setTargetAtTime(m?0:0.5, this.ctx.currentTime, 0.03);
         },
         tone:function(freq, freqEnd, dur, type, vol, delay){
           if(!this.ctx) return;
