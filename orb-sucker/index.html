@@ -10,19 +10,22 @@
       // EARLY AUDIO UNLOCK — this tiny script sits in the head on
       // purpose: it is parsed and listening for the first tap long
       // before the ~850KB three.min.js at the end of the body has
-      // finished downloading and the game itself has booted. The old
-      // build only created its AudioContext inside the game's own
-      // pointerdown handler, which doesn't even exist until boot —
-      // so on a slow (GitHub Pages) load, the player's first touches
-      // landed while nothing was listening yet, and the context then
-      // still had to be built and resumed inside a busy gesture
-      // handler: the first audible sound could lag the first touch
-      // by many seconds. Here the very first gesture anywhere
-      // creates the context, kicks it with a silent buffer, resumes
-      // it, and — once it is actually running — plays a short chirp.
-      // The game script adopts this already-running context.
+      // finished downloading and the game itself has booted.
+      // BULLETPROOF RULES (the refresh bug): the AudioContext is
+      // created ONLY inside a real user gesture — never at parse
+      // time. A context born at parse time is born suspended, and
+      // on iPhone/Safari after a refresh such a context can stay
+      // suspended forever, so the game is silent for that whole
+      // load. A context created inside the tap itself starts
+      // running. Every gesture, plus pageshow / visibilitychange
+      // back to visible, resumes the context if it is suspended
+      // and keeps retrying with NO try cap until it is running;
+      // the moment it flips to running the first-touch chirp
+      // plays exactly once. Sound is always on: master gain is
+      // unconditionally 0.5, there is no mute or toggle anywhere.
+      // The game script adopts this context.
       (function(){
-        var E = { ctx:null, master:null, chirped:false };
+        var E = { ctx:null, master:null, chirped:false, _retry:null };
         window.__orbEarlyAudio = E;
         function chirp(){
           if(E.chirped || !E.ctx || E.ctx.state !== 'running') return;
@@ -45,28 +48,84 @@
             })(notes[i], i * 0.05);
           }
         }
-        function unlock(){
+        function stopRetry(){
+          if(E._retry){ clearInterval(E._retry); E._retry = null; }
+        }
+        function startRetry(){
+          // Keep retrying while suspended — deliberately NO try
+          // cap: giving up is exactly how a refresh left the game
+          // silent. The interval clears itself the moment the
+          // context is running (and chirps), or if it is closed.
+          if(E._retry) return;
+          E._retry = setInterval(function(){
+            if(!E.ctx || E.ctx.state === 'closed'){ stopRetry(); return; }
+            if(E.ctx.state === 'running'){ stopRetry(); chirp(); return; }
+            try{ E.ctx.resume(); }catch(e){}
+          }, 150);
+        }
+        function tryResume(){
+          if(!E.ctx) return;
+          if(E.ctx.state === 'running'){ stopRetry(); chirp(); return; }
           try{
-            if(!E.ctx){
-              var AC = window.AudioContext || window.webkitAudioContext;
-              if(!AC) return;
-              E.ctx = new AC();
-              E.master = E.ctx.createGain(); E.master.gain.value = 0.5;
-              var comp = E.ctx.createDynamicsCompressor();
-              comp.threshold.value = -18; comp.ratio.value = 6;
-              E.master.connect(comp); comp.connect(E.ctx.destination);
-            }
+            var p = E.ctx.resume();
+            if(p && p.then) p.then(function(){
+              if(E.ctx && E.ctx.state === 'running'){ stopRetry(); chirp(); }
+            });
+          }catch(e){}
+          startRetry();
+        }
+        function ensureCtx(){
+          if(E.ctx) return true;
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if(!AC) return false;
+          try{ E.ctx = new AC(); }catch(e){ return false; }
+          E.master = E.ctx.createGain(); E.master.gain.value = 0.5;
+          var comp = E.ctx.createDynamicsCompressor();
+          comp.threshold.value = -18; comp.ratio.value = 6;
+          E.master.connect(comp); comp.connect(E.ctx.destination);
+          try{
+            E.ctx.onstatechange = function(){
+              if(E.ctx && E.ctx.state === 'running'){ stopRetry(); chirp(); }
+            };
+          }catch(e){}
+          return true;
+        }
+        function kick(){
+          try{
             var ctx = E.ctx;
             var buf = ctx.createBuffer(1, 1, ctx.sampleRate);
             var src = ctx.createBufferSource(); src.buffer = buf;
             src.connect(ctx.destination); src.start(0);
-            if(ctx.state === 'running') chirp();
-            else { var p = ctx.resume(); if(p && p.then) p.then(chirp); }
           }catch(e){}
         }
+        // Gesture path: the ONLY place a context is ever created.
+        function unlock(){
+          try{
+            if(!ensureCtx()) return;
+            kick();
+            tryResume();
+          }catch(e){}
+        }
+        // Non-gesture wake (pageshow / back to visible / focus):
+        // resume an existing context, but NEVER create one here —
+        // creation stays gesture-only so no context is ever born
+        // suspended outside a tap.
+        function resumeOnly(){
+          try{
+            if(!E.ctx) return;
+            kick();
+            tryResume();
+          }catch(e){}
+        }
+        E.unlock = unlock; E.resumeOnly = resumeOnly;
         ['pointerdown','touchstart','touchend','mousedown','click','keydown'].forEach(function(ev){
           window.addEventListener(ev, unlock, { capture:true, passive:true });
         });
+        document.addEventListener('visibilitychange', function(){
+          if(!document.hidden) resumeOnly();
+        });
+        window.addEventListener('pageshow', resumeOnly);
+        window.addEventListener('focus', resumeOnly);
       })();
     </script>
     <style>
@@ -234,30 +293,75 @@
          AUDIO — all synthesized with Web Audio, no files.
          ============================================================ */
       var AudioSys = {
-        ctx:null, master:null, vac:null, _chirped:false,
-        // prime() builds the context + output chain WITHOUT playing
-        // anything. It runs the moment this script parses (see the
-        // call right under this object) and adopts the context the
-        // tiny head script may have already created and unlocked on
-        // an early tap — so when the player first touches, the
-        // expensive setup is long done and init() only has to
-        // resume() and play: sound on the very first touch.
-        prime:function(){
-          if(this.ctx) return;
+        ctx:null, master:null, vac:null, _chirped:false, _retry:null,
+        // _adopt() NEVER creates a context: it only picks up the
+        // one the head script created inside a real gesture. The
+        // old prime() created a context at parse time; on
+        // iPhone/Safari after a refresh that context was born
+        // suspended and could never be resumed, leaving the whole
+        // load silent. Creation now happens ONLY in _ensureCtx(),
+        // which is only ever called from init() — i.e. from inside
+        // a user gesture — so every load, refresh included, gets a
+        // fresh context born inside the player's first tap.
+        // Sound is always on: master gain is unconditionally 0.5
+        // and there is no mute flag or toggle anywhere.
+        _adopt:function(){
+          if(this.ctx) return true;
           var E = window.__orbEarlyAudio;
           if(E && E.ctx){
             this.ctx = E.ctx; this.master = E.master;
-            this._chirped = !!E.chirped;
-            return;
+            if(E.chirped) this._chirped = true;
+            return true;
           }
+          return false;
+        },
+        _ensureCtx:function(){
+          if(this._adopt()) return true;
           var AC = window.AudioContext || window.webkitAudioContext;
-          if(!AC) return;
-          try{ this.ctx = new AC(); }catch(e){ return; }
+          if(!AC) return false;
+          try{ this.ctx = new AC(); }catch(e){ return false; }
           this.master = this.ctx.createGain();
           this.master.gain.value = 0.5;
           var comp = this.ctx.createDynamicsCompressor();
           comp.threshold.value = -18; comp.ratio.value = 6;
           this.master.connect(comp); comp.connect(this.ctx.destination);
+          var E = window.__orbEarlyAudio;
+          if(E && !E.ctx){ E.ctx = this.ctx; E.master = this.master; }
+          var self = this;
+          try{
+            this.ctx.onstatechange = function(){
+              if(self.ctx && self.ctx.state === 'running'){ self._stopRetry(); self._chirp(); }
+            };
+          }catch(e){}
+          return true;
+        },
+        _stopRetry:function(){
+          if(this._retry){ clearInterval(this._retry); this._retry = null; }
+        },
+        _startRetry:function(){
+          // Retry resume() forever while suspended — NO try cap.
+          // The old 12-try cap could give up mid-refresh-recovery
+          // and leave the game silent until the next lucky tap.
+          if(this._retry) return;
+          var self = this;
+          this._retry = setInterval(function(){
+            self._adopt();
+            if(!self.ctx || self.ctx.state === 'closed'){ self._stopRetry(); return; }
+            if(self.ctx.state === 'running'){ self._stopRetry(); self._chirp(); return; }
+            try{ self.ctx.resume(); }catch(e){}
+          }, 150);
+        },
+        _tryResume:function(){
+          if(!this.ctx) return;
+          if(this.ctx.state === 'running'){ this._stopRetry(); this._chirp(); return; }
+          var self = this;
+          try{
+            var p = this.ctx.resume();
+            if(p && p.then) p.then(function(){
+              if(self.ctx && self.ctx.state === 'running'){ self._stopRetry(); self._chirp(); }
+            });
+          }catch(e){}
+          this._startRetry();
         },
         _unlockBuffer:function(){
           // one silent sample through the destination — the classic
@@ -281,24 +385,22 @@
           this.tone(523.25, 783.99, 0.16, 'triangle', 0.3, 0.01);
           this.tone(1046.5, null, 0.12, 'sine', 0.14, 0.06);
         },
+        // init() is the GESTURE entry point: create (inside this
+        // gesture only) if needed, kick, and resume with endless
+        // retry until running. Every pointer/key handler calls it.
         init:function(){
-          this.prime();
+          if(!this._ensureCtx()) return;
+          this._unlockBuffer();
+          this._tryResume();
+        },
+        // resumeOnly() is the NON-gesture wake (visibilitychange /
+        // pageshow / focus): resume an existing context with the
+        // same endless retry, but never create one here.
+        resumeOnly:function(){
+          this._adopt();
           if(!this.ctx) return;
           this._unlockBuffer();
-          if(this.ctx.state === 'running'){ this._chirp(); return; }
-          var self = this;
-          try{
-            var p = this.ctx.resume();
-            if(p && p.then) p.then(function(){ self._chirp(); });
-          }catch(e){}
-          // belt and braces: if resume()'s promise never settles
-          // (some iOS builds), poll briefly until it is running
-          var tries = 0;
-          var iv = setInterval(function(){
-            if(!self.ctx || self.ctx.state === 'running' || ++tries > 12){
-              clearInterval(iv); self._chirp();
-            } else { try{ self.ctx.resume(); }catch(e){} }
-          }, 120);
+          this._tryResume();
         },
         tone:function(freq, freqEnd, dur, type, vol, delay){
           if(!this.ctx) return;
@@ -366,7 +468,17 @@
           for(var i=0;i<notes.length;i++) this.tone(notes[i], notes[i]*0.94, 0.3, 'triangle', 0.3, i*0.13);
         },
         vacStart:function(){
+          // Adopt a gesture-created context if the head script made
+          // one first. Deliberately NO check on ctx.state: if the
+          // context is still suspended when the hold begins, the hum
+          // oscillators are created and started anyway — currentTime
+          // is frozen while suspended, so they simply begin sounding
+          // the instant the endless-retry resume flips the context
+          // to running. Gating creation on "already running" is what
+          // used to swallow the hum after a refresh.
+          this._adopt();
           if(!this.ctx || this.vac) return;
+          if(this.ctx.state !== 'running') this._tryResume();
           var ctx = this.ctx;
           // Aura hum: a soft chord of pure sines (root, fifth, octave, major
           // third, fifth) breathing through a gentle lowpass — a calm glow
@@ -446,17 +558,20 @@
         }
       };
 
-      // Build the audio chain NOW, at parse time — not lazily inside
-      // the first pointerdown, where creating an AudioContext plus
-      // its compressor chain on a main thread busy with WebGL added
-      // its own delay before the first sound could play. And listen
-      // for the first gesture on the whole window in the capture
-      // phase, so a tap anywhere unlocks audio even if it lands
-      // before the game-canvas handlers inside boot() exist.
-      AudioSys.prime();
+      // NO audio setup at parse time — creating the AudioContext
+      // here is what broke sound after every refresh on iOS (a
+      // parse-time context is born suspended and may never resume).
+      // Just adopt a context if the head script's gesture listener
+      // already made one, and listen in the capture phase so every
+      // gesture anywhere creates/resumes via init(), even a tap
+      // that lands before the game-canvas handlers inside boot()
+      // exist. pageshow / visibility wakes resume without creating.
+      AudioSys._adopt();
       ['pointerdown','touchstart','touchend','mousedown','click','keydown'].forEach(function(ev){
         window.addEventListener(ev, function(){ AudioSys.init(); }, { capture:true, passive:true });
       });
+      window.addEventListener('pageshow', function(){ AudioSys.resumeOnly(); });
+      window.addEventListener('focus', function(){ AudioSys.resumeOnly(); });
 
       /* ============================================================
          THREE SETUP — runs at DOMContentLoaded: this script sits
@@ -1320,8 +1435,9 @@
 
       document.addEventListener('visibilitychange', function(){
         if(document.hidden) setHolding(false);
-        else AudioSys.init(); // tab visible again: wake a suspended context back up
+        else AudioSys.resumeOnly(); // visible again (incl. after a refresh restore): resume the existing context, never create one outside a gesture
       });
+      window.addEventListener('pageshow', function(){ AudioSys.resumeOnly(); });
 
       /* ============================================================
          EXHALE — releasing the breath pops it: a shockwave blooms out
