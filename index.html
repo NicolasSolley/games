@@ -96,8 +96,11 @@
   <main>
     <!-- To add a game: copy this <a> block, change the href to the game's
          folder (which must contain its own index.html), and update the
-         name, description, and art. One folder per game. -->
-    <a class="game-card" href="orb-sucker/">
+         name, description, and art. One folder per game.
+         The ?v= query is a cache-buster: bump it to the game's latest
+         commit short SHA on every game push, so phones fetch the new
+         game instead of serving their cached old copy. -->
+    <a class="game-card" href="orb-sucker/?v=fc0ba0cc">
       <div class="game-art" aria-hidden="true"></div>
       <div class="game-info">
         <h2>Orb Sucker</h2>
