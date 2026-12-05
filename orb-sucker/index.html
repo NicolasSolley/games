@@ -177,11 +177,20 @@
           var AC = window.AudioContext || window.webkitAudioContext;
           if(!AC) return;
           this.ctx = new AC();
+          if(this.ctx.state==='suspended') this.ctx.resume();
           this.master = this.ctx.createGain();
           this.master.gain.value = this.muted ? 0 : 0.5;
           var comp = this.ctx.createDynamicsCompressor();
           comp.threshold.value = -18; comp.ratio.value = 6;
           this.master.connect(comp); comp.connect(this.ctx.destination);
+          // Unlock blip: init() only ever runs inside a user gesture
+          // (pointerdown/up, button tap), and iOS only unlocks Web
+          // Audio inside one — so play a short, clearly audible chirp
+          // right now. If the player hears it, sound is on; it also
+          // forces the freshly created context out of its suspended
+          // state on stubborn browsers.
+          this.tone(523.25, 783.99, 0.14, 'triangle', 0.22);
+          this.tone(1046.5, null, 0.1, 'sine', 0.1, 0.05);
         },
         setMuted:function(m){
           this.muted = m;
@@ -325,8 +334,12 @@
       };
 
       /* ============================================================
-         THREE SETUP — deferred until after window load so heavy
-         WebGL/PMREM init never blocks DOMContentLoaded.
+         THREE SETUP — runs at DOMContentLoaded: this script sits
+         at the end of the body and three.min.js is already loaded,
+         so there is no reason to wait for the window load event
+         (fonts, icon, etc.) before the first frame. Boot is fast,
+         but deferred just past parsing so the heavy WebGL/PMREM
+         init never blocks the document from finishing loading.
          ============================================================ */
       function boot(){
       var BOUNDS = { x:7.4, zBack:-13, zFront:10.5, xFront:7.4, xBack:9.0 };
@@ -341,7 +354,7 @@
       }
       var canvas = document.getElementById('scene');
       var renderer = new THREE.WebGLRenderer({ canvas:canvas, antialias:true, powerPreference:'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.25));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 0.92;
 
@@ -776,7 +789,7 @@
         emissive:0xff0f2a, emissiveIntensity:0.55,
         envMapIntensity:0.4
       });
-      var orbGeo = new THREE.SphereGeometry(0.36, 36, 24);
+      var orbGeo = new THREE.SphereGeometry(0.36, 20, 14);
       // spikes for the red orbs — bigger now, along with everything else
       var spikeGeo = new THREE.ConeGeometry(0.11, 0.44, 6);
       var spikeMat = new THREE.MeshStandardMaterial({ color:0xa31226, roughness:0.4, metalness:0.1, flatShading:true, emissive:0xff1a30, emissiveIntensity:0.3 });
@@ -999,7 +1012,13 @@
       }
       renderHearts();
 
+      var hudGood = -1, hudLevel = -1;
       function updateHUD(){
+        // DOM writes only when a value actually changed — this runs
+        // every frame from the main loop, and redundant textContent
+        // writes were a steady per-frame cost for zero visual change
+        if(goodLeft === hudGood && level === hudLevel) return;
+        hudGood = goodLeft; hudLevel = level;
         orbsCountEl.textContent = goodLeft;
         levelLabelEl.textContent = 'LEVEL ' + level;
       }
@@ -1146,6 +1165,9 @@
         pointerToWorld(e.clientX, e.clientY, vortexTarget);
       });
       function endPointer(){
+        // releasing is also a gesture — a second chance to create /
+        // resume the AudioContext if the press somehow didn't
+        AudioSys.init();
         pointerActive = false;
         setHolding(false);
       }
@@ -1173,6 +1195,7 @@
 
       document.addEventListener('visibilitychange', function(){
         if(document.hidden) setHolding(false);
+        else AudioSys.init(); // tab visible again: wake a suspended context back up
       });
 
       /* ============================================================
@@ -1190,7 +1213,7 @@
         // finger, and orbs caught under the finger must still launch
         // from where the player actually released
         var lx = (vortexPos.x + vortexTarget.x) * 0.5, lz = (vortexPos.z + vortexTarget.z) * 0.5;
-        var launched = 0, maxDepthSeen = 0;
+        var launched = 0;
         for(var i=0;i<orbs.length;i++){
           var orb = orbs[i];
           if(orb.dead) continue;
@@ -1202,36 +1225,34 @@
           // (generous radius so moving the circle and letting go works)
           var caught = orb.inWind || dNow < effR * 1.15;
           if(!caught) continue;
-          // HOW FAR IN DID IT GET? windMinDist is the closest it ever
-          // got to the centre during this hold; windDepth already
-          // folds that in. An orb that only brushed the edge barely
-          // moves; one dragged deep toward the circle flies across
-          // the field — that is the whole tool for shoving orbs
-          // around the screen and away from the reds.
-          var deepest = Math.min(orb.windMinDist, dNow);
-          var depthIn = Math.max(orb.windDepth || 0, Math.max(0, 1 - deepest / 7));
-          depthIn = Math.max(0.12, Math.min(1, depthIn));
-          if(depthIn > maxDepthSeen) maxDepthSeen = depthIn;
           if(dNow < 0.05){ var a = Math.random()*Math.PI*2; dx = Math.cos(a); dz = Math.sin(a); dNow = 1; }
-          // replace inward suction velocity with the outward launch —
+          // EVERY caught orb launches with the exact same strength —
+          // good and red alike, no matter how deep the wind dragged
+          // it. (The old code scaled the impulse by catch depth:
+          // goods that got dragged deep were absorbed before release,
+          // so the surviving goods were all shallow and barely moved,
+          // while reds — never absorbed — converged deep and flew.
+          // Equal scatter for everything is the whole game: you can't
+          // fling a red away without flinging your goods away too.)
+          // Replace inward suction velocity with the outward launch —
           // caught orbs were moving TOWARD the circle, so merely
-          // adding an impulse (the old way) cancelled out and they
-          // went nowhere, especially while the circle was moving
+          // adding an impulse would cancel out and they'd go nowhere,
+          // especially while the circle was moving.
           var ang = Math.atan2(dz, dx) + (Math.random()*2-1) * 0.22;
-          var imp = (3.2 + depthIn * depthIn * 17 + depthIn * 5) * power;
+          var imp = 16 * power;
           orb.vel.x = Math.cos(ang) * imp;
           orb.vel.z = Math.sin(ang) * imp;
-          orb.scatterT = 0.9 + depthIn * 1.6 + Math.random()*0.3; // deeper = longer pinball flight
+          orb.scatterT = 1.7 + Math.random()*0.3; // same pinball flight time for all
           orb.warned = false; // the pop buys a fresh beat before warnings
           orb.inWind = false; orb.windDepth = 0; orb.windMinDist = 999;
           launched++;
         }
         if(launched > 0){
-          AudioSys.exhale(0.7 + maxDepthSeen * 0.6);
-          pulseRing(vortexPos, 0xbdfaff, 3 + maxDepthSeen * 2.6);
+          AudioSys.exhale(1.15);
+          pulseRing(vortexPos, 0xbdfaff, 5.2);
           burst(vortexPos, 0x9df4ff, 26, 4.2 * power, 0.55, 0.4, 0.6);
           burst(vortexPos, 0xffffff, 10, 3 * power, 0.4, 0.4, 0.4);
-          if(!REDUCED) shake = Math.min(0.3, shake + 0.06 + maxDepthSeen * 0.1);
+          if(!REDUCED) shake = Math.min(0.3, shake + 0.16);
           vibrate(16);
         }
       }
@@ -1309,7 +1330,7 @@
           if(lockout > 0) lockout -= dt;
           if(comboTimer > 0){ comboTimer -= dt; if(comboTimer <= 0) combo = 0; }
 
-          if(((levelTime*10)|0) % 10 === 0) updateHUD();
+          if(playing) updateHUD();
         }
 
         // vortex presence
@@ -1384,6 +1405,10 @@
         updateWind(rawDt, wantVortex);
 
         // orbs
+        // the perspective reference distance is the same for every
+        // orb this frame — compute it once, not once per orb
+        tmpV.set(0, 0, -1);
+        var camRefDist = camera.position.distanceTo(tmpV);
         for(var oi = orbs.length-1; oi >= 0; oi--){
           var orb = orbs[oi];
           if(orb.dead){ orbs.splice(oi,1); continue; }
@@ -1400,8 +1425,7 @@
           // smaller, so each orb is scaled in exact proportion to its
           // distance from the camera — an orb at the back of the field
           // now renders exactly as big as one at the front.
-          tmpV.set(0, 0, -1);
-          var persp = pos.distanceTo(camera.position) / camera.position.distanceTo(tmpV);
+          var persp = pos.distanceTo(camera.position) / camRefDist;
           orb.group.scale.setScalar(Math.max(0.01, orb.spawnEase * persp));
           orb.pulse += rawDt*3;
           if(orb.collideT > 0) orb.collideT = Math.max(0, orb.collideT - rawDt);
@@ -1583,8 +1607,14 @@
       startGame(true);
       } // end boot()
 
-      if(document.readyState === 'complete') boot();
-      else window.addEventListener('load', boot);
+      // Boot at DOMContentLoaded, not window load: the DOM above
+      // this script is already parsed and three.min.js already
+      // executed, so the game starts the instant the document is
+      // ready — without waiting on fonts, the icon, or any other
+      // load-event stragglers, and without the heavy WebGL init
+      // blocking the parser from finishing the document.
+      if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+      else boot();
     })();
     </script>
   </body>
