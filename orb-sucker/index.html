@@ -172,6 +172,21 @@
       #hearts .lost svg{ filter:none; opacity:.28; }
       #hearts .lost path{ fill:#5a6b7a !important; }
 
+      /* hold multiplier — big at the top-center, only visible while a
+         single hold is building it (x2 and up); the pop/grow animation
+         is driven from JS on the inner span so this wrap can stay
+         centered */
+      #mult-wrap{
+        position:absolute; top:calc(env(safe-area-inset-top,0px) + 46px); left:50%;
+        transform:translateX(-50%); z-index:6; pointer-events:none;
+        opacity:0; transition:opacity .15s ease;
+      }
+      #mult{
+        display:block; font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;
+        font-weight:700; font-size:clamp(38px,11vw,58px); line-height:1; color:var(--cyan);
+        text-shadow:0 0 22px rgba(46,230,255,.8), 0 3px 10px rgba(0,0,0,.65);
+      }
+
       /* danger vignette + hit flash */
       #danger{
         position:absolute; inset:0; pointer-events:none; z-index:3; opacity:0;
@@ -263,6 +278,8 @@
         </div>
         <div id="hearts"></div>
       </div>
+
+      <div id="mult-wrap"><span id="mult">×2</span></div>
 
       <div id="floaters"></div>
 
@@ -1077,10 +1094,12 @@
           else if(side===2){ x=(Math.random()*2-1)*(BOUNDS.x-0.8); z=BOUNDS.zBack-0.6; }
           else { x=(Math.random()*2-1)*(BOUNDS.x-0.8); z=BOUNDS.zFront+0.6; }
         } else {
-          x = (Math.random()*2-1)*(BOUNDS.x-0.8);
-          z = (Math.random()*2-1)*(BOUNDS.zFront-0.7);
-          if(Math.hypot(x,z) < 1.6){ x += 2.2; }
-          if(x > BOUNDS.x-0.5) x = BOUNDS.x-0.5;
+          // random anywhere in the FULL field — the whole depth from
+          // the back rail to the front rail, and the whole width the
+          // trapezoid allows at that depth — never a center cluster
+          z = (BOUNDS.zBack + 0.7) + Math.random()*((BOUNDS.zFront - BOUNDS.zBack) - 1.4);
+          var limF = Math.max(1.2, xLimitAt(z) - 0.7);
+          x = (Math.random()*2-1)*limF;
         }
         var baseY = -0.7 + Math.random()*1.6;
         group.position.set(x, baseY, z);
@@ -1104,29 +1123,37 @@
         orbs = [];
       }
 
-      // Spread-out spawn spots: the field is cut into a shuffled grid and
-      // each orb gets its own cell (with a little jitter), so orbs always
-      // start scattered across different areas of the screen instead of
-      // clustering in one lucky pile — the player has to travel for them.
+      // Spread-out spawn spots: every orb starts somewhere in the
+      // FULL playfield — the whole width and the whole depth inside
+      // the guard rails, edges included, never bunched in the center.
+      // Each spot is picked by best-candidate sampling: throw a batch
+      // of random points anywhere in the field and keep the one
+      // furthest from every spot already placed. That guarantees real
+      // minimum separation (no overlapping spawns) and coverage that
+      // fills the whole screen — and as later levels add more orbs,
+      // the same rule just packs them fuller across the same full
+      // field instead of piling them up in the middle.
       function spreadSpots(n){
-        var cols = Math.max(2, Math.ceil(Math.sqrt(n * 1.7)));
-        var rows = Math.max(2, Math.ceil(n / cols));
-        var cells = [];
-        for(var i=0;i<cols*rows;i++) cells.push(i);
-        for(var s=cells.length-1;s>0;s--){
-          var j = (Math.random()*(s+1))|0, t = cells[s]; cells[s] = cells[j]; cells[j] = t;
-        }
-        var x0 = -(BOUNDS.x - 0.55), z0 = BOUNDS.zBack + 0.55;
-        var cw = (BOUNDS.x - 0.55) * 2 / cols, cd = ((BOUNDS.zFront - BOUNDS.zBack) - 1.1) / rows;
+        var zMin = BOUNDS.zBack + 0.6;
+        var zMax = BOUNDS.zFront - 0.6;
         var spots = [];
         for(var k=0;k<n;k++){
-          var cell = cells[k];
-          var cx = x0 + ((cell % cols) + 0.5) * cw;
-          var cz = z0 + (((cell / cols)|0) + 0.5) * cd;
-          spots.push({
-            x: cx + (Math.random()*2-1) * cw * 0.27,
-            z: cz + (Math.random()*2-1) * cd * 0.27
-          });
+          var best = null, bestScore = -1;
+          var tries = (k === 0) ? 1 : 28;
+          for(var t=0;t<tries;t++){
+            var z = zMin + Math.random() * (zMax - zMin);
+            var lim = Math.max(1.2, xLimitAt(z) - 0.6);
+            var x = (Math.random()*2-1) * lim;
+            if(k === 0){ best = { x:x, z:z }; break; }
+            var minD = Infinity;
+            for(var s=0;s<spots.length;s++){
+              var dx = x - spots[s].x, dz = z - spots[s].z;
+              var d = Math.sqrt(dx*dx + dz*dz);
+              if(d < minD) minD = d;
+            }
+            if(minD > bestScore){ bestScore = minD; best = { x:x, z:z }; }
+          }
+          spots.push(best);
         }
         return spots;
       }
@@ -1229,6 +1256,7 @@
       var level = 1, totalPopped = 0;
       var hearts = 3, goodLeft = 0, levelTime = 0, totalTime = 0;
       var combo = 0, comboTimer = 0;
+      var holdStreak = 0; // good orbs sucked up in the CURRENT hold — drives the multiplier
       var holding = false, lockout = 0, invulnFlash = 0;
       var redTimer = 3, redAlive = 0, shake = 0, timeScale = 1, slowmo = 0;
       var elapsed = 0, started = false;
@@ -1238,6 +1266,8 @@
       var orbsCountEl = document.getElementById('orbs-count');
       var levelLabelEl = document.getElementById('level-label');
       var heartsEl = document.getElementById('hearts');
+      var multWrapEl = document.getElementById('mult-wrap');
+      var multEl = document.getElementById('mult');
       var dangerEl = document.getElementById('danger');
       var flashEl = document.getElementById('flash');
       var floatersEl = document.getElementById('floaters');
@@ -1261,6 +1291,43 @@
         hudGood = goodLeft; hudLevel = level;
         orbsCountEl.textContent = goodLeft;
         levelLabelEl.textContent = 'LEVEL ' + level;
+      }
+
+      /* ============================================================
+         HOLD MULTIPLIER — purely a display: every good orb sucked
+         up during one continuous hold raises it (first orb = ×2,
+         then ×3, ×4, …). It pops and grows a little with each orb
+         and shifts color as it climbs — cyan, then gold, then pink,
+         then hot orange. The main loop hides and resets it the
+         moment the hold ends, so it only ever shows while a hold
+         is building it above ×1.
+         ============================================================ */
+      function multColor(m){
+        if(m >= 10) return '#ff7a1a';
+        if(m >= 7) return '#ff2fae';
+        if(m >= 4) return '#ffd23f';
+        return '#2ee6ff';
+      }
+      function showMult(){
+        var m = holdStreak + 1;
+        var col = multColor(m);
+        multEl.textContent = '×' + m;
+        multEl.style.color = col;
+        multEl.style.textShadow = '0 0 22px ' + col + ', 0 3px 10px rgba(0,0,0,.65)';
+        multWrapEl.style.opacity = '1';
+        // grows a little with every orb, capped so a huge chain
+        // still fits the top of the screen
+        var rest = 1 + Math.min(0.35, (m - 2) * 0.035);
+        multEl.style.transform = 'scale(' + rest + ')';
+        if(!REDUCED && multEl.animate){
+          multEl.animate(
+            [{ transform:'scale(' + (rest * 1.5) + ')' }, { transform:'scale(' + rest + ')' }],
+            { duration:230, easing:'cubic-bezier(.2,2.2,.4,1)' }
+          );
+        }
+      }
+      function hideMult(){
+        multWrapEl.style.opacity = '0';
       }
 
       var floaters = [];
@@ -1505,6 +1572,7 @@
         removeOrb(orb);
         goodLeft--; totalPopped++;
         combo++; comboTimer = 2.5;
+        holdStreak++; showMult(); // this hold's chain just grew — bump the multiplier
         burst(orb.group.position, orb.hex, 22 + Math.min(18, combo), 3.6, 0.6, 1.2, 0.8);
         pulseRing(vortexPos, orb.hex, 1.6);
         AudioSys.pop(combo);
@@ -1585,6 +1653,18 @@
         // you hold the faster it sucks EVERYTHING in, reds included:
         // let go before it gets too big, or it drags a red into you.
         if(wantVortex) holdTime += rawDt; else holdTime = 0;
+        // HOLD-TO-COLLECT: suction and absorption only switch on
+        // once the player has been holding for a short moment
+        // (300ms). A quick tap — even one landing right on an orb —
+        // collects nothing at all: the circle can appear under the
+        // finger, but it pulls nothing and swallows nothing until
+        // the hold has lasted. Chasing orbs by holding and moving
+        // is untouched once the ramp has passed.
+        var suckActive = wantVortex && holdTime >= 0.3;
+        // the multiplier lives and dies with the hold: the moment
+        // the player lets go (or a red pops the circle, which also
+        // ends the hold) it resets to nothing for the next hold
+        if(!holding && holdStreak > 0){ holdStreak = 0; hideMult(); }
         if(exhaleT > 0) exhaleT = Math.max(0, exhaleT - rawDt*2.6);
         breathF = 1 + 1.6 * (1 - Math.exp(-holdTime * 0.68)); // a little slower than before (was 0.95)
         var breathWave = 1 + Math.sin(elapsed * 1.7) * 0.03 * Math.min(1, holdTime);
@@ -1673,7 +1753,7 @@
 
           tmpV.copy(vortexPos).sub(pos); tmpV.y = 0;
           var dist = tmpV.length();
-          var inSuction = wantVortex && dist < effR && orb.spawnT >= 0.6;
+          var inSuction = suckActive && dist < effR && orb.spawnT >= 0.6;
 
           if(orb.kind === 'red' && wantVortex && dist < nearestRedDist) nearestRedDist = dist;
 
@@ -1740,7 +1820,7 @@
                 // while the circle is up, everything on the field also
                 // starts sliding toward it — a gentle draw from any
                 // distance, on top of the strong spiral inside the reach
-                if(wantVortex && orb.spawnT >= 0.6){
+                if(suckActive && orb.spawnT >= 0.6){
                   tmpV.normalize();
                   orb.vel.addScaledVector(tmpV, 3.4*dt);
                 }
@@ -1773,7 +1853,7 @@
             // absorption — the gulp radius grows with the circle, so
             // an over-expanded circle swallows reds from further
             // away too: size is power and danger at once
-            if(wantVortex && orb.spawnT >= 0.6){
+            if(suckActive && orb.spawnT >= 0.6){
               var dFull = pos.distanceTo(vortex.position);
               if(dFull < 0.9 * breathF){
                 if(orb.kind === 'good') absorbGood(orb); else absorbRed(orb);
