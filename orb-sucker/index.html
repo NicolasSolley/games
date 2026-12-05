@@ -6,6 +6,69 @@
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Orb Sucker</title>
+    <script>
+      // EARLY AUDIO UNLOCK — this tiny script sits in the head on
+      // purpose: it is parsed and listening for the first tap long
+      // before the ~850KB three.min.js at the end of the body has
+      // finished downloading and the game itself has booted. The old
+      // build only created its AudioContext inside the game's own
+      // pointerdown handler, which doesn't even exist until boot —
+      // so on a slow (GitHub Pages) load, the player's first touches
+      // landed while nothing was listening yet, and the context then
+      // still had to be built and resumed inside a busy gesture
+      // handler: the first audible sound could lag the first touch
+      // by many seconds. Here the very first gesture anywhere
+      // creates the context, kicks it with a silent buffer, resumes
+      // it, and — once it is actually running — plays a short chirp.
+      // The game script adopts this already-running context.
+      (function(){
+        var E = { ctx:null, master:null, chirped:false };
+        window.__orbEarlyAudio = E;
+        function chirp(){
+          if(E.chirped || !E.ctx || E.ctx.state !== 'running') return;
+          E.chirped = true;
+          var ctx = E.ctx, t = ctx.currentTime + 0.01;
+          var notes = [[523.25, 783.99, 0.16, 'triangle', 0.30], [1046.5, null, 0.12, 'sine', 0.14]];
+          for(var i=0;i<notes.length;i++){
+            (function(n, dt){
+              try{
+                var o = ctx.createOscillator(), g = ctx.createGain();
+                var t0 = t + dt;
+                o.type = n[3]; o.frequency.setValueAtTime(n[0], t0);
+                if(n[1]) o.frequency.exponentialRampToValueAtTime(n[1], t0 + n[2]);
+                g.gain.setValueAtTime(0, t0);
+                g.gain.linearRampToValueAtTime(n[4], t0 + 0.008);
+                g.gain.exponentialRampToValueAtTime(0.0001, t0 + n[2]);
+                o.connect(g); g.connect(E.master);
+                o.start(t0); o.stop(t0 + n[2] + 0.05);
+              }catch(e){}
+            })(notes[i], i * 0.05);
+          }
+        }
+        function unlock(){
+          try{
+            if(!E.ctx){
+              var AC = window.AudioContext || window.webkitAudioContext;
+              if(!AC) return;
+              E.ctx = new AC();
+              E.master = E.ctx.createGain(); E.master.gain.value = 0.5;
+              var comp = E.ctx.createDynamicsCompressor();
+              comp.threshold.value = -18; comp.ratio.value = 6;
+              E.master.connect(comp); comp.connect(E.ctx.destination);
+            }
+            var ctx = E.ctx;
+            var buf = ctx.createBuffer(1, 1, ctx.sampleRate);
+            var src = ctx.createBufferSource(); src.buffer = buf;
+            src.connect(ctx.destination); src.start(0);
+            if(ctx.state === 'running') chirp();
+            else { var p = ctx.resume(); if(p && p.then) p.then(chirp); }
+          }catch(e){}
+        }
+        ['pointerdown','touchstart','touchend','mousedown','click','keydown'].forEach(function(ev){
+          window.addEventListener(ev, unlock, { capture:true, passive:true });
+        });
+      })();
+    </script>
     <style>
       :root{
         --bg:#14082b;
@@ -171,26 +234,72 @@
          AUDIO — all synthesized with Web Audio, no files.
          ============================================================ */
       var AudioSys = {
-        ctx:null, master:null, muted:false, vac:null,
-        init:function(){
-          if(this.ctx){ if(this.ctx.state==='suspended') this.ctx.resume(); return; }
+        ctx:null, master:null, muted:false, vac:null, _chirped:false,
+        // prime() builds the context + output chain WITHOUT playing
+        // anything. It runs the moment this script parses (see the
+        // call right under this object) and adopts the context the
+        // tiny head script may have already created and unlocked on
+        // an early tap — so when the player first touches, the
+        // expensive setup is long done and init() only has to
+        // resume() and play: sound on the very first touch.
+        prime:function(){
+          if(this.ctx) return;
+          var E = window.__orbEarlyAudio;
+          if(E && E.ctx){
+            this.ctx = E.ctx; this.master = E.master;
+            this._chirped = !!E.chirped;
+            if(this.muted && this.master) this.master.gain.value = 0;
+            return;
+          }
           var AC = window.AudioContext || window.webkitAudioContext;
           if(!AC) return;
-          this.ctx = new AC();
-          if(this.ctx.state==='suspended') this.ctx.resume();
+          try{ this.ctx = new AC(); }catch(e){ return; }
           this.master = this.ctx.createGain();
           this.master.gain.value = this.muted ? 0 : 0.5;
           var comp = this.ctx.createDynamicsCompressor();
           comp.threshold.value = -18; comp.ratio.value = 6;
           this.master.connect(comp); comp.connect(this.ctx.destination);
-          // Unlock blip: init() only ever runs inside a user gesture
-          // (pointerdown/up, button tap), and iOS only unlocks Web
-          // Audio inside one — so play a short, clearly audible chirp
-          // right now. If the player hears it, sound is on; it also
-          // forces the freshly created context out of its suspended
-          // state on stubborn browsers.
-          this.tone(523.25, 783.99, 0.14, 'triangle', 0.22);
-          this.tone(1046.5, null, 0.1, 'sine', 0.1, 0.05);
+        },
+        _unlockBuffer:function(){
+          // one silent sample through the destination — the classic
+          // iOS gesture-unlock kick
+          try{
+            var buf = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+            var src = this.ctx.createBufferSource();
+            src.buffer = buf; src.connect(this.ctx.destination); src.start(0);
+          }catch(e){}
+        },
+        _chirp:function(){
+          if(this._chirped || !this.ctx || this.ctx.state !== 'running') return;
+          this._chirped = true;
+          var E = window.__orbEarlyAudio; if(E) E.chirped = true;
+          // Scheduled a hair in the future, only AFTER the context
+          // is confirmed running. The old code scheduled its chirp
+          // while the context was still suspended (resume() is
+          // async) and iOS silently dropped those oscillators —
+          // the first touch made no sound at all, and audio only
+          // seemed to "arrive" much later, on some later gesture.
+          this.tone(523.25, 783.99, 0.16, 'triangle', 0.3, 0.01);
+          this.tone(1046.5, null, 0.12, 'sine', 0.14, 0.06);
+        },
+        init:function(){
+          this.prime();
+          if(!this.ctx) return;
+          this._unlockBuffer();
+          if(this.ctx.state === 'running'){ this._chirp(); return; }
+          var self = this;
+          try{
+            var p = this.ctx.resume();
+            if(p && p.then) p.then(function(){ self._chirp(); });
+          }catch(e){}
+          // belt and braces: if resume()'s promise never settles
+          // (some iOS builds), poll briefly until it is running
+          var tries = 0;
+          var iv = setInterval(function(){
+            if(!self.ctx || self.ctx.state === 'running' || ++tries > 12){
+              clearInterval(iv); self._chirp();
+            } else { try{ self.ctx.resume(); }catch(e){} }
+          }, 120);
         },
         setMuted:function(m){
           this.muted = m;
@@ -268,11 +377,20 @@
           // third, fifth) breathing through a gentle lowpass — a calm glow
           // of sound. No noise/air layer at all: that hiss is what made it
           // buzz like a lawn mower.
-          var notes = [110, 164.81, 220, 277.18, 329.63];
-          var gains = [0.13, 0.08, 0.10, 0.04, 0.035];
-          var lp = ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=520; lp.Q.value=0.3;
-          var humGain = ctx.createGain(); humGain.gain.value=0;
-          humGain.gain.setTargetAtTime(0.34, ctx.currentTime, 0.45); // slow bloom in
+          var notes = [110, 164.81, 220, 277.18, 329.63, 440];
+          var gains = [0.13, 0.08, 0.10, 0.04, 0.035, 0.028];
+          var lp = ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=640; lp.Q.value=0.3;
+          var humGain = ctx.createGain(); humGain.gain.value=0.16;
+          // Near-instant bloom (was a 0.45s time-constant fade from
+          // zero, on near-sub-bass notes a phone speaker barely
+          // reproduces): the hold must be HEARD the moment it starts,
+          // not fade in over the first seconds of play.
+          humGain.gain.setTargetAtTime(0.38, ctx.currentTime, 0.06);
+          // Instant audible feedback for the press itself: a short
+          // whoosh and a rising breath tone, in frequencies a phone
+          // speaker actually reproduces, from the first frame.
+          this.noiseBurst(0.18, 0.13, 1300, 0.7);
+          this.tone(196, 392, 0.16, 'sine', 0.13);
           lp.connect(humGain); humGain.connect(this.master);
           var oscs = [];
           for(var i=0;i<notes.length;i++){
@@ -296,8 +414,8 @@
           // warms and swells a little — pitch glides up a touch, never harsh
           var glide = 1 + intensity*0.02 + (b-1)*0.2;
           for(var i=0;i<v.oscs.length;i++) v.oscs[i].o.frequency.setTargetAtTime(v.oscs[i].base*glide, t, 0.15);
-          v.lp.frequency.setTargetAtTime(520 + intensity*260 + (b-1)*320, t, 0.12);
-          v.humGain.gain.setTargetAtTime(0.34 + intensity*0.06 + (b-1)*0.3, t, 0.15);
+          v.lp.frequency.setTargetAtTime(640 + intensity*260 + (b-1)*320, t, 0.12);
+          v.humGain.gain.setTargetAtTime(0.38 + intensity*0.06 + (b-1)*0.3, t, 0.15);
         },
         vacStop:function(){
           if(!this.ctx || !this.vac) return;
@@ -332,6 +450,18 @@
           this.noiseBurst(0.07, 0.28, 2800, 0.7);
         }
       };
+
+      // Build the audio chain NOW, at parse time — not lazily inside
+      // the first pointerdown, where creating an AudioContext plus
+      // its compressor chain on a main thread busy with WebGL added
+      // its own delay before the first sound could play. And listen
+      // for the first gesture on the whole window in the capture
+      // phase, so a tap anywhere unlocks audio even if it lands
+      // before the game-canvas handlers inside boot() exist.
+      AudioSys.prime();
+      ['pointerdown','touchstart','touchend','mousedown','click','keydown'].forEach(function(ev){
+        window.addEventListener(ev, function(){ AudioSys.init(); }, { capture:true, passive:true });
+      });
 
       /* ============================================================
          THREE SETUP — runs at DOMContentLoaded: this script sits
