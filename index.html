@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Nick's Games</title>
+  <style>
+    :root {
+      --bg: #14082b;
+      --card: #221244;
+      --card-hover: #2b1856;
+      --ink: #f2ecff;
+      --ink-dim: #b3a6cc;
+      --accent: #6ee7ff;
+      --accent-2: #ff2fae;
+      --border: #3a2470;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 20px 32px;
+    }
+    header { text-align: center; margin-bottom: 40px; }
+    h1 {
+      font-size: clamp(2rem, 6vw, 3.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    h1 span {
+      background: linear-gradient(90deg, #2bff62, #3598ff, #ff2fae, #b04dff, #ffd23f);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    header p { color: var(--ink-dim); margin-top: 10px; font-size: 1.05rem; }
+    main { width: 100%; max-width: 880px; display: flex; flex-direction: column; gap: 18px; }
+    .game-card {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      width: 100%;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      text-decoration: none;
+      color: inherit;
+      transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+    }
+    .game-card:hover, .game-card:focus-visible {
+      background: var(--card-hover);
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      outline: none;
+    }
+    .game-art {
+      flex: 0 0 auto;
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 32% 28%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 26%),
+        radial-gradient(circle at 68% 72%, #ff2fae 0%, #b04dff 55%, #3598ff 100%);
+      box-shadow: 0 0 28px rgba(176, 77, 255, 0.45);
+    }
+    .game-info { flex: 1 1 auto; min-width: 0; }
+    .game-info h2 { font-size: 1.5rem; font-weight: 750; letter-spacing: -0.01em; }
+    .game-info p { color: var(--ink-dim); margin-top: 6px; line-height: 1.45; }
+    .play-btn {
+      flex: 0 0 auto;
+      background: var(--accent);
+      color: #08202b;
+      font-weight: 800;
+      font-size: 1rem;
+      letter-spacing: 0.04em;
+      border: none;
+      border-radius: 999px;
+      padding: 12px 26px;
+      cursor: pointer;
+    }
+    footer { margin-top: 44px; color: var(--ink-dim); font-size: 0.9rem; }
+    @media (max-width: 560px) {
+      .game-card { flex-wrap: wrap; }
+      .game-art { width: 64px; height: 64px; }
+      .game-info h2 { font-size: 1.25rem; }
+      .play-btn { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Nick's <span>Games</span></h1>
+    <p>Pick a game and play. More coming soon.</p>
+  </header>
+  <main>
+    <!-- To add a game: copy this <a> block, change the href to the game's
+         folder (which must contain its own index.html), and update the
+         name, description, and art. One folder per game. -->
+    <a class="game-card" href="orb-sucker/">
+      <div class="game-art" aria-hidden="true"></div>
+      <div class="game-info">
+        <h2>Orb Sucker</h2>
+        <p>Hold to pull shiny orbs into your circle and absorb them. Let go to blast them back out — and dodge the spiky red ones.</p>
+      </div>
+      <span class="play-btn">Play</span>
+    </a>
+  </main>
+  <footer>Built for fun. New games land here as they're made.</footer>
+</body>
+</html>
