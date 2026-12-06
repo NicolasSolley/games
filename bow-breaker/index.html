@@ -180,7 +180,21 @@
         src.connect(f); f.connect(g); g.connect(AC.destination);
         src.start(t); src.stop(t + dur + 0.02);
       }
-      function sfxPop()   { tone(520 + Math.random() * 260, 140, 0.09, "square", 0.12); noiseHit(0.05, 0.08, 2400); }
+      var lastPop = 0;
+      function sfxPop() {
+        // Block break: a soft, warm thock — NOT a retro square-wave
+        // blip. A low sine drop with a quiet triangle harmonic and a
+        // gentle low-passed noise tap, kept low in volume. Rapid
+        // chain breaks are coalesced (max one pop per ~45ms) so a
+        // ball rattling through a cluster doesn't machine-gun.
+        if (!AC) return;
+        var now = performance.now();
+        if (now - lastPop < 45) return;
+        lastPop = now;
+        tone(330 + Math.random() * 50, 165, 0.10, "sine", 0.09);
+        tone(660 + Math.random() * 70, 330, 0.05, "triangle", 0.03);
+        noiseHit(0.06, 0.045, 900);
+      }
       function sfxThwack(){ tone(170, 55, 0.14, "sine", 0.30); noiseHit(0.08, 0.16, 700); }
       function sfxSnap(power) {
         // Release: a big, bouncy elastic BOING — the sound of the
@@ -313,7 +327,8 @@
       // gold for ? boxes, red for bombs, orange for missile boxes.
       var BLOCK_COLOR = "#1d1332";
       var MAX_BALLS = 60;
-      var MAX_BOUNCES = 6; // a ball dies after this many bounces
+      // Balls don't wear out: a shot keeps bouncing and breaking
+      // blocks until it falls off the bottom of the screen.
       var BASE_VOLLEY = 1; // you start with a single ball
       var POWER_VOLLEY = 3; // ?-box power-up: temporarily three balls
       var POWER_DURATION = 12; // seconds the triple-ball power-up lasts
@@ -1026,10 +1041,8 @@
         for (var s = 0; s < steps; s++) {
           ball.x += ball.vx * sdt;
           ball.y += ball.vy * sdt;
-          // Walls + ceiling — every bounce counts toward the ball's
-          // lifetime; once it hits MAX_BOUNCES it's spent and dies, so
-          // spamming volleys can't fill the screen with balls bouncing
-          // forever.
+          // Walls + ceiling — balls bounce freely and never wear
+          // out; they only leave play by falling off the bottom.
           if (ball.x < r) { ball.x = r; ball.vx = Math.abs(ball.vx); ball.bounces++; ball.sq = 1; sfxTick(); }
           else if (ball.x > W - r) { ball.x = W - r; ball.vx = -Math.abs(ball.vx); ball.bounces++; ball.sq = 1; sfxTick(); }
           if (ball.y < r) { ball.y = r; ball.vy = Math.abs(ball.vy); ball.bounces++; ball.sq = 1; sfxTick(); }
@@ -1064,7 +1077,7 @@
               }
               ball.x = nx + ox * (r + 0.5);
               ball.y = ny + oy * (r + 0.5);
-              // A block bounce counts toward the ball's life.
+              // Block bounce — the ball keeps going, no wear-out.
               ball.bounces++;
               ball.sq = 1;    // squash on impact, springs back in the draw
               hitBlock(bl, i, ball.x, ball.y);
@@ -1126,10 +1139,6 @@
             stepBall(ball, dt);
             if (ball.dead) {
               // A missile that just detonated is already gone.
-              G.balls.splice(k, 1);
-            } else if (ball.bounces >= MAX_BOUNCES) {
-              // Spent: a tiny white puff and it's gone.
-              burst(ball.x, ball.y, "#ffffff", 6, true);
               G.balls.splice(k, 1);
             } else if (ball.y - r > H + 24) G.balls.splice(k, 1);
             if (G.state !== "play") break;
@@ -1528,14 +1537,10 @@
         ctx.globalAlpha = 1;
       }
 
-      // Balls wear out visibly: full brightness until the last few
-      // bounces, then they fade toward gone so the death never comes
-      // out of nowhere.
+      // Balls stay full-bright for their whole flight — they don't
+      // wear out, so there is no fade toward gone.
       function ballFade(ball) {
-        if (G.missileT > 0) return 1; // missiles burn bright to the end
-        var left = MAX_BOUNCES - ball.bounces;
-        if (left >= 3) return 1;
-        return 0.25 + 0.75 * (left / 3);
+        return 1;
       }
 
       // A little missile, drawn pointing along +x and rotated to its
