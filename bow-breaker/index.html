@@ -195,7 +195,7 @@
         pulling: false,
         pullX: 0, pullY: 0,
         snapT: 99,             // time since last release (string snap-back)
-        snapX: 0, snapAmp: 0
+        snapX: 0, snapAmp: 0, snapDY: 0
       };
 
       function rand(a, b) { return a + Math.random() * (b - a); }
@@ -244,13 +244,14 @@
       // run lasts — no wave breaks, it just keeps creeping faster until a
       // block reaches the string.
       function descendSpeed() {
-        // Descent must be unmistakable from the first second of play: at
-        // ~12 px/s a block visibly slides a third of its own height every
-        // second, and the ramp keeps squeezing — speed roughly doubles
-        // over the first two minutes. An idle player gets ~25 seconds
-        // before the lowest row reaches the string, so standing still
-        // loses fast; you have to keep breaking blocks to buy room.
-        return 12 + G.elapsed * 0.10;
+        // Nick found the old pace too easy, so descent starts fast and
+        // ramps hard: ~24 px/s from the first second (a block slides
+        // most of its own height every second), roughly tripling over
+        // the first minute and still climbing after that. An idle
+        // player gets only ~12 seconds before the lowest row reaches
+        // the string — standing still loses fast, and even mid-run you
+        // have to keep breaking blocks just to hold your ground.
+        return 24 + G.elapsed * 0.22;
       }
 
       function descendStep(dt) {
@@ -400,10 +401,13 @@
             trail: []
           });
         }
-        // String snap-back + the big release snap.
+        // String snap-back + the big release snap. snapDY is how far
+        // below the rest line the string was let go from — the rubber
+        // band bounce starts exactly there and springs back from it.
         G.snapT = 0;
         G.snapX = G.pullX;
         G.snapAmp = pull;
+        G.snapDY = G.pullY - stringY();
         sfxSnap(t);
       }
 
@@ -549,29 +553,86 @@
       }
 
       // The string: one taut line stretched edge to edge. While pulling it
-      // forms a V to the grab point; right after release it snaps back with
-      // a fast decaying wobble through the release point.
+      // forms a V to the grab point. On release it behaves like a rubber
+      // band let go: the notch is a spring released from the pulled
+      // position, so it snaps up THROUGH the rest line, overshoots above
+      // it, then bounces back below, above, below — each bounce smaller
+      // than the last — until it settles flat. That's an underdamped
+      // spring: displacement = e^(-d·t) · (A·cos(w·t) + B·sin(w·t)),
+      // starting exactly at the release depth (no teleport) with an
+      // extra upward flick velocity that grows with the pull, so a hard
+      // flick overshoots further and wobbles longer than a soft one.
+      var SNAP_W = 26;    // spring stiffness — bounce frequency (~4 Hz)
+      var SNAP_D = 5.3;   // damping — how fast the wobble dies out
+      var SNAP_LEN = 1.0; // seconds of visible bounce after a release
+      function snapDisp(t) {
+        if (t <= 0) return G.snapDY;
+        if (t > SNAP_LEN) return 0;
+        var v0 = -G.snapAmp * SNAP_W * 0.33; // the flick's upward kick
+        var c = (v0 + SNAP_D * G.snapDY) / SNAP_W;
+        return Math.exp(-SNAP_D * t) *
+          (G.snapDY * Math.cos(SNAP_W * t) + c * Math.sin(SNAP_W * t));
+      }
       function stringNotch() {
         var cy = stringY();
         if (G.pulling) return { x: G.pullX, y: G.pullY };
-        if (G.snapT < 0.4) {
-          var wob = Math.sin(G.snapT * 70) * G.snapAmp * 0.22 * Math.exp(-G.snapT * 9);
-          return { x: G.snapX, y: cy + wob };
+        if (G.snapT < SNAP_LEN) {
+          // The notch also slides back toward centre as it settles.
+          var x = G.snapX + (W / 2 - G.snapX) * Math.min(G.snapT / 0.3, 1);
+          return { x: x, y: cy + snapDisp(G.snapT) };
         }
         return { x: W / 2, y: cy };
+      }
+
+      // Stroke the string at a given moment of the bounce. While the
+      // band is wobbling, points along its length follow the notch with
+      // a small lag that grows toward the anchors (which never move),
+      // so the snap travels outward as a ripple and the line curves
+      // like elastic instead of hinging as two rigid straight segments.
+      function strokeStringAt(time, notchX) {
+        var cy = stringY();
+        var N = 14, i, f, x, y;
+        ctx.beginPath();
+        // Left half: anchor (fixed) to notch.
+        for (i = 0; i <= N; i++) {
+          f = i / N;
+          x = f * notchX;
+          y = cy + snapDisp(time - (1 - f) * 0.045) * f;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        // Right half: notch to anchor (fixed).
+        for (i = 1; i <= N; i++) {
+          f = i / N;
+          x = notchX + f * (W - notchX);
+          y = cy + snapDisp(time - f * 0.045) * (1 - f);
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
       }
 
       function drawString() {
         var cy = stringY();
         var notch = stringNotch();
-        ctx.strokeStyle = "#f5f0e6";
-        ctx.lineWidth = 3;
         ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(0, cy);
-        ctx.lineTo(notch.x, notch.y);
-        ctx.lineTo(W, cy);
-        ctx.stroke();
+        ctx.lineWidth = 3;
+        // Trailing echoes: while the band bounces, two faint copies of
+        // the string a few frames behind it sell the springy motion.
+        if (!G.pulling && G.snapT < 0.6) {
+          ctx.strokeStyle = "rgba(245,240,230,.10)";
+          strokeStringAt(G.snapT - 0.09, notch.x);
+          ctx.strokeStyle = "rgba(245,240,230,.18)";
+          strokeStringAt(G.snapT - 0.045, notch.x);
+        }
+        ctx.strokeStyle = "#f5f0e6";
+        if (!G.pulling && G.snapT < SNAP_LEN) {
+          strokeStringAt(G.snapT, notch.x);
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(0, cy);
+          ctx.lineTo(notch.x, notch.y);
+          ctx.lineTo(W, cy);
+          ctx.stroke();
+        }
         // Anchor pegs where the string meets each edge.
         ctx.fillStyle = "#ffd166";
         ctx.beginPath(); ctx.arc(5, cy, 5, 0, Math.PI * 2); ctx.fill();
@@ -652,9 +713,22 @@
           var vr = ballR();
           for (var v = 0; v < VOLLEY; v++) {
             var kk = v - (VOLLEY - 1) / 2;
+            // Flick hop: the resting balls ride the notch, so they
+            // already bounce up and down with the rubber band itself.
+            // This adds just a small extra pop on top, the outer balls
+            // a beat behind the middle one, so the volley ripples
+            // instead of moving as one rigid row.
+            var hop = 0;
+            if (!G.pulling && G.snapT < 0.4) {
+              var ht = G.snapT - Math.abs(kk) * 0.045;
+              if (ht > 0) {
+                var hp = Math.min(G.snapAmp / maxPull(), 1);
+                hop = -Math.sin(Math.min(ht / 0.34, 1) * Math.PI) * vr * (0.15 + 0.27 * hp);
+              }
+            }
             drawBall(
               notch.x + kk * vr * 2.15,
-              notch.y - vr * 0.4 + (G.pulling ? Math.abs(kk) * vr * 0.4 : 0)
+              notch.y - vr * 0.4 + hop + (G.pulling ? Math.abs(kk) * vr * 0.4 : 0)
             );
           }
         }
