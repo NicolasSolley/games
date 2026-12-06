@@ -136,62 +136,41 @@
         src.start(t); src.stop(t + dur + 0.02);
       }
       function sfxPop()   { tone(520 + Math.random() * 260, 140, 0.09, "square", 0.12); noiseHit(0.05, 0.08, 2400); }
-      var lastCrack = 0;
-      function sfxCrack() {
-        // With a storm of balls flying, hits land many times a second —
-        // throttle the crack so it reads as texture, not a buzzsaw.
-        var n = performance.now();
-        if (n - lastCrack < 50) return;
-        lastCrack = n;
-        tone(210, 90, 0.07, "triangle", 0.16); noiseHit(0.06, 0.14, 900);
-      }
       function sfxThwack(){ tone(170, 55, 0.14, "sine", 0.30); noiseHit(0.08, 0.16, 700); }
       function sfxSnap(power) {
-        // Punchy release: a sharp crack of noise over a deep thump,
-        // harder the further the string was pulled.
+        // Release: exactly ONE crisp, clean snap — a single short burst
+        // of filtered noise, ~70ms and done. No loop, no hum, no layered
+        // thump under it. Harder the further the string was pulled.
+        if (!AC || !noiseBuf) return;
         var v = 0.55 + 0.45 * (power || 0);
-        noiseHit(0.06, 0.24 * v, 2800);
-        tone(300, 58, 0.13, "sine", 0.36 * v);
-        tone(150, 44, 0.18, "triangle", 0.20 * v, 0.015);
+        var t = AC.currentTime;
+        var src = AC.createBufferSource(); src.buffer = noiseBuf;
+        var f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2400; f.Q.value = 0.7;
+        var g = AC.createGain();
+        g.gain.setValueAtTime(0.5 * v, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+        src.connect(f); f.connect(g); g.connect(AC.destination);
+        src.start(t); src.stop(t + 0.09);
       }
-      // Bow-bending creak: a strained sawtooth groan plus a squeaking
-      // band of noise that rises in pitch and tightness the further back
-      // the string is pulled. The nodes are created when a pull starts
-      // and torn down on release, so the sound tracks the finger live.
-      var creak = null;
+      // String tension sound: NO loop and NO sustained nodes — the old
+      // version ran a looping sawtooth + noise drone for the whole hold
+      // and buzzed like a lawn mower. Now grabbing the string plays
+      // exactly ONE short, soft stretch tick (~50ms, then gone), and
+      // holding the string — still or moving — is completely silent.
+      // Releasing plays the single snap in sfxSnap. Nothing repeats.
       function startCreak() {
-        if (!AC || creak) return;
-        try {
-          var o = AC.createOscillator(); o.type = "sawtooth"; o.frequency.value = 52;
-          var f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 300; f.Q.value = 7;
-          var g = AC.createGain(); g.gain.value = 0;
-          o.connect(f); f.connect(g); g.connect(AC.destination);
-          var ns = AC.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
-          var nf = AC.createBiquadFilter(); nf.type = "bandpass"; nf.frequency.value = 380; nf.Q.value = 9;
-          var ng = AC.createGain(); ng.gain.value = 0;
-          ns.connect(nf); nf.connect(ng); ng.connect(AC.destination);
-          o.start(); ns.start();
-          creak = { o: o, f: f, g: g, ns: ns, nf: nf, ng: ng };
-        } catch (e) { creak = null; }
+        if (!AC || !noiseBuf) return;
+        var t = AC.currentTime;
+        var src = AC.createBufferSource(); src.buffer = noiseBuf;
+        var f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 850; f.Q.value = 1.1;
+        var g = AC.createGain();
+        g.gain.setValueAtTime(0.10, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        src.connect(f); f.connect(g); g.connect(AC.destination);
+        src.start(t); src.stop(t + 0.07);
       }
-      function updateCreak() {
-        if (!creak || !AC) return;
-        var t = Math.min(Math.max((G.pullY - stringY()) / maxPull(), 0), 1);
-        var now = AC.currentTime;
-        creak.o.frequency.setTargetAtTime(50 + t * 135 + Math.random() * 5, now, 0.03);
-        creak.f.frequency.setTargetAtTime(280 + t * 720, now, 0.03);
-        creak.g.gain.setTargetAtTime(0.012 + t * 0.05, now, 0.05);
-        creak.nf.frequency.setTargetAtTime(340 + t * 1500 + Math.random() * 60, now, 0.03);
-        creak.ng.gain.setTargetAtTime(0.006 + t * 0.034, now, 0.05);
-      }
-      function stopCreak() {
-        if (!creak || !AC) { creak = null; return; }
-        var c = creak; creak = null;
-        var now = AC.currentTime;
-        c.g.gain.setTargetAtTime(0, now, 0.03);
-        c.ng.gain.setTargetAtTime(0, now, 0.03);
-        setTimeout(function () { try { c.o.stop(); } catch (e) {} try { c.ns.stop(); } catch (e) {} }, 200);
-      }
+      function updateCreak() { /* holding the string is silent by design */ }
+      function stopCreak() { /* nothing sustained exists to stop */ }
       var lastTick = 0;
       function sfxTick() {
         var now = performance.now();
@@ -216,11 +195,7 @@
         pulling: false,
         pullX: 0, pullY: 0,
         snapT: 99,             // time since last release (string snap-back)
-        snapX: 0, snapAmp: 0,
-        mult: 1,               // combo multiplier (shown once it reaches ×2)
-        multTimer: 0,          // seconds left before the combo starts falling
-        multPop: 99,           // time since the multiplier last climbed (pop anim)
-        multDrop: 0            // decay accumulator once the timer runs dry
+        snapX: 0, snapAmp: 0
       };
 
       function rand(a, b) { return a + Math.random() * (b - a); }
@@ -230,27 +205,8 @@
       function rowGap() { return 7; }
       function topY() { return Math.max(52, H * 0.075); }
 
-      // Every block has LIVES, rolled per block: most are soft (1–4),
-      // plenty are mid (5–12), and a few are walls of 25–40 that take a
-      // whole volley storm to chew through. The longer the run lasts,
-      // the tougher the mix gets. One warm brick color family for all of
-      // them — deeper shade = more lives — and the number on the block
-      // does the talking.
-      function rollHp() {
-        var r = Math.random();
-        var bonus = Math.floor(G.elapsed / 50);
-        if (r < 0.42) return 1 + Math.floor(Math.random() * 4) + bonus;
-        if (r < 0.78) return 5 + Math.floor(Math.random() * 8) + bonus;
-        if (r < 0.94) return 13 + Math.floor(Math.random() * 12) + bonus;
-        return 25 + Math.floor(Math.random() * 16) + bonus;
-      }
-      function blockColor(hp) {
-        if (hp <= 3) return "#f7c873";
-        if (hp <= 8) return "#f2a65a";
-        if (hp <= 16) return "#e07b39";
-        if (hp <= 28) return "#c85a2e";
-        return "#a63d2f";
-      }
+      // No lives, no numbers: every block breaks the first time a ball
+      // touches it. Blocks just get a bright color from the palette.
 
       // One fully random row: random block widths, random gaps between
       // blocks, random empty spots. No fixed patterns — every stretch of
@@ -265,10 +221,9 @@
           var bw = rand(44, 116) * unit;
           if (x + bw > W - 10) bw = W - 10 - x;
           if (bw < 26) break;
-          var hp = rollHp();
           G.blocks.push({
             x: x, y: y, w: bw, h: rh,
-            hp: hp, maxHp: hp, color: blockColor(hp)
+            color: pick(PALETTE)
           });
           x += bw + rand(6, 16) * unit; // random gap before the next block
         }
@@ -309,10 +264,6 @@
         G.balls.length = 0;
         G.pulling = false;
         G.snapT = 99;
-        G.mult = 1;
-        G.multTimer = 0;
-        G.multPop = 99;
-        G.multDrop = 0;
         initField();
         updateHud();
         G.state = "play";
@@ -383,17 +334,6 @@
       canvas.addEventListener("pointerup", endPull);
       canvas.addEventListener("pointercancel", function () { G.pulling = false; stopCreak(); });
 
-      // Combo multiplier: volleys fired and blocks broken in quick
-      // succession push it up; let the timer run dry and it ticks back
-      // down toward ×1.
-      function bumpMult(n) {
-        var before = G.mult;
-        G.mult = Math.min(G.mult + n, 20);
-        G.multTimer = 3;
-        G.multDrop = 0;
-        if (G.mult !== before) G.multPop = 0;
-      }
-
       // One release fires the WHOLE volley: every ball resting on the
       // string launches at once in a tight fan, and a fresh set is
       // instantly resting on the string again — pull, release, repeat,
@@ -426,7 +366,6 @@
         G.snapT = 0;
         G.snapX = G.pullX;
         G.snapAmp = pull;
-        bumpMult(1);
         sfxSnap(t);
       }
 
@@ -445,38 +384,17 @@
         }
       }
 
-      // Small spray of chips off the impact point on every hit that
-      // doesn't finish the block — damage you can see flying off.
-      function chip(x, y, color) {
-        for (var i = 0; i < 4; i++) {
-          var a = Math.random() * Math.PI * 2;
-          var s = rand(40, 170);
-          G.particles.push({
-            x: x, y: y,
-            vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40,
-            life: rand(0.18, 0.35), t: 0,
-            size: rand(2, 4.5), color: color
-          });
-        }
-      }
-
       function hitBlock(b, idx, hx, hy) {
-        b.hp--;
-        if (b.hp <= 0) {
-          // Lives gone: the block blows apart in a fat burst of pieces.
-          burst(b.x + b.w / 2, b.y + b.h / 2, b.color, 18);
-          G.blocks.splice(idx, 1);
-          G.destroyed++;
-          bumpMult(1);
-          sfxPop();
-          updateHud();
-          // Endless: if the field ever fully clears, a fresh row drops in
-          // at the top right away — there is no wave to finish.
-          if (!G.blocks.length) spawnRow(topY());
-        } else {
-          chip(hx, hy, b.color);
-          sfxCrack();
-        }
+        // No lives: the first touch breaks the block — one quick
+        // particle pop and it's gone.
+        burst(b.x + b.w / 2, b.y + b.h / 2, b.color, 18);
+        G.blocks.splice(idx, 1);
+        G.destroyed++;
+        sfxPop();
+        updateHud();
+        // Endless: if the field ever fully clears, a fresh row drops in
+        // at the top right away — there is no wave to finish.
+        if (!G.blocks.length) spawnRow(topY());
       }
 
       function stepBall(ball, dt) {
@@ -532,14 +450,6 @@
           G.elapsed += dt;
           if (Math.floor(G.elapsed) !== prevSec) updateHud();
           if (G.pulling) updateCreak();
-          // Combo: the timer drains first, then the multiplier ticks
-          // back down toward ×1 while the player isn't feeding it.
-          if (G.multTimer > 0) G.multTimer -= dt;
-          else if (G.mult > 1) {
-            G.multDrop += dt;
-            if (G.multDrop >= 0.3) { G.multDrop = 0; G.mult--; }
-          }
-          if (G.multPop < 99) G.multPop += dt;
           var sp = descendStep(dt);
           var line = stringY();
           for (var i = 0; i < G.blocks.length; i++) {
@@ -593,51 +503,11 @@
         ctx.closePath();
       }
 
-      // Cracks spread across the block as its lives drain: a first split,
-      // then branching, then a web — proportional to the block's box so
-      // they ride along as it descends and never flicker.
-      function drawCracks(b, dmg) {
-        var cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-        ctx.strokeStyle = "rgba(20,8,40,.55)";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(b.x + b.w * 0.15, b.y + 2);
-        ctx.lineTo(cx - b.w * 0.08, cy);
-        if (dmg > 0.45) {
-          ctx.lineTo(b.x + b.w * 0.3, b.y + b.h - 3);
-          ctx.moveTo(cx - b.w * 0.08, cy);
-          ctx.lineTo(b.x + b.w * 0.75, b.y + b.h * 0.55);
-        }
-        if (dmg > 0.7) {
-          ctx.lineTo(b.x + b.w - 3, b.y + 4);
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(b.x + b.w * 0.55, b.y + b.h - 2);
-          ctx.moveTo(b.x + 4, b.y + b.h * 0.7);
-          ctx.lineTo(cx - b.w * 0.15, cy + b.h * 0.2);
-        }
-        ctx.stroke();
-      }
-
       function drawBlock(b) {
+        // Plain bright block — no number, no cracks, no damage state.
         rr(b.x, b.y, b.w, b.h, 6);
         ctx.fillStyle = b.color;
         ctx.fill();
-        var dmg = 1 - b.hp / b.maxHp; // 0 = fresh, near 1 = about to blow
-        if (dmg > 0) {
-          // Damage darkens the block and cracks it open, stage by stage.
-          rr(b.x, b.y, b.w, b.h, 6);
-          ctx.fillStyle = "rgba(24,8,40," + (dmg * 0.28).toFixed(3) + ")";
-          ctx.fill();
-          if (dmg > 0.2) drawCracks(b, dmg);
-        }
-        // Remaining lives, front and center — watching this number tick
-        // down hit by hit is the game.
-        ctx.font = "800 " + Math.max(12, Math.min(16, b.h * 0.48)) + "px ui-rounded, system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = b.maxHp <= 12 ? "rgba(43,16,64,.9)" : "#ffffff";
-        ctx.fillText("" + b.hp, b.x + b.w / 2, b.y + b.h / 2 + 1);
-        ctx.textBaseline = "alphabetic";
       }
 
       // The string: one taut line stretched edge to edge. While pulling it
@@ -692,40 +562,6 @@
           ctx.fill();
         }
         ctx.globalAlpha = 1;
-      }
-
-      function multColor() {
-        if (G.mult >= 10) return "#ff8c42";
-        if (G.mult >= 7) return "#ff5d8f";
-        if (G.mult >= 4) return "#ffd166";
-        return "#4dd8ff";
-      }
-
-      // Big combo multiplier, top-center: pops larger every time it
-      // climbs, shifts color as it heats up, and the thin bar under it
-      // drains while the combo timer runs out — keep firing to keep it.
-      function drawMult() {
-        if (G.mult < 2) return;
-        var pop = G.multPop < 0.22 ? 1 + 0.35 * (1 - G.multPop / 0.22) : 1;
-        ctx.save();
-        ctx.translate(W / 2, 58);
-        ctx.scale(pop, pop);
-        ctx.font = "800 38px ui-rounded, system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.globalAlpha = G.multTimer > 0 ? 1 : 0.6;
-        ctx.fillStyle = multColor();
-        ctx.fillText("×" + G.mult, 0, 0);
-        ctx.restore();
-        ctx.globalAlpha = 1;
-        var bw = 56 * Math.max(G.multTimer, 0) / 3;
-        if (bw > 0.5) {
-          ctx.globalAlpha = 0.85;
-          ctx.fillStyle = multColor();
-          rr(W / 2 - bw / 2, 82, bw, 4, 2);
-          ctx.fill();
-          ctx.globalAlpha = 1;
-        }
       }
 
       function drawBall(x, y) {
@@ -788,8 +624,6 @@
           }
         }
         for (var m = 0; m < G.balls.length; m++) drawBall(G.balls[m].x, G.balls[m].y);
-
-        if (G.state === "play") drawMult();
 
         if (G.state === "over") {
           ctx.fillStyle = "rgba(18,8,38,.72)";
