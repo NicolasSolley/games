@@ -89,14 +89,15 @@
             var b = G.blocks[i];
             b.x *= sx; b.w *= sx; b.y *= sy; b.h *= sy;
           }
-          G.ball.x *= sx; G.ball.y *= sy;
+          for (var j = 0; j < G.balls.length; j++) {
+            G.balls[j].x *= sx; G.balls[j].y *= sy;
+          }
+          computeDescend();
         }
       }
 
       // ---------- Layout helpers ----------
       function stringY() { return H - Math.max(96, H * 0.15); }
-      function bowCx() { return W / 2; }
-      function bowHalf() { return Math.min(W * 0.36, 165); }
       function ballR() { return Math.max(8, Math.min(W, H) * 0.021); }
       function maxPull() { return Math.min(H * 0.30, 250); }
 
@@ -149,16 +150,19 @@
 
       // ---------- Game state ----------
       var PALETTE = ["#ff5d8f", "#ffd166", "#4dd8ff", "#7bf1a8", "#ff8c42", "#b388ff", "#ff6b6b", "#4dffdb"];
+      var MAX_BALLS = 40;
       var G = {
-        state: "start",        // start | aim | fly | wait | over
+        state: "start",        // start | play | over
         wave: 1,
         waveTime: 0,
         blocks: [],
         particles: [],
-        ball: { x: 0, y: 0, vx: 0, vy: 0 },
+        balls: [],
+        descend: 6,            // px per second, set per wave in computeDescend()
         pulling: false,
         pullX: 0, pullY: 0,
-        waitT: 0
+        snapT: 99,             // time since last release (string snap-back)
+        snapX: 0, snapAmp: 0
       };
 
       function rand(a, b) { return a + Math.random() * (b - a); }
@@ -194,30 +198,41 @@
           G.blocks.push({ x: W * 0.3, y: top, w: W * 0.4, h: rowH, hp: 1, maxHp: 1, color: pick(PALETTE) });
         }
         G.waveTime = 0;
+        computeDescend();
         updateHud();
       }
 
-      function descendSpeed() {
-        var base = 6 + (G.wave - 1) * 2.4 + G.waveTime * 0.22;
-        return Math.min(base, 64) * (H / 720);
+      // Descent is the pressure: pick a speed so an idle player loses in
+      // ~60s on wave 1, a few seconds sooner each wave after that.
+      function computeDescend() {
+        if (!G.blocks.length) return;
+        var lowest = 0;
+        for (var i = 0; i < G.blocks.length; i++) {
+          lowest = Math.max(lowest, G.blocks[i].y + G.blocks[i].h);
+        }
+        var dist = Math.max(stringY() - lowest, 40);
+        var budget = Math.max(26, 64 - (G.wave - 1) * 5); // seconds to reach the string
+        G.descend = dist / budget;
       }
 
-      function nockBall() {
-        G.ball.x = bowCx();
-        G.ball.y = stringY();
-        G.ball.vx = 0; G.ball.vy = 0;
-        G.state = "aim";
+      function descendStep(dt) {
+        // Gentle in-wave ramp so the pressure keeps creeping up.
+        return G.descend * (1 + G.waveTime * 0.006) * dt;
       }
 
       function startGame() {
         G.wave = 1;
         G.particles.length = 0;
+        G.balls.length = 0;
+        G.pulling = false;
+        G.snapT = 99;
         genWave(1);
-        nockBall();
+        G.state = "play";
       }
 
       function gameOver() {
         G.state = "over";
+        G.pulling = false;
         sfxLose();
       }
 
@@ -231,23 +246,23 @@
       }
 
       // ---------- Input ----------
+      // The string runs edge to edge; the player grabs it anywhere. The grab
+      // point is the notch: pull distance = power, grab x = launch angle.
       function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
 
       function clampPull(px, py) {
-        var cx = bowCx(), cy = stringY();
-        var dx = px - cx, dy = py - cy;
-        if (dy < 0) dy = 0;
-        var len = Math.sqrt(dx * dx + dy * dy);
-        var mp = maxPull();
-        if (len > mp) { dx = dx / len * mp; dy = dy / len * mp; }
-        return { x: cx + dx, y: cy + dy };
+        var cy = stringY();
+        var x = Math.max(4, Math.min(W - 4, px));
+        var dy = Math.max(0, py - cy);
+        if (dy > maxPull()) dy = maxPull();
+        return { x: x, y: cy + dy };
       }
 
       canvas.addEventListener("pointerdown", function (e) {
         e.preventDefault();
         if (AC && AC.resume) AC.resume();
         if (G.state === "over") { startGame(); return; }
-        if (G.state !== "aim") return;
+        if (G.state !== "play") return;
         var p = pointerPos(e);
         G.pulling = true;
         var c = clampPull(p.x, p.y);
@@ -264,33 +279,39 @@
       function endPull(e) {
         if (!G.pulling) return;
         G.pulling = false;
-        if (G.state !== "aim") return;
-        var cx = bowCx(), cy = stringY();
-        var dx = cx - G.pullX, dy = cy - G.pullY;
-        var pull = Math.sqrt(
-          Math.pow(G.pullX - cx, 2) + Math.pow(G.pullY - cy, 2)
-        );
-        if (pull < 26 || dy > -8) { return; } // too weak / not upward: snap back
-        // Launch direction: from pull point back through the rest point.
-        var len = Math.sqrt(dx * dx + dy * dy);
-        var ux = dx / len, uy = dy / len;
-        // Clamp angle to 62 degrees from vertical.
-        var maxSin = Math.sin(62 * Math.PI / 180);
-        if (Math.abs(ux) > maxSin) {
-          ux = (ux < 0 ? -1 : 1) * maxSin;
-          uy = -Math.sqrt(1 - ux * ux);
-          len = Math.sqrt(ux * ux + uy * uy); ux /= len; uy /= len;
-        }
-        var t = Math.min(pull / maxPull(), 1);
-        var speed = (540 + 460 * t) * Math.max(0.8, Math.min(W, H) / 390);
-        G.ball.x = G.pullX; G.ball.y = G.pullY;
-        G.ball.vx = ux * speed;
-        G.ball.vy = uy * speed;
-        G.state = "fly";
-        sfxThwack();
+        if (G.state !== "play") return;
+        var cy = stringY();
+        var pull = G.pullY - cy;
+        if (pull < 26) return; // too weak: string just settles back
+        launchBall(pull);
       }
       canvas.addEventListener("pointerup", endPull);
       canvas.addEventListener("pointercancel", function () { G.pulling = false; });
+
+      function launchBall(pull) {
+        if (G.balls.length >= MAX_BALLS) G.balls.shift();
+        var cy = stringY();
+        // Angle from the grab point: pulling at screen center fires straight
+        // up; pulling toward an edge tilts the shot toward the middle, like
+        // a slingshot notch snapping back to rest.
+        var off = (G.pullX - W / 2) / (W / 2); // -1 .. 1
+        var maxSin = Math.sin(62 * Math.PI / 180);
+        var ux = -off * maxSin;
+        var uy = -Math.sqrt(1 - ux * ux);
+        var t = Math.min(pull / maxPull(), 1);
+        var speed = (540 + 460 * t) * Math.max(0.8, Math.min(W, H) / 390);
+        G.balls.push({
+          x: G.pullX, y: G.pullY,
+          vx: ux * speed, vy: uy * speed,
+          trail: []
+        });
+        // String snap-back + sound. A fresh ball is already resting on the
+        // string — no re-nock, no cooldown, pull again immediately.
+        G.snapT = 0;
+        G.snapX = G.pullX;
+        G.snapAmp = pull;
+        sfxThwack();
+      }
 
       // ---------- Physics ----------
       function burst(x, y, color) {
@@ -322,25 +343,24 @@
         }
       }
 
-      function stepBall(dt) {
+      function stepBall(ball, dt) {
         var r = ballR();
-        var b = G.ball;
-        var dist = Math.sqrt(b.vx * b.vx + b.vy * b.vy) * dt;
+        var dist = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy) * dt;
         var steps = Math.max(1, Math.ceil(dist / (r * 0.6)));
         var sdt = dt / steps;
         for (var s = 0; s < steps; s++) {
-          b.x += b.vx * sdt;
-          b.y += b.vy * sdt;
+          ball.x += ball.vx * sdt;
+          ball.y += ball.vy * sdt;
           // Walls + ceiling
-          if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx); sfxTick(); }
-          else if (b.x > W - r) { b.x = W - r; b.vx = -Math.abs(b.vx); sfxTick(); }
-          if (b.y < r) { b.y = r; b.vy = Math.abs(b.vy); sfxTick(); }
+          if (ball.x < r) { ball.x = r; ball.vx = Math.abs(ball.vx); sfxTick(); }
+          else if (ball.x > W - r) { ball.x = W - r; ball.vx = -Math.abs(ball.vx); sfxTick(); }
+          if (ball.y < r) { ball.y = r; ball.vy = Math.abs(ball.vy); sfxTick(); }
           // Blocks
           for (var i = G.blocks.length - 1; i >= 0; i--) {
             var bl = G.blocks[i];
-            var nx = Math.max(bl.x, Math.min(b.x, bl.x + bl.w));
-            var ny = Math.max(bl.y, Math.min(b.y, bl.y + bl.h));
-            var ddx = b.x - nx, ddy = b.y - ny;
+            var nx = Math.max(bl.x, Math.min(ball.x, bl.x + bl.w));
+            var ny = Math.max(bl.y, Math.min(ball.y, bl.y + bl.h));
+            var ddx = ball.x - nx, ddy = ball.y - ny;
             var d2 = ddx * ddx + ddy * ddy;
             if (d2 < r * r) {
               var d = Math.sqrt(d2);
@@ -348,48 +368,50 @@
               if (d > 0.001) { ox = ddx / d; oy = ddy / d; }
               else {
                 // Center inside the block: push out along smallest exit.
-                var left = b.x - bl.x, right = bl.x + bl.w - b.x;
-                var top = b.y - bl.y, bot = bl.y + bl.h - b.y;
+                var left = ball.x - bl.x, right = bl.x + bl.w - ball.x;
+                var top = ball.y - bl.y, bot = bl.y + bl.h - ball.y;
                 var m = Math.min(left, right, top, bot);
                 ox = 0; oy = 0;
                 if (m === left) ox = -1; else if (m === right) ox = 1;
                 else if (m === top) oy = -1; else oy = 1;
               }
-              var dot = b.vx * ox + b.vy * oy;
+              var dot = ball.vx * ox + ball.vy * oy;
               if (dot < 0) {
-                b.vx -= 2 * dot * ox;
-                b.vy -= 2 * dot * oy;
+                ball.vx -= 2 * dot * ox;
+                ball.vy -= 2 * dot * oy;
               }
-              b.x = nx + ox * (r + 0.5);
-              b.y = ny + oy * (r + 0.5);
+              ball.x = nx + ox * (r + 0.5);
+              ball.y = ny + oy * (r + 0.5);
               hitBlock(bl, i);
               break;
             }
           }
-          if (G.state !== "fly") return;
-        }
-        // Lost below the screen
-        if (b.y - r > H + 24) {
-          G.state = "wait";
-          G.waitT = 0.55;
+          if (G.state !== "play") return;
         }
       }
 
       function update(dt) {
-        if (G.state === "aim" || G.state === "fly" || G.state === "wait") {
+        if (G.state === "play") {
           G.waveTime += dt;
-          var sp = descendSpeed() * dt;
+          var sp = descendStep(dt);
           var line = stringY();
           for (var i = 0; i < G.blocks.length; i++) {
             G.blocks[i].y += sp;
             if (G.blocks[i].y + G.blocks[i].h >= line) { gameOver(); break; }
           }
         }
-        if (G.state === "fly") stepBall(dt);
-        if (G.state === "wait") {
-          G.waitT -= dt;
-          if (G.waitT <= 0) nockBall();
+        if (G.state === "play") {
+          var r = ballR();
+          for (var k = G.balls.length - 1; k >= 0; k--) {
+            var ball = G.balls[k];
+            ball.trail.unshift({ x: ball.x, y: ball.y });
+            if (ball.trail.length > 9) ball.trail.pop();
+            stepBall(ball, dt);
+            if (ball.y - r > H + 24) G.balls.splice(k, 1);
+            if (G.state !== "play") break;
+          }
         }
+        if (G.snapT < 99) G.snapT += dt;
         for (var j = G.particles.length - 1; j >= 0; j--) {
           var p = G.particles[j];
           p.t += dt;
@@ -444,53 +466,44 @@
         }
       }
 
-      function drawBow() {
-        var cx = bowCx(), cy = stringY(), half = bowHalf();
-        var tipL = { x: cx - half, y: cy - 6 };
-        var tipR = { x: cx + half, y: cy - 6 };
-        var notch = (G.state === "aim" && G.pulling)
-          ? { x: G.pullX, y: G.pullY }
-          : { x: cx, y: cy };
-        // String (behind the limbs at the tips, V to the notch when pulled)
+      // The string: one taut line stretched edge to edge. While pulling it
+      // forms a V to the grab point; right after release it snaps back with
+      // a fast decaying wobble through the release point.
+      function stringNotch() {
+        var cy = stringY();
+        if (G.pulling) return { x: G.pullX, y: G.pullY };
+        if (G.snapT < 0.4) {
+          var wob = Math.sin(G.snapT * 70) * G.snapAmp * 0.22 * Math.exp(-G.snapT * 9);
+          return { x: G.snapX, y: cy + wob };
+        }
+        return { x: W / 2, y: cy };
+      }
+
+      function drawString() {
+        var cy = stringY();
+        var notch = stringNotch();
         ctx.strokeStyle = "#f5f0e6";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(tipL.x, tipL.y);
-        ctx.lineTo(notch.x, notch.y);
-        ctx.lineTo(tipR.x, tipR.y);
-        ctx.stroke();
-        // Limbs: one smooth arc bulging below the string.
-        ctx.strokeStyle = "#e0a458";
-        ctx.lineWidth = 9;
+        ctx.lineWidth = 3;
         ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(tipL.x, tipL.y);
-        ctx.quadraticCurveTo(cx, cy + half * 0.62, tipR.x, tipR.y);
+        ctx.moveTo(0, cy);
+        ctx.lineTo(notch.x, notch.y);
+        ctx.lineTo(W, cy);
         ctx.stroke();
-        ctx.strokeStyle = "#b57e35";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(tipL.x, tipL.y);
-        ctx.quadraticCurveTo(cx, cy + half * 0.62, tipR.x, tipR.y);
-        ctx.stroke();
-        // Grip
-        ctx.fillStyle = "#7a4a21";
-        rr(cx - 7, cy + half * 0.30 - 6, 14, 20, 5);
-        ctx.fill();
+        // Anchor pegs where the string meets each edge.
+        ctx.fillStyle = "#ffd166";
+        ctx.beginPath(); ctx.arc(5, cy, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(W - 5, cy, 5, 0, Math.PI * 2); ctx.fill();
       }
 
       function drawAimGuide() {
-        var cx = bowCx(), cy = stringY();
-        var dx = cx - G.pullX, dy = cy - G.pullY;
-        var pull = Math.sqrt(Math.pow(G.pullX - cx, 2) + Math.pow(G.pullY - cy, 2));
-        if (pull < 26 || dy > -8) return;
-        var len = Math.sqrt(dx * dx + dy * dy);
-        var ux = dx / len, uy = dy / len;
+        var cy = stringY();
+        var pull = G.pullY - cy;
+        if (pull < 26) return;
+        var off = (G.pullX - W / 2) / (W / 2);
         var maxSin = Math.sin(62 * Math.PI / 180);
-        if (Math.abs(ux) > maxSin) {
-          ux = (ux < 0 ? -1 : 1) * maxSin;
-          uy = -Math.sqrt(1 - ux * ux);
-        }
+        var ux = -off * maxSin;
+        var uy = -Math.sqrt(1 - ux * ux);
         var x = G.pullX, y = G.pullY;
         var step = 17, total = 15;
         ctx.fillStyle = "rgba(255,255,255,.8)";
@@ -519,6 +532,19 @@
         ctx.fill();
       }
 
+      function drawTrail(ball) {
+        var r = ballR();
+        for (var i = ball.trail.length - 1; i >= 1; i--) {
+          var p = ball.trail[i];
+          ctx.globalAlpha = 0.20 * (1 - i / ball.trail.length);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r * (1 - i / (ball.trail.length + 2)), 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
       function draw() {
         ctx.fillStyle = "#251347";
         ctx.fillRect(0, 0, W, H);
@@ -534,16 +560,17 @@
         }
         ctx.globalAlpha = 1;
 
-        drawBow();
+        for (var k = 0; k < G.balls.length; k++) drawTrail(G.balls[k]);
 
-        if (G.state === "aim") {
+        drawString();
+
+        if (G.state === "play") {
           if (G.pulling) drawAimGuide();
-          var bx = G.pulling ? G.pullX : bowCx();
-          var by = G.pulling ? G.pullY : stringY();
-          drawBall(bx, by);
-        } else if (G.state === "fly") {
-          drawBall(G.ball.x, G.ball.y);
+          // A fresh ball is always resting on the string, ready to fire.
+          var notch = stringNotch();
+          drawBall(notch.x, notch.y - ballR() * 0.4);
         }
+        for (var m = 0; m < G.balls.length; m++) drawBall(G.balls[m].x, G.balls[m].y);
 
         if (G.state === "over") {
           ctx.fillStyle = "rgba(18,8,38,.72)";
