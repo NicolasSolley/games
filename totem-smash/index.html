@@ -112,7 +112,7 @@
       <h1 class="logo">TOTEM<span>SMASH!</span></h1>
       <p class="tagline">Chop the totem down — fast. Just don't get crushed.</p>
       <p class="howto">
-        <b>Tap left / right</b>, <b>swipe</b>, or use <b>← →</b> keys to swing your axe
+        <b>Tap the left or right half</b> of the screen, or use <b>← →</b> keys, to swing your axe
         and flip sides. If a <b>wing</b> is sticking out on your side when the totem
         drops — you're flattened. How high can you score?
       </p>
@@ -212,7 +212,6 @@
   var SWING_DUR = 0.24, HIT_AT = 0.128;
   var chunks = [];          // chunky carved pieces the chopped segment shatters into
   var particles = [];
-  var cutPieces = [];       // the chopped segment itself, flying off whole so the cut reads clearly
   var shake = 0;
   var deadT = 0;
   var time = 0;
@@ -234,7 +233,7 @@
     playerSide = 1; score = 0;
     dropOffset = 0; swingP = -1; pendingHits = []; burstT = 0;
     sidePos = 1; sideFrom = 1; sideAnim = 1;
-    chunks = []; particles = []; cutPieces = [];
+    chunks = []; particles = [];
     shake = 0; deadT = 0;
     padsEl.classList.remove('gone');
     scoreEl.textContent = '0';
@@ -256,9 +255,8 @@
   function applyHit() {
     if (state !== 'playing') return;
     var chopped = segments.shift();
-    // the chopped segment first separates as ONE whole piece and flies
-    // off, so the cut is easy to follow; a few carved chunks burst too
-    spawnCutPiece(chopped, playerSide);
+    // no whole segment flies off across the screen — the chopped piece
+    // just breaks into a few small carved chunks at the cut and is gone
     spawnChunks(chopped, playerSide);
     segments.push(newSegment(false));
     dropOffset += SEG_H; // the slide in frame() eases the stack down
@@ -294,20 +292,6 @@
     ['#f2e7c4', '#e3d3a0', '#d9a441'],
     ['#b0402c', '#8e2f20', '#5a2015']
   ];
-  function spawnCutPiece(seg, side) {
-    // The whole chopped segment, knocked clean off the stack: it pops
-    // away from the viking, tips over as it tumbles down, and fades as
-    // it lands — one clear piece leaving the stack, so your eye can
-    // follow exactly what just got cut off.
-    cutPieces.push({
-      seg: seg,
-      x: TOTEM_X, y: GROUND_Y + dropOffset - SEG_H / 2,
-      vx: -side * (400 + Math.random() * 170), vy: -(140 + Math.random() * 120),
-      rot: 0, vr: -side * (6.5 + Math.random() * 4), t: 0
-    });
-    if (cutPieces.length > 3) cutPieces.shift();
-  }
-
   function spawnChunks(seg, side) {
     // A quick burst of carved pieces off the struck segment — they fly
     // out, tumble, and vanish within about half a second. Nothing
@@ -796,15 +780,6 @@
       p.vy += 1300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
       if (p.y > GROUND_Y + 20) { p.y = GROUND_Y + 20; p.vy *= -0.35; p.vx *= 0.7; }
     }
-    // the cut-off piece: tumbles away under gravity, fades as it lands
-    for (var j = cutPieces.length - 1; j >= 0; j--) {
-      var cp = cutPieces[j]; cp.t += dt;
-      cp.vy += 1500 * dt;
-      cp.x += cp.vx * dt; cp.y += cp.vy * dt; cp.rot += cp.vr * dt;
-      if (cp.y > GROUND_Y + 10) { cp.y = GROUND_Y + 10; cp.vy = 0; cp.vx *= 0.8; cp.vr *= 0.5; }
-      if (cp.t > 0.7) cutPieces.splice(j, 1);
-    }
-
     // ----- draw -----
     ctx.save();
     if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
@@ -852,17 +827,6 @@
       ctx.restore();
     }
     ctx.globalAlpha = 1;
-    // the cut-off segment, flying off whole — big and clear so the
-    // eye follows it away from the stack
-    for (var c3 = 0; c3 < cutPieces.length; c3++) {
-      var cpx = cutPieces[c3];
-      ctx.save();
-      ctx.translate(cpx.x, cpx.y); ctx.rotate(cpx.rot);
-      ctx.globalAlpha = cpx.t > 0.45 ? Math.max(0, 1 - (cpx.t - 0.45) / 0.25) : 1;
-      drawSegment(0, SEG_H / 2, cpx.seg);
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
     // debris
     for (var q = 0; q < particles.length; q++) {
       var d = particles[q];
@@ -899,30 +863,39 @@
   function press(side) {
     if (state === 'playing') { flashPad(side); chop(side); }
   }
+  // Single tap only: exactly one active touch is tracked at a time.
+  // A second finger coming down while one is already down is ignored
+  // completely — no multi-finger chops, no swipe chops. Rapid repeated
+  // single taps still work: each tap is its own pointerdown/pointerup.
+  var activePointerId = null;
+  function claimPointer(e) {
+    if (activePointerId !== null) return false; // another touch is already down
+    activePointerId = e.pointerId;
+    return true;
+  }
+  function releasePointer(e) {
+    if (e.pointerId === activePointerId) activePointerId = null;
+  }
+  window.addEventListener('pointerup', releasePointer);
+  window.addEventListener('pointercancel', releasePointer);
   // TAP pads (pointerdown for zero delay; preventDefault stops double-firing)
   [['padL', -1], ['padR', 1]].forEach(function (pair) {
     var el = document.getElementById(pair[0]);
-    el.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); press(pair[1]); });
+    el.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (!claimPointer(e)) return; // a touch is already active — ignore this finger
+      press(pair[1]);
+    });
     el.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
   });
-  // tap anywhere on the field: left half / right half
+  // tap anywhere on the field: left half chops left, right half chops right
   stage.addEventListener('pointerdown', function (e) {
     if (state !== 'playing') return;
     if (e.target.closest('button') || e.target.closest('.overlay')) return;
+    if (!claimPointer(e)) return; // a touch is already active — ignore this finger
     var r = stage.getBoundingClientRect();
     press(e.clientX - r.left < r.width / 2 ? -1 : 1);
   });
-  // swipe: horizontal flick anywhere chops that way
-  var touchX = null, touchY = null;
-  stage.addEventListener('touchstart', function (e) {
-    if (e.touches.length) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }
-  }, { passive: true });
-  stage.addEventListener('touchend', function (e) {
-    if (touchX === null || state !== 'playing') { touchX = null; return; }
-    var t = e.changedTouches[0], dx = t.clientX - touchX, dy = t.clientY - touchY;
-    touchX = null;
-    if (Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); press(dx < 0 ? -1 : 1); }
-  }, { passive: false });
   // keyboard
   window.addEventListener('keydown', function (e) {
     if (e.repeat) return;
