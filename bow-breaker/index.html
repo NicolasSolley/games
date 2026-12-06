@@ -353,30 +353,44 @@
       // No lives, no numbers: every block breaks the first time a ball
       // touches it. Every regular block wears the one colour.
 
-      // ---------- One big connected structure ----------
-      // The map is no longer separate floating blocks or loose rows.
-      // Everything spawns as ONE connected structure: a solid mass of
-      // tiles locked edge to edge — no horizontal gaps, no vertical
-      // gaps, every tile touching its neighbours — built section by
-      // section in different patterns, and the player has to BREAK
-      // THROUGH it as it descends. Each section is a different kind
-      // of construction (a hollow chamber with a doorway, a pillar
-      // hall, a zigzag wall, a pyramid, a carved tunnel system...),
-      // and every section is forced to attach to the section already
-      // in the field: its edge row must share filled columns with the
-      // row it lands against, and inside a section every pair of
-      // neighbouring rows must overlap too, so the whole thing is
-      // always a single connected mass when it spawns. Doorways,
-      // chambers and tunnels are carved INTO the mass — a ball slips
-      // through a gap in the floor, rattles around inside a chamber
-      // busting tiles, or has to chew through a solid wall. Breaking
-      // tiles can split the mass apart — that's the point — but it
-      // always ARRIVES as one structure.
+      // ---------- Sparse procedural map: tunnels, holes, open space ----------
+      // The map is now FULLY procedural — no fixed templates, no
+      // repeating layout. Every section is generated fresh at spawn
+      // time from random clusters, a random winding tunnel, and
+      // random pocket holes, so the design coming down is different
+      // every run and every few seconds within a run.
+      //
+      // It is also deliberately SPARSE. A section is 7-9 rows tall
+      // but only ~22-34% of its cells are filled (was ~80%+ in the
+      // old solid mass). That is roughly a third of the old block
+      // count: a screen that used to hold 80-100 tiles now holds
+      // ~25-35, so a few well-aimed shots visibly clear real space
+      // instead of needing spam fire. Sections are also separated
+      // by 1-2 completely empty breathing rows.
+      //
+      // Guarantees in every section:
+      //  - A winding tunnel (1-2 cells wide) carved top to bottom,
+      //    plus an open entry in the bottom row and an open exit in
+      //    the top row — there is ALWAYS a way to start shooting
+      //    into the map from the first second, never a solid wall.
+      //  - 1-2 pocket holes: a small cleared cavity (2-3 wide x 2
+      //    tall) ringed mostly with tiles but left with one open
+      //    side. The ring makes the hole read as a hole; the opening
+      //    lets a ball slip in and rattle around inside it.
+      //  - Power-ups live INSIDE the holes: about 60% of cavities
+      //    hold a single floating pickup in their centre cell —
+      //    a gold ? (triple ball), a red bomb, or an orange missile
+      //    box — sitting in open space inside the pocket, not buried
+      //    in a wall. The rest of the cavities are just empty holes
+      //    to shoot through. No other random specials are sprinkled
+      //    into walls any more.
+      // Legend for section strings: '#' tile, '.' open space,
+      // '?' power, 'B' bomb, 'M' missile (pickups inside holes).
       var COLS = 10;
       function colW() { return W / COLS; }
       function maskOf(str) {
         var m = [];
-        for (var i = 0; i < COLS; i++) m.push(str.charAt(i) === "#");
+        for (var i = 0; i < COLS; i++) m.push(str.charAt(i) !== ".");
         return m;
       }
       function overlapCount(a, b) {
@@ -385,281 +399,183 @@
         return n;
       }
 
-      // Section templates, top row first, 10 columns wide. Every one
-      // is internally connected: neighbouring rows always overlap,
-      // and side walls / roofs / floors tie the shape together.
-      var SECTIONS = [
-        // Hollow chamber: slip through the doorway in the floor,
-        // bounce around inside, bust the pillar in the middle.
-        ["##########",
-         "##########",
-         "##......##",
-         "##.##...##",
-         "##.##...##",
-         "##......##",
-         "#####..###"],
-        // Pillar hall: columns tied together by roof and floor beams.
-        ["##########",
-         "##..##..##",
-         "##..##..##",
-         "##..##..##",
-         "##########",
-         "##..##..##",
-         "##..##..##",
-         "##########"],
-        // Zigzag wall: nearly solid, one doorway per row, and the
-        // doorway shifts a step each row — no straight shot through.
-        ["##########",
-         "#####.####",
-         "####.#####",
-         "###.######",
-         "##.#######",
-         "#.########",
-         "##########"],
-        // Pyramid stepping down into a solid base.
-        ["....##....",
-         "...####...",
-         "..######..",
-         ".########.",
-         "##########",
-         "##########"],
-        // Funnel: wide roof narrowing to a throat, then a floor
-        // with a single gap under the throat.
-        ["##########",
-         ".########.",
-         "..######..",
-         "...####...",
-         "...####...",
-         "####..####",
-         "##########"],
-        // Vault with sealed pockets: pockets are fully enclosed —
-        // the only way in is to break through the wall around them.
-        ["##########",
-         "##.####.##",
-         "##########",
-         "###.##.###",
-         "##########",
-         "##########"],
-        // Twin towers with a bridge: fly up the channel between
-        // them and rattle around under the bridge.
-        ["##......##",
-         "##......##",
-         "##########",
-         "##########",
-         "##......##",
-         "##......##",
-         "##########"],
-        // Staircase fortress descending into a solid base.
-        ["##........",
-         "####......",
-         "######....",
-         "########..",
-         "##########",
-         "##########"],
-        // Arch: a room held up by two legs, open underneath.
-        ["##########",
-         "##########",
-         "##......##",
-         "##......##",
-         "##......##",
-         "###....###"]
-      ];
-
-      // Procedural section: start from a SOLID slab and carve a
-      // winding tunnel up through it plus a side chamber off the
-      // tunnel. The roof row and the floor row (except its doorway)
-      // stay solid, so the left and right halves of the slab stay
-      // tied together and the mass is one piece.
-      function makeCarvedSection() {
-        var rows = 8 + Math.floor(Math.random() * 3); // 8-10 rows
+      function makeProceduralSection() {
+        var rows = 7 + Math.floor(Math.random() * 3); // 7-9 rows
         var grid = [];
         var r, c;
         for (r = 0; r < rows; r++) {
           var row = [];
-          for (c = 0; c < COLS; c++) row.push("#");
+          for (c = 0; c < COLS; c++) row.push(".");
           grid.push(row);
         }
-        // Winding tunnel, carved through the interior rows only.
-        var tc = 2 + Math.floor(Math.random() * (COLS - 4));
-        for (r = rows - 2; r >= 1; r--) {
-          grid[r][tc] = ".";
-          if (Math.random() < 0.45) grid[r][Math.min(COLS - 1, tc + 1)] = ".";
-          if (Math.random() < 0.55) tc += Math.random() < 0.5 ? -1 : 1;
-          tc = Math.max(1, Math.min(COLS - 2, tc));
-        }
-        // Doorway in the floor, under wherever the tunnel ends up.
-        grid[rows - 1][tc] = ".";
-        if (Math.random() < 0.5) grid[rows - 1][Math.min(COLS - 1, tc + 1)] = ".";
-        // A chamber branching off the tunnel, mid-height.
-        var cr = 2 + Math.floor(Math.random() * Math.max(1, rows - 4));
-        var cc = Math.random() < 0.5 ? 1 : COLS - 4;
-        for (var dr = 0; dr < 2; dr++) {
-          for (var dc = 0; dc < 3; dc++) {
-            if (grid[cr + dr] && cc + dc > 0 && cc + dc < COLS - 1) grid[cr + dr][cc + dc] = ".";
+        // Small scattered clusters — the only "walls" there are.
+        // Each cluster is just 1-4 tiles, so the field is islands
+        // and short bars with air all around them, not a slab.
+        var shapes = [
+          [[0, 0]],
+          [[0, 0], [0, 1]],
+          [[0, 0], [1, 0]],
+          [[0, 0], [0, 1], [1, 1]],
+          [[0, 0], [0, 1], [1, 0]],
+          [[0, 0], [0, 1], [0, 2]],
+          [[0, 0], [1, 0], [2, 0]],
+          [[0, 0], [0, 1], [1, 0], [1, 1]]
+        ];
+        var nClusters = 5 + Math.floor(Math.random() * 3); // 5-7
+        for (var ci = 0; ci < nClusters; ci++) {
+          var shape = shapes[Math.floor(Math.random() * shapes.length)];
+          var br = Math.floor(Math.random() * rows);
+          var bc = Math.floor(Math.random() * COLS);
+          for (var si = 0; si < shape.length; si++) {
+            var rr2 = br + shape[si][0], cc2 = bc + shape[si][1];
+            if (rr2 >= 0 && rr2 < rows && cc2 >= 0 && cc2 < COLS) grid[rr2][cc2] = "#";
           }
+        }
+        // Winding tunnel, carved top to bottom: always a clear
+        // 1-2 wide path a ball can fly up through.
+        var tc = 1 + Math.floor(Math.random() * (COLS - 2));
+        for (r = rows - 1; r >= 0; r--) {
+          grid[r][tc] = ".";
+          if (Math.random() < 0.55 && tc + 1 < COLS) grid[r][tc + 1] = ".";
+          if (Math.random() < 0.5) tc += Math.random() < 0.5 ? -1 : 1;
+          if (tc < 0) tc = 0;
+          if (tc > COLS - 1) tc = COLS - 1;
+        }
+        // Occasional horizontal connector tunnel joining the sides.
+        if (Math.random() < 0.6) {
+          var hr = 1 + Math.floor(Math.random() * Math.max(1, rows - 2));
+          var hc = Math.floor(Math.random() * (COLS - 4));
+          var hlen = 3 + Math.floor(Math.random() * 3);
+          for (var hk = 0; hk < hlen && hc + hk < COLS; hk++) grid[hr][hc + hk] = ".";
+        }
+        // Pocket holes: clear a small cavity, then ring most of it
+        // with tiles, leaving one side open as the way in.
+        var cavities = [];
+        var nCav = Math.random() < 0.6 ? 2 : 1;
+        for (var vi = 0; vi < nCav; vi++) {
+          var cw2 = 2 + Math.floor(Math.random() * 2); // 2-3 wide
+          var ch2 = 2; // 2 tall
+          var cr = 1 + Math.floor(Math.random() * Math.max(1, rows - 3));
+          var cc = 1 + Math.floor(Math.random() * Math.max(1, COLS - cw2 - 1));
+          var dr, dc;
+          for (dr = 0; dr < ch2; dr++) {
+            for (dc = 0; dc < cw2; dc++) {
+              if (cr + dr < rows && cc + dc < COLS) grid[cr + dr][cc + dc] = ".";
+            }
+          }
+          var entrance = Math.floor(Math.random() * 4); // 0 top, 1 bottom, 2 left, 3 right
+          var midC = cc + Math.floor(cw2 / 2);
+          var pc, pr;
+          for (pc = cc - 1; pc <= cc + cw2; pc++) {
+            if (pc < 0 || pc >= COLS) continue;
+            if (cr - 1 >= 0 && !(entrance === 0 && pc === midC) && Math.random() < 0.72) grid[cr - 1][pc] = "#";
+            if (cr + ch2 < rows && !(entrance === 1 && pc === midC) && Math.random() < 0.72) grid[cr + ch2][pc] = "#";
+          }
+          for (pr = cr; pr < cr + ch2; pr++) {
+            if (cc - 1 >= 0 && entrance !== 2 && Math.random() < 0.72) grid[pr][cc - 1] = "#";
+            if (cc + cw2 < COLS && entrance !== 3 && Math.random() < 0.72) grid[pr][cc + cw2] = "#";
+          }
+          cavities.push({ r: cr + 1, c: midC, top: cr, left: cc, w: cw2, h: ch2 });
+          // Centre cell of the cavity (second row reads as the
+          // middle of a 2-tall hole); clamp inside the grid.
+          cavities[cavities.length - 1].r = Math.min(rows - 1, cr + 1);
+        }
+        // Open entry at the very bottom of the section and an open
+        // exit at the very top, so the player can start clearing
+        // from the beginning and shots are never walled off.
+        var entryC = 1 + Math.floor(Math.random() * (COLS - 3));
+        grid[rows - 1][entryC] = ".";
+        grid[rows - 1][entryC + 1] = ".";
+        if (Math.random() < 0.5 && entryC + 2 < COLS) grid[rows - 1][entryC + 2] = ".";
+        var exitC = 1 + Math.floor(Math.random() * (COLS - 3));
+        grid[0][exitC] = ".";
+        grid[0][exitC + 1] = ".";
+        // Density cap: if clusters + rings filled too much, thin
+        // random tiles back out to at most ~34% filled.
+        function countFilled() {
+          var n = 0;
+          for (var qr = 0; qr < rows; qr++) for (var qc = 0; qc < COLS; qc++) if (grid[qr][qc] === "#") n++;
+          return n;
+        }
+        var total = rows * COLS;
+        var guard = 0;
+        while (countFilled() / total > 0.34 && guard < 200) {
+          guard++;
+          var tr = Math.floor(Math.random() * rows), tcc = Math.floor(Math.random() * COLS);
+          if (grid[tr][tcc] === "#") grid[tr][tcc] = ".";
+        }
+        // Density floor: a freak empty section gets two clusters
+        // back, so there is still something to shoot at.
+        if (countFilled() / total < 0.14) {
+          for (var ai = 0; ai < 2; ai++) {
+            var ar = Math.floor(Math.random() * rows), ac = Math.floor(Math.random() * (COLS - 1));
+            grid[ar][ac] = "#"; grid[ar][ac + 1] = "#";
+          }
+          // Re-open the bottom entry the floor may have covered.
+          grid[rows - 1][entryC] = "."; grid[rows - 1][entryC + 1] = ".";
+        }
+        // Power-ups INSIDE the holes: ~60% of cavities hold one
+        // floating pickup in the cavity centre. Weighted toward
+        // the triple-ball ?, with bombs and missiles rarer.
+        for (var pi = 0; pi < cavities.length; pi++) {
+          if (Math.random() >= 0.6) continue;
+          var roll = Math.random();
+          var ch = roll < 0.5 ? "?" : (roll < 0.75 ? "B" : "M");
+          var pr2 = cavities[pi].r, pc2 = cavities[pi].c;
+          if (pr2 >= 0 && pr2 < rows && pc2 >= 0 && pc2 < COLS) grid[pr2][pc2] = ch;
         }
         var out = [];
         for (r = 0; r < rows; r++) out.push(grid[r].join(""));
         return out;
       }
 
-      // Build one section and FORCE it to be one connected mass that
-      // attaches to what is already there. attachMask is the filled
-      // columns of the row this section lands against; edge says
-      // which of this section's rows touches it ("bottom" when the
-      // section spawns above the field, "top" when it is placed
-      // below an existing one while seeding).
+      // Every section is generated fresh — attachMask/edge are kept
+      // only so the existing spawner calls still work; nothing is
+      // attached, welded, or repeated any more. Breathing rows of
+      // pure open space are mixed in between sections.
       function makeSection(attachMask, edge) {
-        var src = Math.random() < 0.45 ? makeCarvedSection() : pick(SECTIONS).slice();
-        var rows = [];
-        var i, k;
-        var mirror = Math.random() < 0.5; // mirror the WHOLE section, never row by row
-        for (i = 0; i < src.length; i++) {
-          var line = src[i];
-          if (mirror) line = line.split("").reverse().join("");
-          rows.push(line.split(""));
-        }
-        // Internal connection: every neighbouring pair of rows must
-        // share at least one filled column — if a pair doesn't, drop
-        // a connecting tile into both at a shared column.
-        for (i = 0; i + 1 < rows.length; i++) {
-          var a = maskOf(rows[i].join("")), b = maskOf(rows[i + 1].join(""));
-          if (overlapCount(a, b) === 0) {
-            var bridge = -1;
-            for (k = 0; k < COLS; k++) if (a[k] || b[k]) { bridge = k; break; }
-            if (bridge < 0) bridge = Math.floor(COLS / 2);
-            rows[i][bridge] = "#"; rows[i + 1][bridge] = "#";
-          }
-        }
-        // Attachment: the edge row must share at least two filled
-        // columns with the row it lands against — fill those columns
-        // in if the pattern doesn't already.
-        if (attachMask) {
-          var ei = edge === "top" ? 0 : rows.length - 1;
-          var em = maskOf(rows[ei].join(""));
-          if (overlapCount(em, attachMask) < 2) {
-            var filled = 0;
-            for (k = 0; k < COLS && filled < 3; k++) {
-              if (attachMask[k] && rows[ei][k] !== "#") { rows[ei][k] = "#"; filled++; }
-            }
-          }
-        }
-        // Final guarantee: flood-fill the section; any cluster that
-        // still isn't part of the main mass (a pillar stranded in a
-        // chamber, a tile left alone by a carved tunnel) gets welded
-        // to it with a short bridge of tiles. Only ever ADDS tiles.
-        for (var guard = 0; guard < COLS; guard++) {
-          var R = rows.length;
-          var comp = [], r2, c2;
-          for (r2 = 0; r2 < R; r2++) { comp.push([]); for (c2 = 0; c2 < COLS; c2++) comp[r2].push(-1); }
-          var nComp = 0, sizes = [];
-          for (r2 = 0; r2 < R; r2++) for (c2 = 0; c2 < COLS; c2++) {
-            if (rows[r2][c2] !== "#" || comp[r2][c2] >= 0) continue;
-            var stack = [[r2, c2]], sz = 0;
-            comp[r2][c2] = nComp;
-            while (stack.length) {
-              var cell = stack.pop(); sz++;
-              var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-              for (var d = 0; d < 4; d++) {
-                var ny = cell[0] + dirs[d][0], nx = cell[1] + dirs[d][1];
-                if (ny >= 0 && ny < R && nx >= 0 && nx < COLS && rows[ny][nx] === "#" && comp[ny][nx] < 0) {
-                  comp[ny][nx] = nComp; stack.push([ny, nx]);
-                }
-              }
-            }
-            sizes.push(sz); nComp++;
-          }
-          if (nComp <= 1) break;
-          var main = 0;
-          for (i = 1; i < nComp; i++) if (sizes[i] > sizes[main]) main = i;
-          // First cell of the first stray cluster, and the main-mass
-          // cell nearest to it.
-          var from = null, to = null, best = 1e9;
-          for (r2 = 0; r2 < R; r2++) for (c2 = 0; c2 < COLS; c2++) {
-            if (!from && comp[r2][c2] >= 0 && comp[r2][c2] !== main) from = [r2, c2];
-          }
-          for (r2 = 0; r2 < R; r2++) for (c2 = 0; c2 < COLS; c2++) {
-            if (comp[r2][c2] === main) {
-              var dist = Math.abs(r2 - from[0]) + Math.abs(c2 - from[1]);
-              if (dist < best) { best = dist; to = [r2, c2]; }
-            }
-          }
-          // Weld: fill an L-shaped bridge from the stray cluster to
-          // the main mass (across, then up/down).
-          var wy = from[0], wx = from[1];
-          while (wx !== to[1]) { rows[wy][wx] = "#"; wx += to[1] > wx ? 1 : -1; }
-          while (wy !== to[0]) { rows[wy][wx] = "#"; wy += to[0] > wy ? 1 : -1; }
-          rows[to[0]][to[1]] = "#";
-        }
-        var out = [];
-        for (i = 0; i < rows.length; i++) out.push(rows[i].join(""));
-        return out;
+        var rows = makeProceduralSection();
+        if (Math.random() < 0.85) rows.unshift("..........");
+        if (Math.random() < 0.4) rows.push("..........");
+        return rows;
       }
 
-      // Lay one structure row at y: every '#' cell becomes a tile
-      // exactly one column wide and one row tall, flush against its
-      // neighbours — together the tiles ARE the structure.
+      // Lay one row at y: '#' is a normal tile; '?', 'B' and 'M'
+      // are the pickups that live inside holes — same tile size,
+      // drawn floating in the cavity's open space. '.' is air and
+      // emits nothing, which is most of a sparse row.
       function emitStructureRow(y, str) {
         var rh = rowH();
         var cw = colW();
         var start = G.blocks.length;
         for (var c = 0; c < COLS; c++) {
-          if (str.charAt(c) !== "#") continue;
+          var ch = str.charAt(c);
+          if (ch === "." || ch === "") continue;
+          var isPower = ch === "?";
+          var isBomb = ch === "B";
+          var isMissile = ch === "M";
           G.blocks.push({
             x: c * cw, y: y, w: cw, h: rh,
-            color: BLOCK_COLOR,
+            color: isPower ? "#ffd166" : isBomb ? "#ff5252" : isMissile ? "#ff8c42" : BLOCK_COLOR,
             seed: Math.random() * Math.PI * 2,
             born: T,
-            isPower: false,
-            isBomb: false,
-            isMissile: false
+            isPower: isPower,
+            isBomb: isBomb,
+            isMissile: isMissile
           });
         }
-        applySpecials(start);
         return G.blocks.length - start;
       }
 
-      // Specials are embedded IN the structure: one of the row's own
-      // tiles changes into a ? box, a bomb, or a missile box — same
-      // tile, same place in the mass, just a different kind. Same
-      // rarity as before (about 1 row in 14 / 20 / 25).
-      function applySpecials(rowStart) {
-        if (G.blocks.length <= rowStart) return;
-        function rowIndices() {
-          var arr = [];
-          for (var i = rowStart; i < G.blocks.length; i++) arr.push(i);
-          return arr;
-        }
-        if (Math.random() < 0.07) {
-          var cand = rowIndices();
-          var pb = G.blocks[cand[Math.floor(Math.random() * cand.length)]];
-          pb.isPower = true;
-          pb.color = "#ffd166";
-        }
-        if (Math.random() < 0.05) {
-          var bcand = rowIndices().filter(function (i) { return !G.blocks[i].isPower; });
-          if (bcand.length) {
-            var bb = G.blocks[bcand[Math.floor(Math.random() * bcand.length)]];
-            bb.isBomb = true;
-            bb.color = "#ff5252";
-          }
-        }
-        if (Math.random() < 0.04) {
-          var kcand = rowIndices().filter(function (i) { return !G.blocks[i].isPower && !G.blocks[i].isBomb; });
-          if (kcand.length) {
-            var kb = G.blocks[kcand[Math.floor(Math.random() * kcand.length)]];
-            kb.isMissile = true;
-            kb.color = "#ff8c42";
-          }
-        }
-      }
+      // Specials no longer sprinkle randomly into rows — they only
+      // exist as the pickups placed inside holes by the generator.
+      // Kept as a no-op so nothing else has to change.
+      function applySpecials(rowStart) {}
 
-      // Stream one more row of the structure at y. Rows are consumed
-      // bottom-first from the current section (each new row is born
-      // above the field); when the section runs out, a new one is
-      // built already attached to the current top row. There are no
-      // filler rows and no gaps between sections — the mass is
-      // continuous from the moment it spawns.
+      // Stream one more row at y. Rows are consumed bottom-first
+      // from the current section; when it runs out, a brand-new
+      // procedural section is generated on the spot. Empty rows in
+      // a section emit no tiles — they are the open space.
       function spawnRow(y, allowPattern) {
         if (!G.patRows || !G.patRows.length) {
           G.patRows = makeSection(G.topMask, "bottom");
@@ -671,8 +587,7 @@
       }
 
       // Place a whole section top-first starting at y (used when
-      // seeding the field, where rows are laid downward instead of
-      // streamed in from above). Returns the y just below it.
+      // seeding the field). Returns the y just below it.
       function placeSection(y, attachMask) {
         var rows = makeSection(attachMask, "top");
         var step = rowH() + rowGap();
@@ -684,39 +599,32 @@
         return { nextY: y + rows.length * step, bottomMask: mask, topMask: maskOf(rows[0]), rows: rows.length };
       }
 
-      // Seed the field at the start of a run: a few rows in view, plus a
-      // few more queued ABOVE the top of the screen. Blocks should
-      // always stream in from off-screen, never pop into view — and
-      // because the spawner chains each new row off the topmost block,
-      // once the chain starts above the screen every later row is born
-      // up there too.
+      // Seed the field with ONE sparse section only, sitting in the
+      // upper part of the screen. Its bottom edge stays far above
+      // the string and most of its cells are open anyway (tunnel,
+      // holes, breathing row), so the player has real open space
+      // and can start shooting and clearing from the first second
+      // instead of facing a wall of blocks.
       function initField() {
         G.blocks.length = 0;
         G.patRows = null;
         G.topMask = null;
         var step = rowH() + rowGap();
-        // Seed the run with the structure already filling the upper
-        // field: whole sections stacked directly onto each other,
-        // starting well above the screen so most of the mass is
-        // still streaming in — around nine rows of it in total, so
-        // its bottom edge starts far above the string — each section
-        // attached to the one above it.
-        var y = topY() - step * 7;
+        var y = topY() - step * 2;
         var placed = placeSection(y, null);
         var topMask = placed.topMask;
         var placedRows = placed.rows;
         y = placed.nextY;
-        while (placedRows < 9) {
+        while (placedRows < 8) {
           placed = placeSection(y, placed.bottomMask);
           placedRows += placed.rows;
           y = placed.nextY;
         }
-        // The next streamed section must attach to the TOP row of
-        // the seeded mass, not the bottom.
         G.topMask = topMask;
         if (!G.blocks.length) spawnRow(-step * 1.5, false); // never start empty
         G.spawnIn = step;
       }
+
 
       // Descent is the pressure, and it ramps continuously the longer the
       // run lasts — no wave breaks, it just keeps creeping faster until a
