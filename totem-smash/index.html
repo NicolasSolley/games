@@ -24,7 +24,7 @@
   /* ---------- HUD ---------- */
   #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
   #score {
-    position: absolute; top: 16%; left: 0; right: 0; text-align: center;
+    position: absolute; top: 5%; left: 0; right: 0; text-align: center;
     font-size: clamp(44px, 13vw, 76px); font-weight: 900; letter-spacing: 1px;
     color: #ffb400; -webkit-text-stroke: 2px #4a2405;
     text-shadow: 0 4px 0 #4a2405, 0 6px 14px rgba(0,0,0,.35);
@@ -143,9 +143,11 @@
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    SEG_W = Math.max(120, Math.min(190, W * 0.42));
+    // the totem sits a little further back than a full close-up:
+    // a smaller stack with more air around it
+    SEG_W = Math.max(105, Math.min(160, W * 0.34));
     SEG_H = Math.round(SEG_W * 0.88);
-    GROUND_Y = H - Math.max(86, H * 0.13);
+    GROUND_Y = H - Math.max(130, H * 0.23);
     TOTEM_X = W / 2;
   }
   window.addEventListener('resize', resize);
@@ -197,11 +199,12 @@
   var pendingHits = [];     // strike times queued by taps — the cut lands mid-swing
   var burstT = 0;           // impact starburst decay
   var sidePos = 1;          // viking's rendered side, eases toward playerSide
-  var sideFrom = 1, sideAnim = 1; // side-switch hop animation
-  var SWING_DUR = 0.27, HIT_AT = 0.145;
+  var sideFrom = 1, sideAnim = 1; // side-switch glide animation
+  var SWING_DUR = 0.24, HIT_AT = 0.128;
   var chunks = [];          // chunky carved pieces the chopped segment shatters into
   var particles = [];
-  var popups = [];          // {text, x, y, t, color}
+  var cutPieces = [];       // the chopped segment itself, flying off whole so the cut reads clearly
+  var bottomMarkT = 0;      // pulse outline marking the NEW bottom segment after a chop
   var shake = 0;
   var deadT = 0;
   var time = 0;
@@ -223,7 +226,7 @@
     playerSide = 1; score = 0;
     dropOffset = 0; swingP = -1; pendingHits = []; burstT = 0;
     sidePos = 1; sideFrom = 1; sideAnim = 1;
-    chunks = []; particles = []; popups = [];
+    chunks = []; particles = []; cutPieces = []; bottomMarkT = 0;
     shake = 0; deadT = 0;
     padsEl.classList.remove('gone');
     scoreEl.textContent = '0';
@@ -245,10 +248,13 @@
   function applyHit() {
     if (state !== 'playing') return;
     var chopped = segments.shift();
-    // the chopped segment shatters into carved chunks that tumble away
+    // the chopped segment first separates as ONE whole piece and flies
+    // off, so the cut is easy to follow; a few carved chunks burst too
+    spawnCutPiece(chopped, playerSide);
     spawnChunks(chopped, playerSide);
     segments.push(newSegment(false));
     dropOffset += SEG_H; // the spring in frame() eases the stack down
+    bottomMarkT = 1; // pulse-outline the new bottom segment — obvious where you are now
     score++;
     scoreEl.textContent = score;
     scoreEl.classList.add('show');
@@ -257,9 +263,6 @@
     chopSound();
     if (navigator.vibrate) navigator.vibrate(12);
     spawnDebris(playerSide);
-    if (score % 10 === 0 || Math.random() < 0.16) {
-      popups.push({ text: 'SMASH!', x: TOTEM_X + (Math.random() * 90 - 45), y: GROUND_Y - SEG_H * 1.7, t: 0, color: ['#ffb400', '#ff7a1a', '#ff4d2a'][Math.floor(Math.random() * 3)] });
-    }
     // death check: the segment now at the bottom — is its wing on the player's side?
     if (segments[0].wing === playerSide) die();
   }
@@ -282,12 +285,26 @@
     ['#f2e7c4', '#e3d3a0', '#d9a441'],
     ['#b0402c', '#8e2f20', '#5a2015']
   ];
+  function spawnCutPiece(seg, side) {
+    // The whole chopped segment, knocked clean off the stack: it pops
+    // away from the viking, tips over as it tumbles down, and fades as
+    // it lands — one clear piece leaving the stack, so your eye can
+    // follow exactly what just got cut off.
+    cutPieces.push({
+      seg: seg,
+      x: TOTEM_X, y: GROUND_Y + dropOffset - SEG_H / 2,
+      vx: -side * (300 + Math.random() * 140), vy: -(230 + Math.random() * 120),
+      rot: 0, vr: -side * (5 + Math.random() * 3), t: 0
+    });
+    if (cutPieces.length > 3) cutPieces.shift();
+  }
+
   function spawnChunks(seg, side) {
     // Matched to the reference video: the struck segment bursts into
     // chunky carved pieces that fly off to BOTH sides, tumble down, and
     // land in rubble piles at the foot of the totem that stay there.
     var cols = FACE_COLORS[seg.face % FACE_COLORS.length];
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < 3; i++) {
       var pts = [], n = 5 + Math.floor(Math.random() * 2);
       for (var j = 0; j < n; j++) {
         var a = j / n * Math.PI * 2, rad = 0.62 + Math.random() * 0.38;
@@ -302,11 +319,11 @@
         s: 24 + Math.random() * 27, pts: pts,
         fill: cols[i % cols.length],
         deco: Math.random() < 0.55 ? (Math.random() < 0.5 ? 1 : 2) : 0,
-        settled: false
+        settled: false, settleT: 0
       });
     }
-    // keep the rubble bounded: past ~30 pieces the oldest settled ones go
-    while (chunks.length > 30) {
+    // keep the rubble bounded: past ~20 pieces the oldest settled ones go
+    while (chunks.length > 20) {
       var dropIdx = -1;
       for (var ci2 = 0; ci2 < chunks.length; ci2++) if (chunks[ci2].settled) { dropIdx = ci2; break; }
       if (dropIdx < 0) break;
@@ -315,12 +332,19 @@
   }
 
   function spawnDebris(side) {
-    for (var i = 0; i < 9; i++) {
+    // a spray of small splinters and hot sparks off the cut — small,
+    // fast and bright, instead of a few big squares
+    for (var i = 0; i < 10; i++) {
+      var spark = i >= 7;
       particles.push({
-        x: TOTEM_X - side * SEG_W * 0.4, y: GROUND_Y - SEG_H * 0.5,
-        vx: -side * (60 + Math.random() * 260), vy: -(60 + Math.random() * 260),
-        s: 4 + Math.random() * 9, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12,
-        life: 0.7 + Math.random() * 0.3, t: 0
+        x: TOTEM_X - side * SEG_W * 0.42, y: GROUND_Y - SEG_H * (0.3 + Math.random() * 0.4),
+        vx: -side * (90 + Math.random() * 380) + (Math.random() - 0.5) * 120,
+        vy: -(80 + Math.random() * 340),
+        s: spark ? 1.6 + Math.random() * 2.2 : 5 + Math.random() * 9,
+        w: spark ? 0 : 1.4 + Math.random() * 1.8,
+        spark: spark,
+        rot: Math.random() * 6, vr: (Math.random() - 0.5) * 22,
+        life: 0.45 + Math.random() * 0.3, t: 0
       });
     }
   }
@@ -507,19 +531,24 @@
       ctx.fillStyle = theme === 'night' ? '#131a3a' : '#7ec8e8';
       ctx.fillRect(0, 0, W, H);
     }
-    // worn dirt patch + soft light pool grounding the totem on the painted grass
+    // a light wash over the painting takes the edge off its detail —
+    // the maps stay painted and pretty, just quieter behind the totem
+    ctx.fillStyle = theme === 'night' ? 'rgba(19,26,58,.12)' : 'rgba(126,200,232,.10)';
+    ctx.fillRect(0, 0, W, H);
+    // worn dirt patch + a faint light pool grounding the totem
     ctx.fillStyle = theme === 'night' ? 'rgba(16,24,48,.50)' : 'rgba(122,94,44,.30)';
     ctx.beginPath(); ctx.ellipse(TOTEM_X, GROUND_Y + 16, SEG_W * 1.52, 25, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = theme === 'night' ? 'rgba(190,210,255,.10)' : 'rgba(255,246,200,.28)';
+    ctx.fillStyle = theme === 'night' ? 'rgba(190,210,255,.05)' : 'rgba(255,246,200,.14)';
     ctx.beginPath(); ctx.ellipse(TOTEM_X, GROUND_Y + 16, SEG_W * 1.22, 17, 0, 0, Math.PI * 2); ctx.fill();
     drawAmbience();
   }
 
-  // drifting pollen by day, wandering fireflies by night (seeded, calm)
+  // a few drifting pollen motes by day, faint fireflies by night —
+  // kept sparse and subtle so the background stays calm
   var MOTES = [];
   (function () {
     var rnd = mulberry(4242);
-    for (var i = 0; i < 16; i++) MOTES.push({ x: rnd(), y: rnd(), r: 1.4 + rnd() * 2.2, ph: rnd() * 6.28, sp: 0.5 + rnd() * 0.8 });
+    for (var i = 0; i < 8; i++) MOTES.push({ x: rnd(), y: rnd(), r: 1.4 + rnd() * 2.2, ph: rnd() * 6.28, sp: 0.5 + rnd() * 0.8 });
   })();
   function drawAmbience() {
     var night = theme === 'night';
@@ -531,12 +560,12 @@
       if (night) {
         var tw = 0.45 + 0.55 * Math.sin(time * 1.6 * m.sp + m.ph * 3);
         if (tw <= 0.05) continue;
-        ctx.fillStyle = 'rgba(190,255,130,' + (0.16 * tw).toFixed(3) + ')';
+        ctx.fillStyle = 'rgba(190,255,130,' + (0.09 * tw).toFixed(3) + ')';
         ctx.beginPath(); ctx.arc(mx, my, m.r * 3.4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(225,255,170,' + (0.9 * tw).toFixed(3) + ')';
+        ctx.fillStyle = 'rgba(225,255,170,' + (0.55 * tw).toFixed(3) + ')';
         ctx.beginPath(); ctx.arc(mx, my, m.r * 0.8, 0, Math.PI * 2); ctx.fill();
       } else {
-        ctx.fillStyle = 'rgba(255,252,220,.35)';
+        ctx.fillStyle = 'rgba(255,252,220,.18)';
         ctx.beginPath(); ctx.arc(mx, my, m.r, 0, Math.PI * 2); ctx.fill();
       }
     }
@@ -550,11 +579,15 @@
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
 
-  // Axe swing: the handle angle (radians, local space — the totem is toward
-  // -x) rides keyframes: rest low against the totem, a big wind-up high over
-  // the shoulder, a fast strike down into the wood, then recovery. The cut
-  // lands at the end of the strike (see HIT_AT / applyHit).
-  var AXE_REST = 2.23, AXE_WOUND = 4.89, AXE_BITE = 2.88;
+  // Axe swing: a SIDE swing, not an overhead chop. The handle angle
+  // (radians, local space — the totem is toward -x) rides keyframes: at
+  // rest the axe hangs low at his side, he pulls it straight back to the
+  // side (handle level, blade out behind him), then it sweeps sideways
+  // across the front of his body and slams horizontally into the side of
+  // the totem. The blade's travel is mostly sideways — out to the side,
+  // then across — never up over his head and down. The cut lands at the
+  // end of the strike (see HIT_AT / applyHit).
+  var AXE_REST = 0.95, AXE_WOUND = 0.25, AXE_BITE = 3.02;
   function axeAngle() {
     if (swingP < 0 || state !== 'playing') return AXE_REST + Math.sin(time * 2.2) * 0.05;
     var p = swingP;
@@ -563,18 +596,65 @@
     var r = (p - 0.53) / 0.47, e2 = 1 - Math.pow(1 - r, 2);
     return AXE_BITE + (AXE_REST - AXE_BITE) * e2;
   }
+  // The viking himself twists into the side swing: he leans back a touch
+  // as he pulls the axe back to his side, then twists toward the totem as
+  // it sweeps across — a small rotation around his feet, synced to the
+  // axe, so he reads as the one swinging it. In local space (totem toward
+  // -x) a positive angle tips his top away from the totem, negative into it.
+  function swingLean() {
+    if (swingP < 0 || state !== 'playing') return 0;
+    var p = swingP;
+    if (p < 0.30) { var e = 1 - Math.pow(1 - p / 0.30, 3); return 0.055 * e; }
+    if (p < 0.53) { var q = (p - 0.30) / 0.23; return 0.055 + (-0.10 - 0.055) * q * q; }
+    var r = (p - 0.53) / 0.47, e2 = 1 - Math.pow(1 - r, 2);
+    return -0.10 * (1 - e2);
+  }
+  // One arm, drawn from the shoulder to a hand on the axe handle: a
+  // rust-red sleeve to the elbow, then a bare forearm. Because the hand
+  // end follows the swinging grip, the arms visibly haul the axe back
+  // and drive it across — the character swings it, it doesn't float.
+  function drawArm(VW, VH, sx, sy, hx, hy, back) {
+    var ex = (sx + hx) / 2 + VW * (back ? 0.13 : 0.08); // elbow, pushed out to the side
+    var ey = (sy + hy) / 2 + VH * 0.07;
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#5d2d16'; ctx.lineWidth = VH * 0.102;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#8e4526'; ctx.lineWidth = VH * 0.084;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#b57a44'; ctx.lineWidth = VH * 0.072;
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.strokeStyle = '#e2a06b'; ctx.lineWidth = VH * 0.058;
+    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
+    ctx.restore();
+  }
+  function drawHand(x, y, VH) {
+    ctx.save();
+    ctx.fillStyle = '#e2a06b';
+    ctx.beginPath(); ctx.arc(x, y, VH * 0.048, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,50,20,.6)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.restore();
+  }
   function drawAxe(VW, VH) {
-    var gx = -0.03 * VW, gy = -0.27 * VH;   // his clasped hands on the sprite
-    var L = VH * 0.34;                      // handle length, grip to blade
+    var L = VH * 0.30;                      // handle length, grip to blade — kept short so the axe stays out of the way except mid-swing
     var phi = axeAngle();
+    // His hands travel with the swing — pulled back to his side on the
+    // wind-up, reaching into the totem at the bite — and his arms,
+    // drawn shoulder-to-grip, are what carry the axe through the arc.
+    var gx = -0.03 * VW + Math.cos(phi) * VW * 0.15;
+    var gy = -0.27 * VH + Math.sin(phi) * VH * 0.05;
     // swoosh trail while the blade flies through the strike
     if (swingP >= 0.30 && swingP < 0.62) {
       ctx.save();
       ctx.strokeStyle = 'rgba(255,255,255,.20)';
       ctx.lineWidth = L * 0.30; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(gx, gy, L * 0.88, phi, AXE_WOUND); ctx.stroke();
+      ctx.beginPath(); ctx.arc(gx, gy, L * 0.88, AXE_WOUND, phi); ctx.stroke();
       ctx.restore();
     }
+    // arms first (behind the axe): back arm to the lower hand, front
+    // arm to the lead hand — both anchored at his shoulders
+    drawArm(VW, VH, 0.14 * VW, -0.64 * VH, gx - Math.cos(phi) * L * 0.16, gy - Math.sin(phi) * L * 0.16, true);
+    drawArm(VW, VH, -0.06 * VW, -0.67 * VH, gx, gy, false);
     ctx.save();
     ctx.translate(gx, gy); ctx.rotate(phi);
     // wooden handle, butt poking out behind his hands
@@ -604,18 +684,20 @@
     ctx.fillStyle = '#5d6a73';
     ctx.fillRect(L * 0.64, -L * 0.105, L * 0.07, L * 0.19);
     ctx.restore();
+    // hands on top of the handle, gripping it
+    drawHand(gx, gy, VH);
+    drawHand(gx - Math.cos(phi) * L * 0.16, gy - Math.sin(phi) * L * 0.16, VH);
   }
 
   function drawViking() {
     var dir = playerSide;
     // painterly viking sprite: bulky red beard, horned helmet, hands clasped
     // around the axe handle. Flipped so he always faces the totem, and he
-    // hops across to whichever side the player just chopped from.
+    // glides smoothly across to whichever side the player just chopped from.
     var ratio = (VIKING_IMG.complete && VIKING_IMG.naturalWidth) ? VIKING_IMG.naturalWidth / VIKING_IMG.naturalHeight : 640 / 1361;
     var VH = SEG_H * 1.52, VW = VH * ratio;
     var px = TOTEM_X + sidePos * (SEG_W / 2 + VW / 2 - 6);
-    var hop = sideAnim < 1 ? -Math.sin(sideAnim * Math.PI) * SEG_H * 0.20 : 0;
-    var py = GROUND_Y + 6 + hop;
+    var py = GROUND_Y + 6; // feet stay planted — switching sides is a glide, never a jump
     var dead = state === 'dead';
 
     // soft shadow under his feet
@@ -626,9 +708,11 @@
     ctx.translate(px, py);
     if (dead) { ctx.rotate(dir * 0.5); ctx.globalAlpha = Math.max(0.35, 1 - deadT * 0.5); }
     ctx.scale(dir, 1);
-    // His body stays planted — no lean, lunge, or bounce with the swing.
-    // Only the axe moves (see drawAxe / axeAngle). The tiny sway below is
-    // just gentle idle breathing, present whether he swings or not.
+    // He swings the axe himself: his whole body twists with the side
+    // swing (see swingLean) — leaning back as he pulls the axe out to
+    // his side, then twisting into the totem as it sweeps across. No
+    // bounce or shake; the tiny sway below is just gentle idle breathing.
+    ctx.rotate(swingLean());
     var bounce = Math.sin(time * 2.2) * 1.2;
     ctx.translate(0, -Math.abs(bounce) * 0.4);
     if (VIKING_IMG.complete && VIKING_IMG.naturalWidth) {
@@ -673,8 +757,10 @@
     if (swingP >= 0) { swingP += dt / SWING_DUR; if (swingP >= 1) swingP = -1; }
     if (burstT > 0) burstT = Math.max(0, burstT - dt * 3.2);
     if (sideAnim < 1) {
-      sideAnim = Math.min(1, sideAnim + dt / 0.16);
-      var se = 1 - Math.pow(1 - sideAnim, 2);
+      // side switch: a smooth glide across (ease-in-out, feet on the
+      // ground the whole way) — no hop, no jump
+      sideAnim = Math.min(1, sideAnim + dt / 0.18);
+      var se = sideAnim * sideAnim * (3 - 2 * sideAnim);
       sidePos = sideFrom + (playerSide - sideFrom) * se;
     }
     if (state === 'dead') deadT += dt;
@@ -685,7 +771,7 @@
     // distance at the same per-segment pace until it catches up.
     if (dropOffset > 0) {
       var frac = Math.min(1, dropOffset / SEG_H);
-      var slideSpeed = (SEG_H / 0.11) * (0.25 + 0.75 * frac);
+      var slideSpeed = (SEG_H / 0.09) * (0.3 + 0.7 * frac);
       dropOffset = Math.max(0, dropOffset - slideSpeed * dt);
     }
     if (shake > 0) shake = Math.max(0, shake - dt * 30);
@@ -695,7 +781,13 @@
     // growing piles at the totem's feet) instead of fading away
     for (var ci = chunks.length - 1; ci >= 0; ci--) {
       var ch = chunks[ci];
-      if (ch.settled) continue;
+      if (ch.settled) {
+        // rubble doesn't pile up forever: a settled piece fades out
+        // and is gone within about a second and a half
+        ch.settleT += dt;
+        if (ch.settleT > 1.6) chunks.splice(ci, 1);
+        continue;
+      }
       ch.vy += 1500 * dt;
       ch.x += ch.vx * dt; ch.y += ch.vy * dt; ch.rot += ch.vr * dt;
       if (ch.y > GROUND_Y + 16) {
@@ -720,9 +812,14 @@
       p.vy += 1300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
       if (p.y > GROUND_Y + 20) { p.y = GROUND_Y + 20; p.vy *= -0.35; p.vx *= 0.7; }
     }
-    for (var j = popups.length - 1; j >= 0; j--) {
-      popups[j].t += dt; popups[j].y -= dt * 46;
-      if (popups[j].t > 0.75) popups.splice(j, 1);
+    if (bottomMarkT > 0) bottomMarkT = Math.max(0, bottomMarkT - dt * 1.7);
+    // the cut-off piece: tumbles away under gravity, fades as it lands
+    for (var j = cutPieces.length - 1; j >= 0; j--) {
+      var cp = cutPieces[j]; cp.t += dt;
+      cp.vy += 1500 * dt;
+      cp.x += cp.vx * dt; cp.y += cp.vy * dt; cp.rot += cp.vr * dt;
+      if (cp.y > GROUND_Y + 10) { cp.y = GROUND_Y + 10; cp.vy = 0; cp.vx *= 0.8; cp.vr *= 0.5; }
+      if (cp.t > 0.85) cutPieces.splice(j, 1);
     }
 
     // ----- draw -----
@@ -739,12 +836,53 @@
       var bottomY = GROUND_Y - k * SEG_H + dropOffset;
       if (bottomY < -SEG_H) continue;
       drawSegment(TOTEM_X, bottomY, segments[k]);
+      // right after a chop, the NEW bottom segment gets a bright pulse
+      // outline — no guessing which piece you're on now
+      if (k === 0 && bottomMarkT > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, bottomMarkT * 1.5);
+        ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 4.5;
+        ctx.shadowColor = 'rgba(255,180,0,.85)'; ctx.shadowBlur = 14;
+        rr(TOTEM_X - SEG_W / 2 - 4, bottomY - SEG_H - 4, SEG_W + 8, SEG_H + 8, 16); ctx.stroke();
+        ctx.restore();
+      }
+      // The NEXT segment (k === 1) — the one that drops to the bottom
+      // on your next chop — is always outlined in gold so you know
+      // exactly which row is next. If its wing is on YOUR side it
+      // flashes red with a warning badge: chop from this side and
+      // that wing lands on you. Switch sides first.
+      if (k === 1 && state === 'playing') {
+        ctx.save();
+        rr(TOTEM_X - SEG_W / 2 - 3, bottomY - SEG_H - 3, SEG_W + 6, SEG_H + 6, 15);
+        if (segments[k].wing === playerSide && segments[k].wing !== 0) {
+          ctx.globalAlpha = 0.72 + 0.28 * Math.sin(time * 10);
+          ctx.strokeStyle = '#ff3b26'; ctx.lineWidth = 5;
+          ctx.shadowColor = 'rgba(255,60,30,.9)'; ctx.shadowBlur = 16;
+          ctx.stroke();
+          ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+          // warning badge on the wing's top corner of the segment
+          var bx = TOTEM_X + playerSide * (SEG_W / 2 - 4), by = bottomY - SEG_H + 4;
+          ctx.fillStyle = '#ff3b26';
+          ctx.beginPath(); ctx.arc(bx, by, 12, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.font = '900 16px "Trebuchet MS", sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('!', bx, by + 1);
+        } else {
+          ctx.globalAlpha = 0.5;
+          ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
     }
     // shattered chunks of the chopped segment, tumbling away
     for (var c2 = 0; c2 < chunks.length; c2++) {
       var ck = chunks[c2];
       ctx.save();
       ctx.translate(ck.x, ck.y); ctx.rotate(ck.rot);
+      ctx.globalAlpha = ck.settled ? Math.max(0, 1 - Math.max(0, ck.settleT - 0.9) / 0.7) : 1;
       ctx.beginPath();
       for (var pi = 0; pi < ck.pts.length; pi++) {
         var pt = ck.pts[pi];
@@ -771,33 +909,39 @@
       ctx.restore();
     }
     ctx.globalAlpha = 1;
+    // the cut-off segment, flying off whole — big and clear so the
+    // eye follows it away from the stack
+    for (var c3 = 0; c3 < cutPieces.length; c3++) {
+      var cpx = cutPieces[c3];
+      ctx.save();
+      ctx.translate(cpx.x, cpx.y); ctx.rotate(cpx.rot);
+      ctx.globalAlpha = cpx.t > 0.55 ? Math.max(0, 1 - (cpx.t - 0.55) / 0.3) : 1;
+      drawSegment(0, SEG_H / 2, cpx.seg);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
     // debris
     for (var q = 0; q < particles.length; q++) {
       var d = particles[q];
       ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.rot);
       ctx.globalAlpha = 1 - d.t / d.life;
-      ctx.fillStyle = q % 2 ? '#8a6136' : '#c8a06a';
-      ctx.fillRect(-d.s / 2, -d.s / 2, d.s, d.s * 0.8);
+      if (d.spark) {
+        ctx.fillStyle = '#ffd76a';
+        ctx.shadowColor = 'rgba(255,170,40,.9)'; ctx.shadowBlur = 8;
+        ctx.beginPath(); ctx.arc(0, 0, d.s, 0, Math.PI * 2); ctx.fill();
+      } else {
+        // tapered splinter: a thin shard, wide at the base, pointed tip
+        ctx.fillStyle = q % 3 === 0 ? '#e0b878' : (q % 2 ? '#8a6136' : '#c8a06a');
+        ctx.beginPath();
+        ctx.moveTo(-d.s / 2, -d.w / 2); ctx.lineTo(d.s / 2, 0); ctx.lineTo(-d.s / 2, d.w / 2);
+        ctx.closePath(); ctx.fill();
+      }
       ctx.restore();
     }
     ctx.globalAlpha = 1;
 
     drawViking();
 
-    // SMASH! popups
-    for (var m = 0; m < popups.length; m++) {
-      var pu = popups[m];
-      ctx.save();
-      ctx.translate(pu.x, pu.y); ctx.rotate(-0.06);
-      var sc = pu.t < 0.12 ? 0.6 + pu.t / 0.12 * 0.55 : 1.15 - Math.max(0, pu.t - 0.12) * 0.2;
-      ctx.scale(sc, sc);
-      ctx.globalAlpha = pu.t > 0.5 ? 1 - (pu.t - 0.5) / 0.25 : 1;
-      ctx.font = '900 40px "Trebuchet MS", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 8; ctx.strokeStyle = '#4a2405'; ctx.strokeText('SMASH!', 0, 0);
-      ctx.fillStyle = pu.color; ctx.fillText('SMASH!', 0, 0);
-      ctx.restore();
-    }
     drawVignette();
     ctx.restore();
   }
