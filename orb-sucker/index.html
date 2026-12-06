@@ -161,6 +161,7 @@
       }
       #hud-left{ display:flex; align-items:center; gap:14px; }
       #level-label{ font-size:13px; font-weight:900; letter-spacing:.16em; color:var(--ink); text-shadow:0 2px 8px rgba(0,0,0,.85); }
+      #best-label{ font-size:11px; font-weight:800; letter-spacing:.14em; color:var(--gold); opacity:.92; text-shadow:0 2px 8px rgba(0,0,0,.85); white-space:nowrap; }
       #orbs-left{ display:flex; align-items:center; gap:6px; font-size:15px; font-weight:900; color:var(--ink); font-variant-numeric:tabular-nums; text-shadow:0 2px 8px rgba(0,0,0,.85); }
       .orb-dot{
         width:14px; height:14px; border-radius:50%; flex:none;
@@ -314,6 +315,9 @@
       }
       @media (max-width:520px){
         #hud{ padding-left:10px; padding-right:10px; gap:6px; }
+        #hud-left{ gap:8px; }
+        #level-label{ font-size:12px; }
+        #best-label{ font-size:10px; }
         #hearts svg{ width:18px; height:18px; }
       }
     </style>
@@ -337,6 +341,7 @@
       <div id="hud">
         <div id="hud-left">
           <span id="level-label">LEVEL 1</span>
+          <span id="best-label">BEST LVL 1</span>
           <span id="orbs-left"><span class="orb-dot"></span><span id="orbs-count">0</span></span>
         </div>
         <div id="hearts"></div>
@@ -1342,6 +1347,21 @@
 
       var orbsCountEl = document.getElementById('orbs-count');
       var levelLabelEl = document.getElementById('level-label');
+      var bestLabelEl = document.getElementById('best-label');
+      var BEST_KEY = 'orb-sucker-best-level';
+      var bestLevel = 0;
+      try{ bestLevel = parseInt(localStorage.getItem(BEST_KEY), 10) || 0; }catch(e){ bestLevel = 0; }
+      function renderBest(){
+        if(bestLabelEl) bestLabelEl.textContent = 'BEST LVL ' + Math.max(1, bestLevel);
+      }
+      function recordBest(n){
+        if(n > bestLevel){
+          bestLevel = n;
+          try{ localStorage.setItem(BEST_KEY, String(bestLevel)); }catch(e){}
+        }
+        renderBest();
+      }
+      renderBest();
       var heartsEl = document.getElementById('hearts');
       var multWrapEl = document.getElementById('mult-wrap');
       var multEl = document.getElementById('mult');
@@ -1481,6 +1501,7 @@
 
       function startLevel(n){
         level = n;
+        recordBest(n);
         clearOrbs();
         combo = 0; comboTimer = 0;
         levelTime = 0; lockout = 0;

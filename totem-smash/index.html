@@ -23,12 +23,25 @@
 
   /* ---------- HUD ---------- */
   #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  #topHud {
+    position: absolute; top: 5%; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 0 16px;
+  }
   #score {
-    position: absolute; top: 5%; left: 0; right: 0; text-align: center;
-    font-size: clamp(44px, 13vw, 76px); font-weight: 900; letter-spacing: 1px;
+    text-align: center;
+    font-size: clamp(44px, 13vw, 76px); font-weight: 900; letter-spacing: 1px; line-height: 1;
     color: #ffb400; -webkit-text-stroke: 2px #4a2405;
     text-shadow: 0 4px 0 #4a2405, 0 6px 14px rgba(0,0,0,.35);
     opacity: 0; transition: opacity .15s;
+  }
+  #best {
+    font-size: clamp(13px, 3.8vw, 18px); font-weight: 800; letter-spacing: 1.4px; line-height: 1;
+    color: rgba(255,255,255,.94);
+    background: rgba(18,48,60,.42);
+    border: 1px solid rgba(255,255,255,.18);
+    padding: 6px 10px 7px; border-radius: 999px; white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0,0,0,.45);
   }
   #score.show { opacity: 1; }
   #score.pop { animation: scorePop .24s ease-out; }
@@ -78,7 +91,7 @@
     <canvas id="game"></canvas>
 
     <div id="hud">
-            <div id="score">0</div>
+      <div id="topHud"><div id="score">0</div><div id="best">BEST 0</div></div>
     </div>
 
     <div id="pads">
@@ -97,6 +110,7 @@
   var ctx = canvas.getContext('2d');
   var stage = document.getElementById('stage');
   var scoreEl = document.getElementById('score');
+  var bestEl = document.getElementById('best');
   var deathFlash = document.getElementById('deathFlash');
   var padsEl = document.getElementById('pads');
 
@@ -166,6 +180,12 @@
   var segments = [];  // bottom -> top; each { wing: -1|0|1, face: int, hue: int }
   var playerSide = 1; // -1 left, 1 right
   var score = 0;
+  var BEST_KEY = 'totem-smash-best';
+  var bestScore = 0;
+  try { bestScore = parseInt(localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) { bestScore = 0; }
+  function renderBest() { if (bestEl) bestEl.textContent = 'BEST ' + bestScore; }
+  function saveBest() { try { localStorage.setItem(BEST_KEY, String(bestScore)); } catch (e) {} }
+  renderBest();
   var dropOffset = 0;       // animation: stack sliding down after a chop
   var swingP = -1;          // axe swing progress 0..1 (-1 = idle)
   var pendingHits = [];     // strike times queued by taps — the cut lands mid-swing
@@ -216,6 +236,7 @@
     shake = 0; deadT = 0;
     padsEl.classList.remove('gone');
     scoreEl.textContent = '0';
+    renderBest();
     scoreEl.classList.remove('show');
   }
 
@@ -240,6 +261,7 @@
     segments.push(newSegment(false, segments.length ? segments[segments.length - 1].wing : 0));
     dropOffset += SEG_H; // the slide in frame() eases the stack down
     score++;
+    if (score > bestScore) { bestScore = score; saveBest(); renderBest(); }
     scoreEl.textContent = score;
     scoreEl.classList.add('show');
     // the score number pops on every chop, like the trailer's count-up
