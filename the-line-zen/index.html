@@ -1492,15 +1492,20 @@
       function startGame() {
         ensureAudio();
         beginRun();
-        showDragBar();
       }
 
       function beginRun() {
         resetWorld();
         titleScreen.classList.add("hidden");
         hud.classList.add("on");
-        state = "playing";
-        startMusic(true);
+        // After START the dot sits still: the run only begins when
+        // the player first touches and starts dragging — the same
+        // wait state the game uses after a death. The drag hint bar
+        // stays up for the whole wait as the "touch to go" cue, and
+        // the song waits with the dot (resumeRun starts both).
+        state = "ready";
+        if (barTimer) { clearTimeout(barTimer); barTimer = null; }
+        dragBar.classList.add("on");
       }
 
       function die() {
