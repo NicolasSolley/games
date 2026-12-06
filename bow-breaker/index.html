@@ -795,63 +795,32 @@
       }
 
       function drawBlock(b) {
-        // Chunky 3D brick — no number, no cracks, no damage state, but
-        // real depth now: a soft shadow underneath, the block colour on
-        // the front face, a lighter bevel across the top catching the
-        // light, a glossy falloff down the face, a darker base edge
-        // grounding it, and a sheen band that sweeps across every few
-        // seconds. Blocks also pop in with a quick springy scale when
-        // they spawn and breathe with a tiny bob as they descend, so
-        // the wall feels alive instead of stamped flat on the screen.
-        var age = T - (b.born || 0);
-        var pop = age < 0.3 ? Math.max(0.2, easeOutBack(Math.min(age / 0.3, 1))) : 1;
-        var bob = Math.sin(T * 1.5 + (b.seed || 0)) * 1.1;
-        var cx = b.x + b.w / 2, cy = b.y + b.h / 2 + bob;
-        var w = b.w * pop, h = b.h * pop;
-        var x = cx - w / 2, y = cy - h / 2;
-        var bev = Math.max(3, Math.min(8, h * 0.3));
-        // Soft shadow lifting the brick off the background
-        ctx.fillStyle = "rgba(8,3,20,.38)";
-        rr(x + 3, y + 5, w, h, 7);
+        // Clean flat blocks, the way a good mobile game does it: one
+        // solid bright colour, softly rounded corners, a whisper of
+        // shadow underneath, and a single subtle highlight along the
+        // top edge so the block still reads as a physical object.
+        // No bevels, no gloss gradients, no sheen sweeps, no pop-in
+        // scale, no per-block bobbing — the whole wall just floats
+        // down smoothly and rigidly, and the colour does the work.
+        var x = b.x, y = b.y, w = b.w, h = b.h;
+        // Soft shadow lifting the block off the background
+        ctx.fillStyle = "rgba(8,3,20,.30)";
+        rr(x + 2, y + 4, w, h, 8);
         ctx.fill();
-        // Front face
-        rr(x, y, w, h, 7);
+        // Flat face
+        rr(x, y, w, h, 8);
         ctx.fillStyle = b.color;
         ctx.fill();
+        // One quiet highlight strip along the top edge
         ctx.save();
-        rr(x, y, w, h, 7);
+        rr(x, y, w, h, 8);
         ctx.clip();
-        // Top bevel — the lit face
-        ctx.fillStyle = shade(b.color, 0.38);
-        ctx.fillRect(x, y, w, bev);
-        // Gloss: bright at the top, shading toward the base
-        var gl = ctx.createLinearGradient(0, y, 0, y + h);
-        gl.addColorStop(0, "rgba(255,255,255,.30)");
-        gl.addColorStop(0.45, "rgba(255,255,255,.05)");
-        gl.addColorStop(0.46, "rgba(0,0,0,0)");
-        gl.addColorStop(1, "rgba(0,0,0,.16)");
-        ctx.fillStyle = gl;
-        ctx.fillRect(x, y, w, h);
-        // Base edge — darker strip grounding the brick
-        ctx.fillStyle = shade(b.color, -0.30);
-        ctx.fillRect(x, y + h - bev * 0.8, w, bev * 0.8);
-        // Sheen sweep, phased per block so the wall shimmers in waves
-        var ph = (T * 0.16 + (b.seed || 0) * 0.37) % 1;
-        if (ph < 0.22) {
-          var sx = x - w * 0.5 + (ph / 0.22) * w * 2;
-          ctx.fillStyle = "rgba(255,255,255,.13)";
-          ctx.beginPath();
-          ctx.moveTo(sx, y + h);
-          ctx.lineTo(sx + w * 0.22, y);
-          ctx.lineTo(sx + w * 0.42, y);
-          ctx.lineTo(sx + w * 0.2, y + h);
-          ctx.closePath();
-          ctx.fill();
-        }
+        ctx.fillStyle = "rgba(255,255,255,.16)";
+        ctx.fillRect(x, y, w, Math.max(3, h * 0.16));
         ctx.restore();
-        // Crisp edge so the brick reads against its neighbours
-        rr(x, y, w, h, 7);
-        ctx.strokeStyle = "rgba(20,8,40,.28)";
+        // Crisp edge so the block reads against its neighbours
+        rr(x, y, w, h, 8);
+        ctx.strokeStyle = "rgba(20,8,40,.22)";
         ctx.lineWidth = 1;
         ctx.stroke();
       }
