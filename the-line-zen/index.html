@@ -96,27 +96,6 @@
         opacity: 0; visibility: hidden; pointer-events: none;
         transition: opacity 0.3s ease, visibility 0s linear 0.3s;
       }
-      .topIcons {
-        width: 100%;
-        display: flex; justify-content: space-between; align-items: center;
-        padding: max(16px, env(safe-area-inset-top)) 20px 0;
-      }
-      .iconBtn {
-        background: none; border: 0; padding: 6px; cursor: pointer;
-        color: var(--icon-red); min-width: 44px; min-height: 44px;
-        display: flex; align-items: center; justify-content: center;
-      }
-      .iconBtn svg { width: 30px; height: 30px; fill: currentColor; display: block; }
-      .iconBtn.off { opacity: 0.35; }
-      .iconSpacer { width: 44px; }
-      h1.title {
-        margin: 11vh 0 0;
-        color: var(--cream);
-        font-size: clamp(40px, 12.5vw, 58px);
-        font-weight: 800; letter-spacing: 0.02em;
-        text-align: center; line-height: 1.05;
-      }
-      .titleArt { margin-top: 4.5vh; }
       .bigBtn {
         margin-top: 5vh;
         background: var(--cream); color: var(--ink-red);
@@ -126,51 +105,40 @@
         min-width: 240px; min-height: 62px; padding: 10px 34px;
       }
       .bigBtn:active { transform: scale(0.97); }
-      #helpLine {
-        margin-top: 22px; padding: 0 34px;
-        color: var(--cream); font-size: 17px; font-weight: 600;
-        text-align: center; line-height: 1.45; max-width: 340px;
-        opacity: 0; transition: opacity 0.25s ease;
-      }
-      #helpLine.on { opacity: 0.92; }
 
+      /* ---------- Start screen: one centred START button, same as the other games ---------- */
+      #titleScreen { justify-content: center; }
+      #startBtn {
+        min-width: 168px; min-height: 60px;
+        padding: 16px 44px;
+        font-family: inherit;
+        font-size: 22px; font-weight: 800;
+        letter-spacing: 0.22em; text-transform: uppercase;
+        color: #251347;
+        background: #ffd166;
+        border: none; border-radius: 999px;
+        cursor: pointer;
+        box-shadow: 0 6px 0 #c99327, 0 12px 28px rgba(0, 0, 0, 0.35);
+        animation: btnPulse 1.6s ease-in-out infinite;
+      }
+      #startBtn:active {
+        transform: translateY(3px);
+        box-shadow: 0 3px 0 #c99327, 0 8px 18px rgba(0, 0, 0, 0.35);
+        animation: none;
+      }
+      @keyframes btnPulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.055); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #startBtn { animation: none; }
+      }
       h1.overTitle {
         margin: 9vh 0 0;
         color: var(--cream);
         font-size: clamp(40px, 12.5vw, 58px);
         font-weight: 800; letter-spacing: 0.02em; line-height: 1.05;
       }
-      .scoreBox {
-        margin-top: 3.5vh;
-        background: var(--cream); border-radius: 10px;
-        min-width: 264px; padding: 16px 30px 13px;
-        color: var(--ink-red);
-      }
-      .scoreBox .row {
-        display: flex; justify-content: space-between; align-items: baseline; gap: 44px;
-      }
-      .scoreBox .lbl { font-weight: 800; font-size: 27px; letter-spacing: 0.05em; }
-      .scoreBox .val { font-weight: 700; font-size: 30px; }
-      .scoreBox .row.best .lbl, .scoreBox .row.best .val { font-size: 22px; }
-      .scoreBox .row.best .lbl { font-weight: 700; }
-      #shareBtn { margin-top: 18px; min-width: 264px; min-height: 58px; font-size: 24px; }
-      .skinLabel {
-        margin-top: 26px; color: var(--cream); opacity: 0.75;
-        font-size: 18px; font-weight: 500;
-      }
-      .skinBand {
-        margin-top: 8px; width: 100%; height: 58px;
-        background: var(--cream);
-        display: flex; align-items: center; justify-content: center; gap: 16px;
-      }
-      .skinDot { width: 34px; height: 34px; border-radius: 50%; background: var(--blue); }
-      .skinLock {
-        width: 34px; height: 34px; border-radius: 50%; background: #8d8d93;
-        color: #f2f2f2; display: flex; align-items: center; justify-content: center;
-        font-weight: 700; font-size: 18px;
-      }
-      #againBtn { margin-top: 5.5vh; }
-
       /* ---------- Pause ---------- */
       #pauseScreen { justify-content: center; background: rgba(255, 34, 76, 0.96); }
       #pauseScreen h1 { margin: 0 0 8px; }
@@ -194,51 +162,9 @@
         </button>
       </div>
 
-      <!-- Title screen -->
+      <!-- Start screen: one centred START button, like the other games -->
       <section class="screen" id="titleScreen">
-        <div class="topIcons">
-          <button class="iconBtn" id="soundBtn" type="button" aria-label="Toggle sound">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
-          </button>
-          <span class="iconSpacer"></span>
-          <button class="iconBtn" id="infoBtn" type="button" aria-label="How to play">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
-          </button>
-        </div>
-        <h1 class="title">THE LINE ZEN</h1>
-        <svg class="titleArt" width="120" height="215" viewBox="0 0 120 215" aria-hidden="true">
-          <path d="M45 205 L45 128 L82 128 L82 78 L45 78 L45 10"
-                fill="none" stroke="#ffe6a4" stroke-width="34" stroke-linejoin="miter" stroke-linecap="butt"/>
-          <circle cx="45" cy="36" r="13" fill="#1784f3"/>
-        </svg>
-        <button class="bigBtn" id="startBtn" type="button">START</button>
-        <p id="helpLine">Hold and drag to steer the blue dot up the cream path. Stay on the cream, glide over green &mdash; and never touch red.</p>
-      </section>
-
-      <!-- Game over screen -->
-      <section class="screen hidden" id="overScreen">
-        <div class="topIcons">
-          <button class="iconBtn" id="soundBtn2" type="button" aria-label="Toggle sound">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
-          </button>
-          <span class="iconSpacer"></span>
-          <span class="iconSpacer"></span>
-        </div>
-        <h1 class="overTitle">GAME OVER</h1>
-        <div class="scoreBox">
-          <div class="row"><span class="lbl">SCORE</span><span class="val" id="finalScore">0</span></div>
-          <div class="row best"><span class="lbl">BEST</span><span class="val" id="finalBest">0</span></div>
-        </div>
-        <button class="bigBtn" id="shareBtn" type="button">SHARE</button>
-        <div class="skinLabel">Circle</div>
-        <div class="skinBand" aria-hidden="true">
-          <span class="skinDot"></span>
-          <span class="skinLock">?</span>
-          <span class="skinLock">?</span>
-          <span class="skinLock">?</span>
-          <span class="skinLock">?</span>
-        </div>
-        <button class="bigBtn" id="againBtn" type="button">TRY AGAIN</button>
+        <button id="startBtn" type="button">START</button>
       </section>
 
       <!-- Pause screen -->
@@ -321,7 +247,7 @@
       var camY = 0, genY = 0, distSinceChamber = 0, lastNodeX = 0;
 
       var dot = { x: 0, r: 12.5 };
-      var state = "title"; // title | playing | dying | over | paused
+      var state = "title"; // title | playing | dying | paused
       var score = 0, best = 0, lastMilestone = 0;
       var holding = false, keyDir = 0;
       var dieTimer = 0;
@@ -424,7 +350,7 @@
           decors.push({ kind: "tri", x: tx + tw / 2, y: botY + 66 * SY, w: tw, h: th, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
         }
 
-        var pattern = pick(["rows", "field", "eight", "confetti", "tealdots"]);
+        var pattern = pick(["rows", "field", "eight", "confetti", "tealdots", "wall"]);
         var hz = function (hx, hy, hr) { hazards.push({ x: hx, y: hy, r: hr || r, vy: 0, vx: 0, falling: false }); };
         if (pattern === "rows") {
           var rows = 3, gapC = cx + rand(-70, 70) * SX;
@@ -462,6 +388,13 @@
               decors.push({ kind: "confetti", x: jx, y: jy, rot: rand(0, Math.PI), size: rand(9, 13) * SX, vy: 0, vx: 0, vr: 0, falling: false });
             }
           }
+        } else if (pattern === "wall") {
+          // A solid row of red circles spanning the chamber with no gap:
+          // the only way through is to push a teal triangle into the row
+          // and shove a circle aside. A triangle waits below the wall.
+          var wallY = botY + chH * 0.55;
+          for (var wxi = innerL + r; wxi <= innerR - r + 1; wxi += r * 2) hz(wxi, wallY);
+          decors.push({ kind: "tri", x: cx + rand(-50, 50) * SX, y: botY + chH * 0.28, w: 64 * SX, h: 60 * SY, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
         } else { // tealdots — safe teal dots everywhere, a few red circles to dodge
           for (var dy2 = botY + 80 * SY; dy2 < topY - 24 * SY; dy2 += 27 * SY) {
             for (var dx2 = innerL + 12 * SX; dx2 < innerR - 8 * SX; dx2 += 27 * SX) {
@@ -515,23 +448,69 @@
         return { d: Math.sqrt(ddx * ddx + ddy * ddy), w: lerp(a.w, b.w, t) };
       }
 
+      // Death is judged against the exact polygon that gets drawn, so what
+      // the player sees is what counts. (The old test measured plain
+      // distance to the path centreline, but the drawn path flares out at
+      // corners — the dot could look safely on the cream and still die.)
+      // The dot now dies only when its centre is clearly off the cream
+      // (more than half the dot showing on red), or when it clearly
+      // overlaps a red circle.
       function checkDeath() {
-        var py = camY, px = dot.x, effR = dot.r - 2.5 * SX;
+        var py = camY, px = dot.x;
+        var poly = getPoly();
         var onPath = false;
-        for (var i = 0; i < nodes.length - 1; i++) {
-          var a = nodes[i], b = nodes[i + 1];
-          if (Math.max(a.y, b.y) < py - 130 * SY || Math.min(a.y, b.y) > py + 130 * SY) continue;
-          var res = distToSeg(px, py, a, b);
-          if (res.d + effR <= res.w / 2) { onPath = true; break; }
+        if (poly && poly.left.length > 1) {
+          var pts = poly.left.concat(poly.right.slice().reverse());
+          var inside = false, minD = Infinity;
+          for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+            var a = pts[j], b = pts[i];
+            if ((a.y > py) !== (b.y > py) && px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x) inside = !inside;
+            if (Math.max(a.y, b.y) > py - 170 * SY && Math.min(a.y, b.y) < py + 170 * SY) {
+              var d = distToSeg(px, py, a, b).d;
+              if (d < minD) minD = d;
+            }
+          }
+          onPath = inside || minD <= dot.r * 0.5;
         }
         if (!onPath) return true;
-        for (var j = 0; j < hazards.length; j++) {
-          var h = hazards[j];
+        for (var k = 0; k < hazards.length; k++) {
+          var h = hazards[k];
           if (Math.abs(h.y - py) > 160 * SY) continue;
           var ddx = px - h.x, ddy = py - h.y;
-          if (Math.sqrt(ddx * ddx + ddy * ddy) < h.r + dot.r * 0.82) return true;
+          if (Math.sqrt(ddx * ddx + ddy * ddy) < h.r + dot.r * 0.55) return true;
         }
         return false;
+      }
+
+      // Teal triangles are pushable: run the dot into one and it shoves
+      // along; a triangle rammed into a red circle shoves the circle aside.
+      function pushShapes() {
+        var px = dot.x, py = camY;
+        for (var i = 0; i < decors.length; i++) {
+          var d = decors[i];
+          if (d.kind !== "tri" || d.falling) continue;
+          if (Math.abs(d.y - py) > 220 * SY) continue;
+          var tr = d.w * 0.42;
+          var dx = d.x - px, dy = d.y - py;
+          var dist = Math.sqrt(dx * dx + dy * dy);
+          var minD = tr + dot.r;
+          if (dist >= minD) continue;
+          if (dist < 0.001) { dx = 0; dy = 1; dist = 1; }
+          var push = minD - dist;
+          d.x = clamp(d.x + dx / dist * push, tr * 0.4, W - tr * 0.4);
+          d.y += dy / dist * push;
+          for (var j = 0; j < hazards.length; j++) {
+            var h = hazards[j];
+            if (Math.abs(h.y - d.y) > 220 * SY) continue;
+            var hx = h.x - d.x, hy = h.y - d.y;
+            var hd = Math.sqrt(hx * hx + hy * hy);
+            var hMin = tr + h.r;
+            if (hd >= hMin) continue;
+            if (hd < 0.001) { hx = 1; hy = 0; hd = 1; }
+            h.x += hx / hd * (hMin - hd);
+            h.y += hy / hd * (hMin - hd);
+          }
+        }
       }
 
       // ============================== render ==============================
@@ -568,13 +547,22 @@
         return { left: left, right: right };
       }
 
+      // The path polygon is built once per frame and shared by the
+      // collision test and the renderer — building it twice a frame was
+      // wasted work and a source of hitches.
+      var frameCount = 0, polyCache = null, polyStamp = -1;
+      function getPoly() {
+        if (polyStamp !== frameCount) { polyCache = pathPolygon(); polyStamp = frameCount; }
+        return polyCache;
+      }
+
       function render() {
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
         ctx.fillStyle = RED;
         ctx.fillRect(0, 0, W, H);
 
         // cream path
-        var poly = pathPolygon();
+        var poly = getPoly();
         if (poly) {
           ctx.beginPath();
           var i, p;
@@ -636,7 +624,7 @@
         }
 
         // the dot
-        if (state !== "dying" && state !== "over") {
+        if (state !== "dying") {
           ctx.beginPath();
           ctx.fillStyle = BLUE;
           ctx.arc(dot.x, dotScreenY(), dot.r, 0, Math.PI * 2);
@@ -657,7 +645,6 @@
 
       // ============================== game flow ==============================
       var titleScreen = document.getElementById("titleScreen");
-      var overScreen = document.getElementById("overScreen");
       var pauseScreen = document.getElementById("pauseScreen");
       var barTimer = null;
 
@@ -669,13 +656,16 @@
 
       function startGame() {
         ensureAudio(); sndClick();
+        beginRun();
+        showDragBar();
+      }
+
+      function beginRun() {
         resetWorld();
         titleScreen.classList.add("hidden");
-        overScreen.classList.add("hidden");
         pauseScreen.classList.add("hidden");
         hud.classList.add("on");
         state = "playing";
-        showDragBar();
       }
 
       function die() {
@@ -705,14 +695,11 @@
         if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
       }
 
+      // No game-over screen: once the burst settles, a fresh run starts
+      // right away, like Orb Sucker.
       function showGameOver() {
-        state = "over";
         best = Math.max(best, score);
-        document.getElementById("finalScore").textContent = score;
-        document.getElementById("finalBest").textContent = best;
-        hud.classList.remove("on");
-        dragBar.classList.remove("on");
-        overScreen.classList.remove("hidden");
+        beginRun();
       }
 
       function pauseGame() {
@@ -755,7 +742,6 @@
         else if (e.key === "ArrowRight") { keyDir = 1; ensureAudio(); }
         else if ((e.key === " " || e.key === "Enter")) {
           if (state === "title") startGame();
-          else if (state === "over") startGame();
           else if (state === "paused") resumeGame();
         }
         if (e.key.indexOf("Arrow") === 0) e.preventDefault();
@@ -770,39 +756,9 @@
       });
 
       document.getElementById("startBtn").addEventListener("click", startGame);
-      document.getElementById("againBtn").addEventListener("click", startGame);
       document.getElementById("pauseBtn").addEventListener("click", function () { ensureAudio(); pauseGame(); });
       document.getElementById("resumeBtn").addEventListener("click", resumeGame);
       document.getElementById("restartBtn").addEventListener("click", startGame);
-      document.getElementById("infoBtn").addEventListener("click", function () {
-        document.getElementById("helpLine").classList.toggle("on");
-      });
-
-      function syncSoundBtns() {
-        document.getElementById("soundBtn").classList.toggle("off", !soundOn);
-        document.getElementById("soundBtn2").classList.toggle("off", !soundOn);
-      }
-      function toggleSound() {
-        ensureAudio();
-        soundOn = !soundOn;
-        syncSoundBtns();
-        if (soundOn) sndClick();
-      }
-      document.getElementById("soundBtn").addEventListener("click", toggleSound);
-      document.getElementById("soundBtn2").addEventListener("click", toggleSound);
-
-      var shareBtn = document.getElementById("shareBtn");
-      shareBtn.addEventListener("click", function () {
-        ensureAudio(); sndClick();
-        var text = "I scored " + score + " in The Line Zen!";
-        function done() {
-          shareBtn.textContent = "COPIED!";
-          setTimeout(function () { shareBtn.textContent = "SHARE"; }, 1600);
-        }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done, done);
-        } else { done(); }
-      });
 
       // ============================== loop ==============================
       var lastT = 0;
@@ -810,6 +766,7 @@
         requestAnimationFrame(frame);
         var dt = Math.min((ts - lastT) / 1000 || 0, 0.05);
         lastT = ts;
+        frameCount++;
 
         if (state === "playing") {
           var active = holding || keyDir !== 0;
@@ -828,6 +785,7 @@
             }
             generate();
             prune();
+            pushShapes();
             if (checkDeath()) die();
           }
         } else if (state === "dying") {
