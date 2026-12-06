@@ -301,16 +301,22 @@
         tone(1150, 800, 0.03, "sine", 0.05);
       }
       function sfxPower() { tone(660, 660, 0.09, "sine", 0.18); tone(880, 880, 0.09, "sine", 0.18, 0.07); tone(1320, 1320, 0.14, "sine", 0.20, 0.14); }
+      function sfxBounce() { tone(500, 940, 0.10, "triangle", 0.18); tone(760, 1420, 0.11, "triangle", 0.18, 0.07); tone(1040, 1960, 0.15, "triangle", 0.16, 0.14); }
       function sfxBoom() { tone(150, 36, 0.38, "sine", 0.5); noiseHit(0.3, 0.3, 520); }
       function sfxLose() { tone(320, 70, 0.5, "sawtooth", 0.14); }
 
       // ---------- Game state ----------
-      var PALETTE = ["#ff5d8f", "#ffd166", "#4dd8ff", "#7bf1a8", "#ff8c42", "#b388ff", "#ff6b6b", "#4dffdb"];
+      // Every regular block wears the SAME colour now — one clean,
+      // uniform field instead of a confetti of colours. Only the
+      // specials keep their own colours, because they mean something:
+      // gold for ? boxes, red for bombs.
+      var BLOCK_COLOR = "#4dd8ff";
       var MAX_BALLS = 60;
       var MAX_BOUNCES = 6; // a ball dies after this many bounces
       var BASE_VOLLEY = 1; // you start with a single ball
       var POWER_VOLLEY = 3; // ?-box power-up: temporarily three balls
       var POWER_DURATION = 12; // seconds the triple-ball power-up lasts
+      var BOUNCE_DURATION = 10; // seconds the bouncy-ball power-up lasts
       var VOLLEY = 1; // legacy alias — live count is currentVolley()
       var G = {
         state: "start",        // start | play | over
@@ -326,10 +332,13 @@
         pullX: 0, pullY: 0,
         restCx: 0,             // centre of the staged volley on the string
         powerT: 0,             // seconds left on the triple-ball power-up
+        bounceT: 0,            // seconds left on the bouncy-ball power-up
         overAt: 0,             // global time the run ended (game-over fade-in)
         shake: 0,              // screen-shake magnitude (bomb blasts), decays in update
         snapT: 99,             // time since last release (string snap-back)
-        snapX: 0, snapAmp: 0, snapDY: 0
+        snapX: 0, snapAmp: 0, snapDY: 0,
+        patRows: null,         // rows left in the pattern being built (top-first)
+        patGap: 2              // plain rows to spawn before the next pattern starts
       };
 
       function rand(a, b) { return a + Math.random() * (b - a); }
@@ -340,21 +349,114 @@
       function topY() { return Math.max(52, H * 0.075); }
 
       // No lives, no numbers: every block breaks the first time a ball
-      // touches it. Blocks just get a bright color from the palette.
+      // touches it. Every regular block wears the one colour.
 
-      // Row generation: each row first rolls a style, so the field keeps
-      // changing character instead of endless samey confetti — chip rows
-      // of many small blocks, slab rows of a few wide ones, near-solid
-      // walls with a single doorway gap, and mixed rows. Heights vary a
-      // little block to block, some rows run a single colour while
-      // others mix the palette, and empty spots still happen — but a
-      // row never comes out completely empty.
-      function spawnRow(y) {
+      // ---------- Patterns ----------
+      // The field is no longer paved edge to edge with random rows.
+      // Much of it is built from PATTERNS: multi-row shapes laid out
+      // on a 10-column grid — clusters of blocks stuck together,
+      // hollow pockets with a gap in the floor that a ball can slip
+      // through and bounce around inside busting blocks, twin towers
+      // with a channel between them, staircases, diamonds. Plain
+      // random rows still fill the space between patterns, so the
+      // field keeps changing character as it comes down. Patterns
+      // are written top row first; the spawner consumes them BOTTOM
+      // row first, because each new row is born above the field —
+      // the last slice placed ends up on top.
+      var PATTERNS = [
+        // Hollow pocket: slip through the gap in the floor, bounce
+        // around inside, bust the pair floating in the middle.
+        ["##########",
+         "#........#",
+         "#...##...#",
+         "#........#",
+         "####..####"],
+        // Small room, wide doorway in the floor.
+        [".########.",
+         "#........#",
+         "##......##",
+         "###....###"],
+        // Twin towers with a bridge: a channel to fly up between
+        // them and rattle around under the roof.
+        ["##......##",
+         "##......##",
+         "##########",
+         "##......##",
+         "##......##"],
+        // Solid blob cluster, blocks stuck together.
+        ["..####....",
+         ".######...",
+         "########..",
+         ".######...",
+         "..####...."],
+        // Columns with channels between them.
+        ["##..##..##",
+         "##..##..##",
+         "##..##..##"],
+        // Staircase.
+        ["###.......",
+         ".###......",
+         "..###.....",
+         "...###....",
+         "....###..."],
+        // Diamond.
+        ["....##....",
+         "...####...",
+         "..######..",
+         "...####...",
+         "....##...."],
+        // Chevron funnel pointing down at the string.
+        ["##......##",
+         ".##....##.",
+         "..##..##..",
+         "...####..."]
+      ];
+
+      function startPattern() {
+        var rows = pick(PATTERNS).slice();
+        if (Math.random() < 0.5) { // mirror it half the time, for variety
+          for (var i = 0; i < rows.length; i++) rows[i] = rows[i].split("").reverse().join("");
+        }
+        G.patRows = rows;
+        G.patGap = 1 + Math.floor(Math.random() * 3); // plain rows before the next pattern
+      }
+
+      // Lay one pattern row: every '#' cell becomes a block on the
+      // column grid, cells only a few px apart so a run of them reads
+      // as blocks stuck together — with real gaps wherever the
+      // pattern has a '.', from a doorway a ball can slip through up
+      // to a whole hollow section it can bounce around inside.
+      function emitPatternRow(y, str) {
+        var rh = rowH();
+        var cols = str.length;
+        var colW = (W - 20) / cols;
+        var added = 0;
+        for (var c = 0; c < cols; c++) {
+          if (str.charAt(c) !== "#") continue;
+          G.blocks.push({
+            x: 10 + c * colW + 2, y: y, w: colW - 4, h: rh,
+            color: BLOCK_COLOR,
+            seed: Math.random() * Math.PI * 2,
+            born: T,
+            isPower: false,
+            isBomb: false,
+            isBounce: false
+          });
+          added++;
+        }
+        return added;
+      }
+
+      // Plain row generation: between patterns, a row rolls a style
+      // so the field keeps changing character — chip rows of many
+      // small blocks, slab rows of a few wide ones, near-solid walls
+      // with a single doorway gap, and mixed rows. Heights vary a
+      // little block to block, empty spots still happen — but a row
+      // never comes out completely empty.
+      function spawnRow(y, allowPattern) {
         var rh = rowH();
         var unit = W / 390;
         var roll = Math.random();
-        var mono = Math.random() < 0.3;
-        var rowColor = pick(PALETTE);
         var added = 0;
         var rowStart = G.blocks.length;
         function addBlock(bx, bw) {
@@ -364,15 +466,29 @@
             // gap): rows sit exactly one step apart, so a block can
             // never grow tall enough to touch the row below it.
             h: Math.min(rh * rand(0.85, 1.22), rh + rowGap() - 4),
-            color: mono ? rowColor : pick(PALETTE),
+            color: BLOCK_COLOR,
             seed: Math.random() * Math.PI * 2, // per-block phase for bob/sheen
             born: T,                             // spawn moment, for the pop-in
             isPower: false,
-            isBomb: false
+            isBomb: false,
+            isBounce: false
           });
           added++;
         }
-        if (roll < 0.16) {
+        // A pattern in progress owns the row: lay its next slice
+        // (bottom row first — see the PATTERNS note) instead of
+        // rolling a random style. Between patterns, plain rows count
+        // down the gap, then a new pattern gets its chance to start.
+        var fromPattern = false;
+        if (allowPattern) {
+          if (G.patRows && G.patRows.length) fromPattern = true;
+          else if (G.patGap > 0) G.patGap--;
+          else if (Math.random() < 0.6) { startPattern(); fromPattern = true; }
+        }
+        if (fromPattern) {
+          added = emitPatternRow(y, G.patRows.pop());
+          if (!G.patRows.length) G.patRows = null;
+        } else if (roll < 0.16) {
           // Wall: nearly solid across, one doorway gap to shoot through.
           var gapW = rand(56, 96) * unit;
           var gapX = rand(14, Math.max(15, W - 14 - gapW));
@@ -435,6 +551,21 @@
             bb.color = "#ff5252";
           }
         }
+        // Occasionally turn one block into a bouncy-ball box: break
+        // it and for a while balls stop wearing out on block hits —
+        // they just keep ricocheting, so a shot fired up into a
+        // cluster or a pocket can bounce through block after block.
+        // The rarest of the three specials, and never stacked on top
+        // of another special.
+        if (Math.random() < 0.08 && G.blocks.length > rowStart) {
+          var kcand = [];
+          for (var ki = rowStart; ki < G.blocks.length; ki++) if (!G.blocks[ki].isPower && !G.blocks[ki].isBomb) kcand.push(ki);
+          if (kcand.length) {
+            var kb = G.blocks[kcand[Math.floor(Math.random() * kcand.length)]];
+            kb.isBounce = true;
+            kb.color = "#ff5d8f";
+          }
+        }
         // No-overlap guarantee, enforced as a final pass: blocks must
         // never sit on top of each other. Rows are spaced a full step
         // apart, heights are capped under that spacing, and specials
@@ -470,10 +601,10 @@
         G.blocks.length = 0;
         var step = rowH() + rowGap();
         var y = topY();
-        for (var r = 0; r < 5; r++) { spawnRow(y); y += step; }
+        for (var r = 0; r < 5; r++) { spawnRow(y, false); y += step; }
         var ay = topY() - step;
-        for (var a = 0; a < 3; a++) { spawnRow(ay); ay -= step; }
-        if (!G.blocks.length) spawnRow(-step * 1.5); // never start empty
+        for (var a = 0; a < 3; a++) { spawnRow(ay, false); ay -= step; }
+        if (!G.blocks.length) spawnRow(-step * 1.5, false); // never start empty
         G.spawnIn = step;
       }
 
@@ -500,6 +631,9 @@
         G.elapsed = 0;
         G.destroyed = 0;
         G.powerT = 0;
+        G.bounceT = 0;
+        G.patRows = null;
+        G.patGap = 2;
         G.particles.length = 0;
         G.balls.length = 0;
         G.pulling = false;
@@ -735,8 +869,9 @@
         // particle pop and it's gone.
         var wasPower = !!b.isPower;
         var wasBomb = !!b.isBomb;
+        var wasBounce = !!b.isBounce;
         var bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
-        burst(bcx, bcy, b.color, wasPower || wasBomb ? 26 : 18);
+        burst(bcx, bcy, b.color, wasPower || wasBomb || wasBounce ? 26 : 18);
         G.blocks.splice(idx, 1);
         G.destroyed++;
         if (wasBomb) {
@@ -747,12 +882,14 @@
           // (no chain reactions).
           var blastR = Math.max(96, W * 0.30);
           var caughtPower = false;
+          var caughtBounce = false;
           for (var bi2 = G.blocks.length - 1; bi2 >= 0; bi2--) {
             var ob2 = G.blocks[bi2];
             var ddx2 = ob2.x + ob2.w / 2 - bcx, ddy2 = ob2.y + ob2.h / 2 - bcy;
             if (ddx2 * ddx2 + ddy2 * ddy2 <= blastR * blastR) {
               burst(ob2.x + ob2.w / 2, ob2.y + ob2.h / 2, ob2.color, 16);
               if (ob2.isPower) caughtPower = true;
+              if (ob2.isBounce) caughtBounce = true;
               G.blocks.splice(bi2, 1);
               G.destroyed++;
             }
@@ -764,6 +901,10 @@
             sfxPower();
             if (!G.pulling) spawnRest(G.restCx || W / 2);
           }
+          if (caughtBounce) {
+            G.bounceT = BOUNCE_DURATION;
+            sfxBounce();
+          }
         } else if (wasPower) {
           // ?-box broken: triple balls for a limited time, then back
           // to the normal single ball. Re-breaking one while active
@@ -772,6 +913,13 @@
           G.powerT = POWER_DURATION;
           sfxPower();
           if (!G.pulling) spawnRest(G.restCx || W / 2);
+        } else if (wasBounce) {
+          // Bouncy-ball box broken: for the next few seconds balls
+          // don't wear out on blocks at all — they ricochet through
+          // everything until the timer runs dry. Re-breaking one
+          // while active refreshes the timer.
+          G.bounceT = BOUNCE_DURATION;
+          sfxBounce();
         } else {
           sfxPop();
         }
@@ -780,8 +928,8 @@
         // above the screen and stream in — there is no wave to finish.
         if (!G.blocks.length) {
           var stp = rowH() + rowGap();
-          spawnRow(-stp * 1.5);
-          spawnRow(-stp * 2.5);
+          spawnRow(-stp * 1.5, false);
+          spawnRow(-stp * 2.5, false);
         }
       }
 
@@ -827,7 +975,13 @@
               }
               ball.x = nx + ox * (r + 0.5);
               ball.y = ny + oy * (r + 0.5);
-              ball.bounces++; // bouncing off a block counts too
+              // A block bounce counts toward the ball's life — UNLESS
+              // the bouncy power-up is running: then block hits are
+              // free and the ball just keeps ricocheting through the
+              // field busting block after block. (Wall and ceiling
+              // bounces always count, so even a bouncy ball still
+              // wears out eventually.)
+              if (G.bounceT <= 0) ball.bounces++;
               ball.sq = 1;    // squash on impact, springs back in the draw
               hitBlock(bl, i, ball.x, ball.y);
               break;
@@ -852,6 +1006,7 @@
               if (!G.pulling) spawnRest(G.restCx || W / 2);
             }
           }
+          if (G.bounceT > 0) G.bounceT = Math.max(0, G.bounceT - dt);
           if (G.pulling) { updateCreak(); G.pullT += dt; }
           var sp = descendStep(dt);
           var line = stringY();
@@ -872,7 +1027,7 @@
               var sy = minY - step + G.spawnIn;
               var ceilY = -(step + rowH() * 0.4);
               if (sy > ceilY) sy = ceilY;
-              spawnRow(sy);
+              spawnRow(sy, true);
               G.spawnIn += step;
             }
           }
@@ -966,6 +1121,41 @@
           ctx.fillStyle = "#ffffff"; ctx.fill();
           return;
         }
+        if (b.isBounce) {
+          // Bouncy-ball box: hot pink, pulsing like the other
+          // specials, with a white spring zigzag stretched across
+          // its face — break it and your balls stop wearing out on
+          // blocks and just keep bouncing through everything.
+          var kx = b.x, ky = b.y, kw = b.w, kh = b.h;
+          ctx.fillStyle = "rgba(8,3,20,.30)";
+          rr(kx + 2, ky + 4, kw, kh, 8); ctx.fill();
+          var kpulse = 0.5 + 0.5 * Math.sin(T * 5.5 + (b.seed || 0));
+          ctx.save();
+          ctx.shadowColor = "rgba(255,93,143,.85)";
+          ctx.shadowBlur = 9 + 9 * kpulse;
+          rr(kx, ky, kw, kh, 8);
+          ctx.fillStyle = "#ff5d8f";
+          ctx.fill();
+          ctx.restore();
+          rr(kx, ky, kw, kh, 8);
+          ctx.strokeStyle = "rgba(96,10,44,.5)";
+          ctx.lineWidth = 2; ctx.stroke();
+          // The spring: a zigzag coil across the middle of the face.
+          var zy = ky + kh / 2, zx0 = kx + kw * 0.24, zx1 = kx + kw * 0.76;
+          var coils = 4, zw = (zx1 - zx0) / coils, za = Math.min(kh * 0.27, 7);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(zx0 - 5, zy);
+          ctx.lineTo(zx0, zy);
+          for (var zi = 0; zi < coils; zi++) {
+            ctx.lineTo(zx0 + zw * (zi + 0.5), zy + (zi % 2 === 0 ? -za : za));
+            ctx.lineTo(zx0 + zw * (zi + 1), zy);
+          }
+          ctx.lineTo(zx1 + 5, zy);
+          ctx.stroke();
+          return;
+        }
         if (b.isPower) {
           // ? power-up box: warm gold, gently pulsing so it catches
           // the eye among the plain blocks, with a bold ? on its face.
@@ -990,32 +1180,44 @@
           ctx.textBaseline = "alphabetic";
           return;
         }
-        // Clean flat blocks, the way a good mobile game does it: one
-        // solid bright colour, softly rounded corners, a whisper of
-        // shadow underneath, and a single subtle highlight along the
-        // top edge so the block still reads as a physical object.
-        // No bevels, no gloss gradients, no sheen sweeps, no pop-in
-        // scale, no per-block bobbing — the whole wall just floats
-        // down smoothly and rigidly, and the colour does the work.
+        // The blocks: ONE colour, done properly. Every regular block
+        // is the same cyan, but the face is a gentle vertical
+        // gradient within that single hue — light at the top, full
+        // colour through the middle, a touch deeper at the base —
+        // with a whisper of per-block tonal shift (from the block's
+        // seed, ±4.5%) so a big attached cluster still reads as
+        // individual blocks instead of one flat slab. Soft shadow
+        // underneath, one quiet highlight along the top edge, a
+        // shade line along the bottom so stacked blocks separate
+        // cleanly, and a crisp edge. Clean and flat — no bevels, no
+        // gloss — the colour and the light do the work.
         var x = b.x, y = b.y, w = b.w, h = b.h;
+        var toneShift = Math.sin(b.seed || 0) * 0.045;
         // Soft shadow lifting the block off the background
-        ctx.fillStyle = "rgba(8,3,20,.30)";
+        ctx.fillStyle = "rgba(8,3,20,.32)";
         rr(x + 2, y + 4, w, h, 8);
         ctx.fill();
-        // Flat face
+        // Face: single-hue vertical gradient
+        var grad = ctx.createLinearGradient(x, y, x, y + h);
+        grad.addColorStop(0, shade(b.color, 0.22 + toneShift));
+        grad.addColorStop(0.45, shade(b.color, 0.04 + toneShift));
+        grad.addColorStop(1, shade(b.color, -0.16 + toneShift));
         rr(x, y, w, h, 8);
-        ctx.fillStyle = b.color;
+        ctx.fillStyle = grad;
         ctx.fill();
-        // One quiet highlight strip along the top edge
+        // Highlight strip along the top edge, shade line along the
+        // bottom — clipped to the block's rounded shape.
         ctx.save();
         rr(x, y, w, h, 8);
         ctx.clip();
-        ctx.fillStyle = "rgba(255,255,255,.16)";
-        ctx.fillRect(x, y, w, Math.max(3, h * 0.16));
+        ctx.fillStyle = "rgba(255,255,255,.20)";
+        ctx.fillRect(x, y, w, Math.max(3, h * 0.14));
+        ctx.fillStyle = "rgba(10,20,50,.18)";
+        ctx.fillRect(x, y + h - Math.max(2, h * 0.10), w, Math.max(2, h * 0.10));
         ctx.restore();
         // Crisp edge so the block reads against its neighbours
         rr(x, y, w, h, 8);
-        ctx.strokeStyle = "rgba(20,8,40,.22)";
+        ctx.strokeStyle = "rgba(16,30,64,.28)";
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -1205,8 +1407,14 @@
         // flat for a few frames, then springs back to round.
         if (sq) ctx.ellipse(x, y, r * (1 + 0.28 * sq), r * (1 - 0.28 * sq), 0, 0, Math.PI * 2);
         else ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff";
+        // While the bouncy power-up runs, balls burn hot pink with a
+        // soft glow, so the player can SEE the ball is in ricochet
+        // mode before they even fire it.
+        var powered = G.bounceT > 0;
+        if (powered) { ctx.shadowColor = "rgba(255,93,143,.9)"; ctx.shadowBlur = 12; }
+        ctx.fillStyle = powered ? "#ff5d8f" : "#ffffff";
         ctx.fill();
+        ctx.shadowBlur = 0;
         ctx.beginPath();
         ctx.arc(x - r * 0.32, y - r * 0.32, r * 0.34, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(37,19,71,.18)";
@@ -1222,14 +1430,21 @@
           ctx.globalAlpha = 0.20 * (1 - i / ball.trail.length) * fade;
           ctx.beginPath();
           ctx.arc(p.x, p.y, r * (1 - i / (ball.trail.length + 2)), 0, Math.PI * 2);
-          ctx.fillStyle = "#ffffff";
+          ctx.fillStyle = G.bounceT > 0 ? "#ff5d8f" : "#ffffff";
           ctx.fill();
         }
         ctx.globalAlpha = 1;
       }
 
       function draw() {
-        ctx.fillStyle = "#251347";
+        // Background: a deep violet that sits a touch lighter toward
+        // the top of the field and darker down by the string, so the
+        // cyan blocks stand forward of it. One gradient per frame.
+        var bg = ctx.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, "#2b1852");
+        bg.addColorStop(0.6, "#251347");
+        bg.addColorStop(1, "#1c0e36");
+        ctx.fillStyle = bg;
         ctx.fillRect(0, 0, W, H);
         drawMotes();
         if (G.state === "start") return;
@@ -1291,6 +1506,23 @@
           ctx.fillText("×3 BALLS  " + Math.ceil(G.powerT) + "s", W / 2, py2 + 10);
           ctx.fillStyle = "rgba(255,209,102,.9)";
           rr(px2 + 10, py2 + ph2 - 6, (pw2 - 20) * Math.max(G.powerT / POWER_DURATION, 0), 3, 2); ctx.fill();
+          ctx.textBaseline = "alphabetic";
+        }
+
+        if (G.state === "play" && G.bounceT > 0) {
+          // Bouncy-ball countdown pill, same style as the ×3 pill,
+          // stacked just below it when both happen to be running.
+          var bw3 = 132, bh3 = 26;
+          var bx3 = W / 2 - bw3 / 2;
+          var by3 = Math.max(46, H * 0.065) + (G.powerT > 0 ? bh3 + 8 : 0);
+          ctx.fillStyle = "rgba(18,8,38,.72)";
+          rr(bx3, by3, bw3, bh3, 13); ctx.fill();
+          ctx.fillStyle = "#ff5d8f";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "800 13px ui-rounded, system-ui, sans-serif";
+          ctx.fillText("BOUNCY  " + Math.ceil(G.bounceT) + "s", W / 2, by3 + 10);
+          ctx.fillStyle = "rgba(255,93,143,.9)";
+          rr(bx3 + 10, by3 + bh3 - 6, (bw3 - 20) * Math.max(G.bounceT / BOUNCE_DURATION, 0), 3, 2); ctx.fill();
           ctx.textBaseline = "alphabetic";
         }
 
