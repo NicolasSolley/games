@@ -284,10 +284,19 @@
         }
       }
 
+      // A red circle bulging into the path from one edge. The far side
+      // always keeps a clear lane at least ~3x the dot's width, so it
+      // forces a steer, never a wall.
+      function edgeHazard(node, side) {
+        var hr = rand(20, 27) * SX;
+        var off = node.w / 2 - hr * 0.3;
+        hazards.push({ x: node.x + side * off, y: node.y, r: hr, vy: 0, vx: 0, falling: false });
+      }
+
       function genRun() {
         var startIdx = nodes.length - 1;
         var w = baseWidth();
-        var type = pick(["run", "run", "zig", "steps", "zig", "steps"]);
+        var type = pick(["run", "run", "zig", "steps", "zig", "steps", "narrow", "slalom", "narrow", "gauntlet"]);
         var x = lastNodeX, y = genY;
         if (type === "run") {
           var n = randi(2, 3);
@@ -297,6 +306,47 @@
             x = clamp(x + dx, w / 2 + 12, W - w / 2 - 12);
             y += dy; addNode(x, y, w);
           }
+          if (Math.random() < 0.35) edgeHazard(nodes[nodes.length - 1], Math.random() < 0.5 ? -1 : 1);
+        } else if (type === "narrow") {
+          // Precision stretch: the path pinches to just over twice the
+          // dot's width and sways gently — tight, but the sway is slow
+          // enough to track.
+          var nw = Math.max(56 * SX, w * 0.55);
+          var sway = Math.random() < 0.5 ? -1 : 1;
+          y += rand(70, 100) * SY; addNode(x, y, lerp(w, nw, 0.6));
+          var ncnt = randi(3, 4);
+          for (var ni = 0; ni < ncnt; ni++) {
+            y += rand(95, 140) * SY;
+            x = clamp(x + sway * rand(16, 40) * SX, nw / 2 + 12, W - nw / 2 - 12);
+            if (Math.random() < 0.4) sway = -sway;
+            addNode(x, y, nw);
+          }
+          y += rand(70, 100) * SY; addNode(x, y, lerp(nw, w, 0.55));
+          y += rand(60, 100) * SY; addNode(x, y, w);
+        } else if (type === "slalom") {
+          // Red circles bulge in from alternating edges — weave through.
+          var sside = Math.random() < 0.5 ? -1 : 1;
+          var scnt = randi(3, 4);
+          for (var si = 0; si < scnt; si++) {
+            y += rand(125, 170) * SY;
+            x = clamp(x + sside * rand(8, 32) * SX, w / 2 + 12, W - w / 2 - 12);
+            edgeHazard(addNode(x, y, w), sside);
+            sside = -sside;
+          }
+          y += rand(70, 110) * SY; addNode(x, y, w);
+        } else if (type === "gauntlet") {
+          // Slimmer path with hazards crowding alternating edges.
+          var gw = Math.max(76 * SX, w * 0.8);
+          var gside2 = Math.random() < 0.5 ? -1 : 1;
+          y += rand(70, 100) * SY; addNode(x, y, gw);
+          var gcnt = randi(2, 3);
+          for (var gi = 0; gi < gcnt; gi++) {
+            y += rand(135, 180) * SY;
+            x = clamp(x + rand(-26, 26) * SX, gw / 2 + 12, W - gw / 2 - 12);
+            edgeHazard(addNode(x, y, gw), gside2);
+            gside2 = -gside2;
+          }
+          y += rand(80, 120) * SY; addNode(x, y, w);
         } else if (type === "zig") {
           var dir = Math.random() < 0.5 ? -1 : 1;
           if (x + dir * 120 * SX < w / 2 + 12 || x + dir * 120 * SX > W - w / 2 - 12) dir = -dir;
@@ -350,7 +400,7 @@
           decors.push({ kind: "tri", x: tx + tw / 2, y: botY + 66 * SY, w: tw, h: th, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
         }
 
-        var pattern = pick(["rows", "field", "eight", "confetti", "tealdots", "wall"]);
+        var pattern = pick(["rows", "field", "eight", "confetti", "tealdots", "wall", "gates"]);
         var hz = function (hx, hy, hr) { hazards.push({ x: hx, y: hy, r: hr || r, vy: 0, vx: 0, falling: false }); };
         if (pattern === "rows") {
           var rows = 3, gapC = cx + rand(-70, 70) * SX;
@@ -387,6 +437,20 @@
               if (Math.abs(jx - cx) < 42 * SX) continue;
               decors.push({ kind: "confetti", x: jx, y: jy, rot: rand(0, Math.PI), size: rand(9, 13) * SX, vy: 0, vx: 0, vr: 0, falling: false });
             }
+          }
+        } else if (pattern === "gates") {
+          // Solid rows of red circles, each with one gap — and the gap
+          // flips sides every row, so the run becomes a full-width weave.
+          // The gap leaves ~2.5x the dot's width clear: hard, not unfair.
+          var grows = 4, gapSide = Math.random() < 0.5 ? -1 : 1;
+          for (var gri = 0; gri < grows; gri++) {
+            var gry = botY + chH * (0.26 + gri * 0.17);
+            var gapX = cx + gapSide * chW * 0.26;
+            for (var ghx = innerL + r; ghx <= innerR - r + 1; ghx += r * 2 + 4 * SX) {
+              if (Math.abs(ghx - gapX) < 66 * SX) continue;
+              hz(ghx, gry);
+            }
+            gapSide = -gapSide;
           }
         } else if (pattern === "wall") {
           // A solid row of red circles spanning the chamber with no gap:
@@ -769,25 +833,25 @@
         frameCount++;
 
         if (state === "playing") {
-          var active = holding || keyDir !== 0;
+          // The world never waits: letting go does NOT pause the run —
+          // the path keeps scrolling and the dot keeps riding it, so you
+          // have to keep steering the whole way.
           if (keyDir !== 0) {
             dragTarget = clamp(dot.x + keyDir * 360 * SX * dt, dot.r * 0.4, W - dot.r * 0.4);
             if (dragId === null) dragDotStart = dragTarget;
           }
           dot.x += (dragTarget - dot.x) * Math.min(1, dt * 26);
-          if (active) {
-            camY += speed() * dt;
-            var ns = Math.floor(camY / (80 * SY));
-            if (ns !== score) {
-              score = ns;
-              scorePill.textContent = score;
-              if (score >= lastMilestone + 10) { lastMilestone = score; sndMilestone(); }
-            }
-            generate();
-            prune();
-            pushShapes();
-            if (checkDeath()) die();
+          camY += speed() * dt;
+          var ns = Math.floor(camY / (80 * SY));
+          if (ns !== score) {
+            score = ns;
+            scorePill.textContent = score;
+            if (score >= lastMilestone + 10) { lastMilestone = score; sndMilestone(); }
           }
+          generate();
+          prune();
+          pushShapes();
+          if (checkDeath()) die();
         } else if (state === "dying") {
           dieTimer -= dt;
           for (var i = 0; i < particles.length; i++) {
