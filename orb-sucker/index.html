@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Orb Sucker</title>
@@ -146,6 +146,40 @@
         window.addEventListener('focus', resumeOnly);
       })();
     </script>
+    <script>
+      // PAGE LOCK — the game page must not scroll or zoom, period.
+      // The viewport meta above (maximum-scale=1, user-scalable=no)
+      // stops most of it; these listeners catch the rest: a mouse
+      // wheel (plain scroll AND ctrl+wheel browser zoom), iOS pinch
+      // gestures, two-finger touch scrolling, double-tap zoom, and
+      // ctrl/cmd + plus/minus/zero zoom keys. Nothing on the page
+      // moves — the game fills its fixed box and that is all. (Even
+      // if a zoom somehow got through, the fixed logical playfield
+      // below means it could only change the letterboxing, never
+      // gameplay.) The one exception is the game-over card, which
+      // keeps its own scroll if it ever overflows.
+      (function(){
+        function inCard(e){
+          return !!(e.target && e.target.closest && e.target.closest('.card'));
+        }
+        window.addEventListener('wheel', function(e){
+          if(e.ctrlKey || e.metaKey){ e.preventDefault(); return; } // ctrl+wheel zoom — never
+          if(inCard(e)) return; // the card may scroll; the page may not
+          e.preventDefault();
+        }, { passive:false });
+        ['gesturestart','gesturechange','gestureend'].forEach(function(ev){
+          document.addEventListener(ev, function(e){ e.preventDefault(); }, { passive:false });
+        });
+        document.addEventListener('touchmove', function(e){
+          if(inCard(e)) return;
+          e.preventDefault();
+        }, { passive:false });
+        document.addEventListener('dblclick', function(e){ e.preventDefault(); }, { passive:false });
+        window.addEventListener('keydown', function(e){
+          if((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '-' || e.key === '=' || e.key === '0')) e.preventDefault();
+        });
+      })();
+    </script>
     <style>
       :root{
         --bg:#14082b;
@@ -167,7 +201,23 @@
         -webkit-user-select:none; user-select:none;
         -webkit-touch-callout:none;
       }
-      #game{ position:fixed; inset:0; touch-action:none; }
+      /* FIXED LOGICAL PLAYFIELD — #game is a 390x844 logical box
+         (a phone viewport), letterboxed into the real window and
+         centred: pillarboxed on wide screens, letterboxed on short
+         ones. The bars are the page background, the same dark
+         purple as the scene, so they read as part of the game.
+         Nothing inside #game measures the window: canvas, HUD,
+         overlays and floaters all lay out against this box, so
+         resizing the window or zooming the browser changes only
+         the bars — never gameplay. */
+      #game{
+        position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+        width:min(100vw, calc(100vh * 390 / 844));
+        width:min(100vw, calc(100dvh * 390 / 844));
+        height:min(100vh, calc(100vw * 844 / 390));
+        height:min(100dvh, calc(100vw * 844 / 390));
+        touch-action:none; overflow:hidden;
+      }
       #scene{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
 
       /* ---------- HUD — stripped to the essentials: level, orbs left, hearts ---------- */
@@ -211,7 +261,7 @@
       }
       #mult{
         display:block; font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;
-        font-weight:700; font-size:clamp(38px,11vw,58px); line-height:1; color:var(--cyan);
+        font-weight:700; font-size:43px; line-height:1; color:var(--cyan);
         text-shadow:0 0 22px rgba(46,230,255,.8), 0 3px 10px rgba(0,0,0,.65);
       }
 
@@ -293,7 +343,7 @@
       }
       #startBtn:active{ transform:scale(.97); }
       .card{
-        width:min(430px,94vw); max-height:92dvh; overflow:auto;
+        width:min(430px,94%); max-height:92%; overflow:auto;
         background:linear-gradient(180deg, rgba(26,15,50,.97), rgba(15,8,32,.97));
         border:1px solid var(--panel-line); border-radius:24px;
         padding:26px 24px 22px; text-align:center;
@@ -301,11 +351,11 @@
       }
       .card h1{
         font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif; font-weight:700; margin:0 0 4px;
-        font-size:clamp(38px,10vw,52px); line-height:1; color:#fff;
+        font-size:39px; line-height:1; color:#fff;
         text-shadow:0 0 24px rgba(46,230,255,.75);
       }
       .card h1 .suck{ color:var(--cyan); }
-      .card h2{ font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif; font-weight:700; margin:0 0 6px; font-size:clamp(30px,8vw,40px); color:#fff; }
+      .card h2{ font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif; font-weight:700; margin:0 0 6px; font-size:31px; color:#fff; }
       .card p{ margin:8px 0; color:var(--ink-dim); font-weight:700; font-size:15px; line-height:1.45; }
       .card p b{ color:var(--ink); }
       .howto{ text-align:left; margin:16px auto 4px; max-width:340px; display:grid; gap:10px; }
@@ -335,12 +385,12 @@
       .stat .k{ font-size:10px; font-weight:900; letter-spacing:.13em; color:var(--ink-dim); margin-top:1px; }
       .best-line{ font-size:13px; font-weight:800; color:var(--gold); margin-top:12px; min-height:16px; }
 
-      @media (max-width:520px){
-        #hud{ padding-left:10px; padding-right:10px; gap:6px; }
-        #level-label{ font-size:13px; }
-        #best-label{ font-size:10px; }
-        #hearts svg{ width:18px; height:18px; }
-      }
+      /* Small-screen HUD sizes apply always now: the logical
+         playfield is 390 wide, so this IS the small screen. */
+      #hud{ padding-left:10px; padding-right:10px; gap:6px; }
+      #level-label{ font-size:13px; }
+      #best-label{ font-size:10px; }
+      #hearts svg{ width:18px; height:18px; }
     </style>
   </head>
   <body>
@@ -736,11 +786,25 @@
          init never blocks the document from finishing loading.
          ============================================================ */
       function boot(){
+      // FIXED LOGICAL PLAYFIELD — the game always plays in a
+      // 390x844 logical box (a phone viewport), whatever the real
+      // window is. The camera and guard rails are computed once
+      // from this fixed aspect, and every speed, distance and size
+      // is in logical world units — never in live window pixels.
+      // Resizing the window, zooming the browser, or opening on a
+      // big desktop monitor changes ONLY the letterboxing around
+      // #game, never orb drift, suction reach, orb speed, or red
+      // hunting speed. dt-based updates stay dt-based; the one
+      // frame-count-based nudge (collision drift-apart) is now
+      // dt-based too (see resolveCollisions).
+      var LOGICAL_W = 390, LOGICAL_H = 844;
+      var LOGICAL_ASPECT = LOGICAL_W / LOGICAL_H;
       var BOUNDS = { x:7.4, zBack:-13, zFront:10.5, xFront:7.4, xBack:9.0 };
       // Guard rails: the visible field is a trapezoid — narrow at the
       // front edge of the screen, wide at the back — so the x limit an
-      // orb may reach depends on its depth. resize() refits these to
-      // the real frustum so the rails ARE the screen edges.
+      // orb may reach depends on its depth. computeFixedBounds() fits
+      // these once to the FIXED logical frustum so the rails ARE the
+      // screen edges of the logical box.
       function xLimitAt(z){
         var t = (z - BOUNDS.zBack) / Math.max(1, BOUNDS.zFront - BOUNDS.zBack);
         t = Math.max(0, Math.min(1, t));
@@ -758,7 +822,10 @@
 
       var camera = new THREE.PerspectiveCamera(68, 1, 0.1, 160);
       var CAM_DIR = new THREE.Vector3(0, 13.5, 11.5);
-      var CAM_BASE = CAM_DIR.clone();
+      // Fixed portrait pull-back for the LOGICAL aspect — the same
+      // 1 + (1-0.462)*0.85 a 390x844 phone got: the camera never
+      // moves with the window.
+      var CAM_BASE = CAM_DIR.clone().multiplyScalar(1 + (1 - LOGICAL_ASPECT) * 0.85);
       camera.position.copy(CAM_BASE);
       camera.lookAt(0, -0.4, 0.8);
 
@@ -847,26 +914,16 @@
         dustGeo.attributes.position.needsUpdate = true;
       }
 
-      function resize(){
-        var w = window.innerWidth, h = window.innerHeight;
-        renderer.setSize(w, h, false);
-        camera.aspect = w/h;
-        camera.updateProjectionMatrix();
-        // Portrait phones: pull the camera back and narrow the field so
-        // every orb stays on screen instead of hiding off the sides.
-        var scale = camera.aspect < 1 ? 1 + (1 - camera.aspect) * 0.85 : 1;
-        CAM_BASE.copy(CAM_DIR).multiplyScalar(scale);
-        camera.position.copy(CAM_BASE);
-        camera.lookAt(0, -0.4, 0.8);
-        camera.updateMatrixWorld(true);
-        // Guard rails from the real frustum: project points just
-        // inside the screen's edges onto the play plane, so the
-        // playfield fills the display yet no orb can ever sit past
-        // an edge — at any aspect ratio. The back rail follows the
-        // frustum all the way to near the top of the screen: the old
-        // fixed -17 world cap stopped the bubble roughly a fifth of
-        // the way down from the top, well short of the topmost orbs,
-        // no matter how high the player dragged.
+      // Guard rails from the FIXED logical frustum: project points
+      // just inside the screen's edges onto the play plane — computed
+      // ONCE at boot from the logical aspect, never from the live
+      // window, so the field the orbs roam is identical on every
+      // screen. The back rail follows the frustum all the way to
+      // near the top of the screen: the old fixed -17 world cap
+      // stopped the bubble roughly a fifth of the way down from the
+      // top, well short of the topmost orbs, no matter how high
+      // the player dragged.
+      function computeFixedBounds(){
         function groundPt(nx, ny){
           var v = new THREE.Vector3(nx, ny, 0.5).unproject(camera);
           var dx = v.x - camera.position.x, dy = v.y - camera.position.y, dz = v.z - camera.position.z;
@@ -883,8 +940,32 @@
           if(BOUNDS.zFront - BOUNDS.zBack < 9) BOUNDS.zBack = BOUNDS.zFront - 9;
           BOUNDS.x = BOUNDS.xFront;
         }
+      }
+      camera.aspect = LOGICAL_ASPECT;
+      camera.updateProjectionMatrix();
+      camera.position.copy(CAM_BASE);
+      camera.lookAt(0, -0.4, 0.8);
+      camera.updateMatrixWorld(true);
+      computeFixedBounds();
+      function resize(){
+        // REFIT ONLY — the playfield is fixed logical units, so a
+        // resize just re-fits the renderer to the letterboxed box's
+        // pixel size (and re-applies a changed devicePixelRatio,
+        // e.g. after a browser zoom). Camera aspect, camera
+        // distance and BOUNDS never change here, so gameplay is
+        // identical at every window size and zoom level.
+        var box = canvas.parentElement;
+        var w = Math.max(1, box.clientWidth), h = Math.max(1, box.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.25));
+        renderer.setSize(w, h, false);
+        camera.aspect = LOGICAL_ASPECT;
+        camera.updateProjectionMatrix();
+        camera.position.copy(CAM_BASE);
+        camera.lookAt(0, -0.4, 0.8);
+        camera.updateMatrixWorld(true);
         // a resize can strand live orbs outside the new rails — pull
-        // every one back inside immediately
+        // every one back inside immediately (rails are fixed now, so
+        // this is a no-op in practice, kept as a guard)
         if(orbs){
           for(var i=0;i<orbs.length;i++){
             var p = orbs[i].group.position, lim = xLimitAt(p.z);
@@ -894,6 +975,7 @@
         }
       }
       window.addEventListener('resize', resize);
+      if(window.visualViewport) window.visualViewport.addEventListener('resize', resize);
       resize();
 
       /* ============================================================
@@ -1368,7 +1450,7 @@
       function orbRadius(o){
         return 0.36 * Math.max(0.01, o.group.scale.x);
       }
-      function resolveCollisions(){
+      function resolveCollisions(dt){
         // positional clamp used after every single push, so a push
         // near an edge converges inside the field instead of
         // fighting the guard-rail clamp that runs after this
@@ -1405,7 +1487,9 @@
                   var softD = minD * 1.6;
                   if(d2 < softD*softD && d2 > 1e-8){
                     var sd = Math.sqrt(d2), snx = dx/sd, snz = dz/sd;
-                    var sf = 0.028 * (1 - sd/softD);
+                    // dt-based (was a flat 0.028 per frame: at 60fps
+                    // that is 1.68/s — refresh rate must not change it)
+                    var sf = 1.68 * dt * (1 - sd/softD);
                     a.vel.x -= snx*sf; a.vel.z -= snz*sf;
                     b.vel.x += snx*sf; b.vel.z += snz*sf;
                   }
@@ -1528,10 +1612,12 @@
           var pv = new THREE.Vector3();
           pv.copy(vortexPos); pv.y += 0.7;
           pv.project(camera);
-          var sx = (pv.x * 0.5 + 0.5) * window.innerWidth;
-          var sy = (-pv.y * 0.5 + 0.5) * window.innerHeight;
-          sx = Math.max(34, Math.min(window.innerWidth - 34, sx));
-          sy = Math.max(76, Math.min(window.innerHeight - 20, sy));
+          // screen space is the letterboxed #game box, not the window
+          var gw = gameEl.clientWidth, gh = gameEl.clientHeight;
+          var sx = (pv.x * 0.5 + 0.5) * gw;
+          var sy = (-pv.y * 0.5 + 0.5) * gh;
+          sx = Math.max(34, Math.min(gw - 34, sx));
+          sy = Math.max(76, Math.min(gh - 20, sy));
           heartbreakEl.style.left = sx.toFixed(1) + 'px';
           heartbreakEl.style.top = sy.toFixed(1) + 'px';
         }catch(e){}
@@ -1624,8 +1710,9 @@
           f.life -= dt; f.pos.y += f.vy*dt;
           if(f.life<=0){ f.el.remove(); floaters.splice(i,1); continue; }
           projV.copy(f.pos).project(camera);
-          var x = (projV.x*0.5+0.5)*window.innerWidth;
-          var y = (-projV.y*0.5+0.5)*window.innerHeight;
+          // floaters live inside #game: position in box pixels, not window pixels
+          var x = (projV.x*0.5+0.5)*gameEl.clientWidth;
+          var y = (-projV.y*0.5+0.5)*gameEl.clientHeight;
           f.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%) scale(' + (0.7 + 0.3*Math.min(1,(0.85-f.life)*4)) + ')';
           f.el.style.opacity = Math.min(1, f.life/0.35);
         }
@@ -1705,8 +1792,11 @@
       var planeY0 = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
       var ndc = new THREE.Vector2();
       function pointerToWorld(cx, cy, out){
-        ndc.x = (cx/window.innerWidth)*2 - 1;
-        ndc.y = -(cy/window.innerHeight)*2 + 1;
+        // pointer coords are window pixels; the canvas is the
+        // letterboxed box inside it — map through the box's rect
+        var r = canvas.getBoundingClientRect();
+        ndc.x = ((cx - r.left) / Math.max(1, r.width))*2 - 1;
+        ndc.y = -((cy - r.top) / Math.max(1, r.height))*2 + 1;
         raycaster.setFromCamera(ndc, camera);
         if(raycaster.ray.intersectPlane(planeY0, out)){
           out.z = Math.max(BOUNDS.zBack-0.6, Math.min(BOUNDS.zFront+0.6, out.z));
@@ -2306,7 +2396,7 @@
         if(absorbBatch.length) processAbsorbBatch(absorbBatch);
 
         // orbs bumping into each other bounce off, slowly
-        if(playing || state === 'menu') resolveCollisions();
+        if(playing || state === 'menu') resolveCollisions(dt);
 
         // guard rails last: no orb renders outside the screen, ever
         if(playing || state === 'menu'){
@@ -2353,6 +2443,7 @@
       // start screen so the first frame is instant on tap.
       updateHUD();
       animate();
+
       } // end boot()
 
       // Boot at DOMContentLoaded, not window load: the DOM above
