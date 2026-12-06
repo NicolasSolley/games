@@ -1553,42 +1553,44 @@
         // from where the player actually released
         var lx = (vortexPos.x + vortexTarget.x) * 0.5, lz = (vortexPos.z + vortexTarget.z) * 0.5;
         var launched = 0;
-        // THE CIRCLE'S OWN RADIUS — the visible ring, nothing more.
-        // Only an orb actually inside the circle when you let go
-        // gets shot back. The old test also launched anything the
-        // wind had merely touched during the hold (inWind stayed
-        // set even after you dragged the circle away from it) and
-        // anything within effR * 1.15 — and effR, the wind's reach,
-        // swells to ~13.5, far past the circle itself. That's why
-        // orbs and reds nowhere near the circle were flying off on
-        // release. The wind can still pull from far away while you
-        // hold; the blast back is strictly the circle's radius.
-        var circleR = Math.max(0.55, vortexScale * breathF) + 0.45; // + orb overlap, so one touching the ring counts as in
+        // THE WIND'S RADIUS — the whole pull zone (effR), not just
+        // the visible circle. An orb only gets shot back if it is
+        // inside that wind radius when you let go: anything that
+        // never entered the wind, or that you've dragged the circle
+        // away from so it's outside the wind again, stays put —
+        // no more launches for orbs nowhere near the action. (The
+        // stricter circle-only test before this made the blast
+        // feel tiny; the version before THAT launched anything the
+        // wind had ever touched, wherever it had drifted since.)
+        var circleRadius = Math.max(0.55, vortexScale * breathF);
+        var windR = Math.max(circleRadius, effR) + 0.45; // + orb overlap, so one touching the edge counts as in
         for(var i=0;i<orbs.length;i++){
           var orb = orbs[i];
           if(orb.dead) continue;
           var pos = orb.group.position;
           var dx = pos.x - lx, dz = pos.z - lz;
           var dNow = Math.hypot(dx, dz);
-          if(dNow > circleR) continue; // outside the circle — not shot back, ever
+          if(dNow > windR) continue; // never entered / no longer in the wind — not shot back, ever
           if(dNow < 0.05){ var a = Math.random()*Math.PI*2; dx = Math.cos(a); dz = Math.sin(a); dNow = 1; }
-          // EVERY caught orb launches with the exact same strength —
-          // good and red alike, no matter how deep the wind dragged
-          // it. (The old code scaled the impulse by catch depth:
-          // goods that got dragged deep were absorbed before release,
-          // so the surviving goods were all shallow and barely moved,
-          // while reds — never absorbed — converged deep and flew.
-          // Equal scatter for everything is the whole game: you can't
-          // fling a red away without flinging your goods away too.)
+          // DEPTH SETS THE POWER. How deep into the wind the orb
+          // got — the closer of where it is now and the closest it
+          // was dragged during this hold (windMinDist) — maps to
+          // depth 0 at the wind's edge up to 1 at the centre. Deep
+          // orbs fly furthest; but even an orb that only just
+          // crossed the edge still gets a solid base kick, never a
+          // dribble. Good and red alike: you can't fling a red away
+          // without flinging your goods away too.
           // Replace inward suction velocity with the outward launch —
           // caught orbs were moving TOWARD the circle, so merely
           // adding an impulse would cancel out and they'd go nowhere,
           // especially while the circle was moving.
+          var closest = Math.min(dNow, orb.windMinDist);
+          var depth = Math.max(0, Math.min(1, 1 - closest / Math.max(0.001, windR)));
           var ang = Math.atan2(dz, dx) + (Math.random()*2-1) * 0.22;
-          var imp = 16 * power;
+          var imp = (10.5 + depth * 7) * (0.9 + (power - 0.8) * 0.6); // base kick ~9.5 even at the edge, up to ~19 dead centre
           orb.vel.x = Math.cos(ang) * imp;
           orb.vel.z = Math.sin(ang) * imp;
-          orb.scatterT = 1.7 + Math.random()*0.3; // same pinball flight time for all
+          orb.scatterT = 1.2 + depth * 0.8 + Math.random()*0.3; // deeper catches fly pinball-style for longer too
           orb.warned = false; // the pop buys a fresh beat before warnings
           orb.inWind = false; orb.windDepth = 0; orb.windMinDist = 999;
           launched++;
@@ -1803,10 +1805,9 @@
           if(playing && state === 'playing'){
             if(inSuction){
               // track how deep into the wind this orb has been
-              // dragged during the hold (display/audio bookkeeping —
-              // the release launch no longer reads this: exhalePop
-              // only blasts orbs inside the circle's own radius at
-              // the moment of release)
+              // dragged during the hold — exhalePop reads windMinDist
+              // to set the launch power: the deeper an orb got into
+              // the wind circle, the further it gets shot back out
               orb.inWind = true;
               if(dist < orb.windMinDist) orb.windMinDist = dist;
               var depthNow = Math.max(0, 1 - orb.windMinDist / 7);
