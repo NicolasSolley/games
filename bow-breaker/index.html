@@ -394,6 +394,8 @@
         spawnIn: 0,            // px of descent left until the next row spawns
         pulling: false,
         pullT: 0,              // seconds since the current pull started (snap-in animation)
+        sweeping: false,       // touch started above the grab zone; a sweep down may still catch the string
+        sweepX: 0, sweepY: 0,  // latest finger position of a pending sweep-down touch
         pullX: 0, pullY: 0,
         grabX: 0, grabY: 0,    // where the current grab started (travel is measured from here)
         fingerX: 0, fingerY: 0, // latest finger position during the current grab
@@ -848,6 +850,7 @@
         G.particles.length = 0;
         G.balls.length = 0;
         G.pulling = false;
+        G.sweeping = false;
         G.snapT = 99;
         initField();
         spawnRest(W / 2);
@@ -914,11 +917,13 @@
       // touch only has to land in the lower part of the screen — from
       // a little above the string line all the way down to the bottom
       // edge — and it counts as grabbing the string. Missing the line
-      // itself by a finger's width (or three) no longer means a dead
+      // itself by a couple of finger-widths no longer means a dead
       // touch: the string snaps to the finger and pulls from there,
       // so it's just grab, pull back, and go. Only touches up in the
-      // playfield, well above the string, do nothing.
-      var GRAB_ABOVE = 72; // px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
+      // playfield, well above the string, do nothing on touchdown —
+      // but if that finger sweeps down across the string while still
+      // touching, the crossing counts as the grab (see pointermove).
+      var GRAB_ABOVE = 144; // px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
       function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
 
       // Notch position for a finger at (px, py): directly under the
@@ -963,31 +968,60 @@
         return { ux: ux, uy: uy, len: len, t: Math.min(len / maxPull(), 1) };
       }
 
+      // Start a pull at (x, y): the volley snaps into the notch and the
+      // notch tracks the finger from there. Shared by a direct touchdown
+      // in the grab zone and by a sweep-down catch in pointermove.
+      function startPullAt(x, y) {
+        G.pulling = true;
+        G.pullT = 0; // the volley snaps into the notch from here
+        G.grabX = x; G.grabY = y;
+        G.fingerX = x; G.fingerY = y;
+        // The notch starts exactly where the finger grabbed the
+        // string and tracks the finger from there.
+        var n = notchFromFinger(x, y);
+        G.pullX = n.x; G.pullY = n.y;
+        startCreak();
+      }
+
       canvas.addEventListener("pointerdown", function (e) {
         e.preventDefault();
         if (AC && AC.resume) AC.resume();
         if (G.state === "over") { startGame(); return; }
         if (G.state !== "play") return;
         var p = pointerPos(e);
-        // The drag has to start in the grab zone: anywhere from just
+        // The drag has to start in the grab zone: anywhere from ~144px
         // above the string line down to the bottom of the screen. A
-        // touch up in the playfield is not a grab and starts nothing.
-        if (p.y < stringY() - GRAB_ABOVE) return;
-        G.pulling = true;
-        G.pullT = 0; // the volley snaps into the notch from here
-        G.grabX = p.x; G.grabY = p.y;
-        G.fingerX = p.x; G.fingerY = p.y;
-        // The notch starts exactly where the finger grabbed the
-        // string and tracks the finger from there.
-        var n = notchFromFinger(p.x, p.y);
-        G.pullX = n.x; G.pullY = n.y;
-        startCreak();
+        // touch up in the playfield is not a grab — but it starts a
+        // pending sweep: if the finger drags down into the zone while
+        // still touching, the crossing counts as the grab.
+        if (p.y < stringY() - GRAB_ABOVE) {
+          G.sweeping = true;
+          G.sweepX = p.x; G.sweepY = p.y;
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+          return;
+        }
+        startPullAt(p.x, p.y);
         try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       });
       canvas.addEventListener("pointermove", function (e) {
+        var p = pointerPos(e);
+        if (G.sweeping && !G.pulling) {
+          // Sweep-down catch: the touch started above the grab zone.
+          // The moment the finger crosses into the zone, grab the
+          // string at the crossing point and start the pull from there.
+          // Travel for the real-pull check is measured from the
+          // crossing, so a bare touch-and-cross without a real drag
+          // still cannot fire.
+          if (p.y >= stringY() - GRAB_ABOVE) {
+            G.sweeping = false;
+            startPullAt(p.x, p.y);
+          } else {
+            G.sweepX = p.x; G.sweepY = p.y;
+          }
+          return;
+        }
         if (!G.pulling) return;
         e.preventDefault();
-        var p = pointerPos(e);
         G.fingerX = p.x; G.fingerY = p.y;
         var c = notchFromFinger(p.x, p.y);
         G.pullX = c.x; G.pullY = c.y;
@@ -1016,6 +1050,9 @@
       }
 
       function endPull(e) {
+        // A pending sweep-down dies with the touch: without this, a later
+        // hover (mouse move with no touch) could grab the string on its own.
+        G.sweeping = false;
         if (!G.pulling) return;
         if (e && e.clientX != null) { G.fingerX = e.clientX; G.fingerY = e.clientY; }
         // Snapshot where the resting balls are BEFORE letting go — by
@@ -1043,7 +1080,7 @@
         launchVolley(aim.len, spots);
       }
       canvas.addEventListener("pointerup", endPull);
-      canvas.addEventListener("pointercancel", function () { G.pulling = false; stopCreak(); });
+      canvas.addEventListener("pointercancel", function () { G.pulling = false; G.sweeping = false; stopCreak(); });
 
       // One release fires the WHOLE volley: every ball resting on the
       // string launches at once in a tight fan, and a fresh set is
