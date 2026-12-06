@@ -551,7 +551,11 @@
 
           var curCenter = cur.x + cur.w / 2;
           var prevCenter = prev.x + prev.w / 2;
-          var perfect = Math.abs(curCenter - prevCenter) <= PERFECT_TOL && overlap >= cur.w - PERFECT_TOL;
+          // Perfect is judged on alignment alone. A centered drop keeps
+          // the block's full width — including any width regrown by
+          // earlier perfects — so the regrown overhang is never sliced
+          // off just because the block below is still narrower.
+          var perfect = Math.abs(curCenter - prevCenter) <= PERFECT_TOL;
 
           if (perfect) {
             combo++;
@@ -607,15 +611,13 @@
           if (isNewBest) best = score;
           updateHud(true);
           var id = runId;
+          // No game-over panel and no Play Again tap: after a brief
+          // beat to watch the missed block tumble, a fresh run starts
+          // on its own.
           setTimeout(function () {
             if (state !== "over" || id !== runId) return;
-            finalScore.textContent = score;
-            finalBest.textContent = "Best " + best;
-            newBestTag.classList.toggle("show", isNewBest && score > 0);
-            overPanel.classList.add("show");
-            overPanel.setAttribute("aria-hidden", "false");
-            playAgainBtn.focus();
-          }, 620);
+            reset();
+          }, 600);
         }
 
         function updateHud(force) {
