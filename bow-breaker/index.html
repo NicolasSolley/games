@@ -96,7 +96,7 @@
       }
 
       // ---------- Layout helpers ----------
-      function stringY() { return H - Math.max(112, H * 0.19); }
+      function stringY() { return H - Math.max(168, H * 0.28); }
       function ballR() { return Math.max(8, Math.min(W, H) * 0.021); }
       function maxPull() { return Math.min(H * 0.30, 250); }
 
@@ -210,7 +210,10 @@
       // run lasts — no wave breaks, it just keeps creeping faster until a
       // block reaches the string.
       function descendSpeed() {
-        return 4.6 + G.elapsed * 0.05;
+        // Base speed tuned to the raised string: the blocks have less
+        // distance to travel now, so they creep a touch slower and an idle
+        // player still gets roughly a minute before the first row lands.
+        return 3.4 + G.elapsed * 0.05;
       }
 
       function descendStep(dt) {
