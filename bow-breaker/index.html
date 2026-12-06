@@ -57,8 +57,8 @@
     <canvas id="game"></canvas>
 
     <div id="hud">
-      <span id="hudWave">Wave 1</span>
-      <span id="hudBlocks">0 blocks</span>
+      <span id="hudTime">0:00</span>
+      <span id="hudBlocks">0 destroyed</span>
     </div>
 
     <div id="startScreen">
@@ -92,7 +92,6 @@
           for (var j = 0; j < G.balls.length; j++) {
             G.balls[j].x *= sx; G.balls[j].y *= sy;
           }
-          computeDescend();
         }
       }
 
@@ -153,12 +152,12 @@
       var MAX_BALLS = 40;
       var G = {
         state: "start",        // start | play | over
-        wave: 1,
-        waveTime: 0,
+        elapsed: 0,            // seconds survived this run
+        destroyed: 0,          // blocks broken this run
         blocks: [],
         particles: [],
         balls: [],
-        descend: 6,            // px per second, set per wave in computeDescend()
+        spawnIn: 0,            // px of descent left until the next row spawns
         pulling: false,
         pullX: 0, pullY: 0,
         snapT: 99,             // time since last release (string snap-back)
@@ -168,65 +167,65 @@
       function rand(a, b) { return a + Math.random() * (b - a); }
       function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
-      function genWave(n) {
-        G.blocks.length = 0;
-        var rows = Math.min(3 + n, 7);
-        var rowH = Math.max(24, Math.min(36, H * 0.046));
-        var top = Math.max(52, H * 0.075);
+      function rowH() { return Math.max(24, Math.min(36, H * 0.046)); }
+      function rowGap() { return 7; }
+      function topY() { return Math.max(52, H * 0.075); }
+
+      // One fully random row: random block widths, random gaps between
+      // blocks, random empty spots, varied colors, and some two-hit blocks
+      // mixed in (more of them the longer the run lasts). No fixed patterns —
+      // every stretch of the game looks different.
+      function spawnRow(y) {
+        var rh = rowH();
         var unit = W / 390;
-        var p2 = Math.min(0.16 + n * 0.035, 0.48);
-        for (var r = 0; r < rows; r++) {
-          var y = top + r * (rowH + 7);
-          var x = 10;
-          var guard = 0;
-          while (x < W - 30 && guard++ < 40) {
-            if (Math.random() < 0.16) { x += rand(16, 44) * unit; continue; } // gap
-            var bw = rand(48, 112) * unit;
-            if (x + bw > W - 10) bw = W - 10 - x;
-            if (bw < 26) break;
-            G.blocks.push({
-              x: x, y: y, w: bw, h: rowH,
-              hp: Math.random() < p2 ? 2 : 1,
-              maxHp: 0, color: pick(PALETTE)
-            });
-            var b = G.blocks[G.blocks.length - 1];
-            b.maxHp = b.hp;
-            x += bw + rand(6, 14) * unit;
-          }
+        var p2 = Math.min(0.16 + G.elapsed * 0.0012, 0.5);
+        var x = 10;
+        var guard = 0;
+        while (x < W - 30 && guard++ < 40) {
+          if (Math.random() < 0.18) { x += rand(16, 48) * unit; continue; } // empty spot
+          var bw = rand(44, 116) * unit;
+          if (x + bw > W - 10) bw = W - 10 - x;
+          if (bw < 26) break;
+          var hp = Math.random() < p2 ? 2 : 1;
+          G.blocks.push({
+            x: x, y: y, w: bw, h: rh,
+            hp: hp, maxHp: hp, color: pick(PALETTE)
+          });
+          x += bw + rand(6, 16) * unit; // random gap before the next block
         }
-        if (!G.blocks.length) { // never ship an empty wave
-          G.blocks.push({ x: W * 0.3, y: top, w: W * 0.4, h: rowH, hp: 1, maxHp: 1, color: pick(PALETTE) });
-        }
-        G.waveTime = 0;
-        computeDescend();
-        updateHud();
       }
 
-      // Descent is the pressure: pick a speed so an idle player loses in
-      // ~60s on wave 1, a few seconds sooner each wave after that.
-      function computeDescend() {
-        if (!G.blocks.length) return;
-        var lowest = 0;
-        for (var i = 0; i < G.blocks.length; i++) {
-          lowest = Math.max(lowest, G.blocks[i].y + G.blocks[i].h);
-        }
-        var dist = Math.max(stringY() - lowest, 40);
-        var budget = Math.max(26, 64 - (G.wave - 1) * 5); // seconds to reach the string
-        G.descend = dist / budget;
+      // Seed the top of the field with a few random rows at the start of a
+      // run; from there the endless spawner takes over.
+      function initField() {
+        G.blocks.length = 0;
+        var step = rowH() + rowGap();
+        var y = topY();
+        for (var r = 0; r < 5; r++) { spawnRow(y); y += step; }
+        if (!G.blocks.length) spawnRow(topY()); // never start empty
+        G.spawnIn = step;
+      }
+
+      // Descent is the pressure, and it ramps continuously the longer the
+      // run lasts — no wave breaks, it just keeps creeping faster until a
+      // block reaches the string.
+      function descendSpeed() {
+        return 4.6 + G.elapsed * 0.05;
       }
 
       function descendStep(dt) {
-        // Gentle in-wave ramp so the pressure keeps creeping up.
-        return G.descend * (1 + G.waveTime * 0.006) * dt;
+        return descendSpeed() * dt;
       }
 
       function startGame() {
-        G.wave = 1;
+        G.elapsed = 0;
+        G.destroyed = 0;
         G.particles.length = 0;
         G.balls.length = 0;
         G.pulling = false;
         G.snapT = 99;
-        genWave(1);
+        initField();
+        updateHud();
         G.state = "play";
       }
 
@@ -238,11 +237,15 @@
 
       // ---------- HUD ----------
       var hudEl = document.getElementById("hud");
-      var hudWave = document.getElementById("hudWave");
+      var hudTime = document.getElementById("hudTime");
       var hudBlocks = document.getElementById("hudBlocks");
+      function fmtTime(s) {
+        var m = Math.floor(s / 60), ss = Math.floor(s % 60);
+        return m + ":" + (ss < 10 ? "0" : "") + ss;
+      }
       function updateHud() {
-        hudWave.textContent = "Wave " + G.wave;
-        hudBlocks.textContent = G.blocks.length + (G.blocks.length === 1 ? " block" : " blocks");
+        hudTime.textContent = fmtTime(G.elapsed);
+        hudBlocks.textContent = G.destroyed + " destroyed";
       }
 
       // ---------- Input ----------
@@ -332,12 +335,12 @@
         if (b.hp <= 0) {
           burst(b.x + b.w / 2, b.y + b.h / 2, b.color);
           G.blocks.splice(idx, 1);
+          G.destroyed++;
           sfxPop();
           updateHud();
-          if (!G.blocks.length) {
-            G.wave++;
-            genWave(G.wave);
-          }
+          // Endless: if the field ever fully clears, a fresh row drops in
+          // at the top right away — there is no wave to finish.
+          if (!G.blocks.length) spawnRow(topY());
         } else {
           sfxCrack();
         }
@@ -392,12 +395,26 @@
 
       function update(dt) {
         if (G.state === "play") {
-          G.waveTime += dt;
+          var prevSec = Math.floor(G.elapsed);
+          G.elapsed += dt;
+          if (Math.floor(G.elapsed) !== prevSec) updateHud();
           var sp = descendStep(dt);
           var line = stringY();
           for (var i = 0; i < G.blocks.length; i++) {
             G.blocks[i].y += sp;
             if (G.blocks[i].y + G.blocks[i].h >= line) { gameOver(); break; }
+          }
+          if (G.state === "play") {
+            // Endless: as the field descends, new random rows keep spawning
+            // at the top so the level never empties and never ends.
+            G.spawnIn -= sp;
+            if (G.spawnIn <= 0) {
+              var step = rowH() + rowGap();
+              var minY = topY() + step;
+              for (var q = 0; q < G.blocks.length; q++) minY = Math.min(minY, G.blocks[q].y);
+              spawnRow(minY - step + G.spawnIn);
+              G.spawnIn += step;
+            }
           }
         }
         if (G.state === "play") {
@@ -581,8 +598,9 @@
           ctx.fillText("GAME OVER", W / 2, H * 0.42);
           ctx.font = "600 16px ui-rounded, system-ui, sans-serif";
           ctx.fillStyle = "rgba(255,255,255,.85)";
-          ctx.fillText("You reached wave " + G.wave, W / 2, H * 0.42 + 34);
-          ctx.fillText("Tap to restart", W / 2, H * 0.42 + 62);
+          ctx.fillText("You survived " + fmtTime(G.elapsed), W / 2, H * 0.42 + 34);
+          ctx.fillText(G.destroyed + " blocks destroyed", W / 2, H * 0.42 + 60);
+          ctx.fillText("Tap to restart", W / 2, H * 0.42 + 88);
         }
       }
 
