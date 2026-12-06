@@ -436,7 +436,8 @@
       function edgeHazard(node, side) {
         var hr = rand(18, 23) * SX;
         var off = node.w / 2 - hr * 0.3;
-        hazards.push({ x: node.x + side * off, y: node.y, r: hr, vy: 0, vx: 0, falling: false });
+        var hx = node.x + side * off;
+        if (hazardSpotFree(hx, node.y, hr)) hazards.push({ x: hx, y: node.y, r: hr, vy: 0, vx: 0, falling: false });
       }
 
       function genRun() {
@@ -556,7 +557,7 @@
             var isNode = addNode(x, y, w);
             var isR = rand(13, 16) * SX;
             var isOff = (Math.random() < 0.5 ? -1 : 1) * rand(0.08, 0.2) * w;
-            hazards.push({ x: isNode.x + isOff, y: isNode.y, r: isR, vy: 0, vx: 0, falling: false });
+            if (hazardSpotFree(isNode.x + isOff, isNode.y, isR)) hazards.push({ x: isNode.x + isOff, y: isNode.y, r: isR, vy: 0, vx: 0, falling: false });
           }
           y += rand(70, 110) * SY; addNode(x, y, w);
         } else if (type === "hairpin") {
@@ -600,7 +601,8 @@
             x = clamp(x + rand(-18, 18) * SX, w / 2 + 12, W - w / 2 - 12);
             var cNode = addNode(x, y, w);
             var cr = Math.min(rand(21, 26) * SX, w * 0.19);
-            hazards.push({ x: cNode.x + cside * (cNode.w / 2 - cr * 0.1), y: cNode.y, r: cr, vy: 0, vx: 0, falling: false });
+            var chx = cNode.x + cside * (cNode.w / 2 - cr * 0.1);
+            if (hazardSpotFree(chx, cNode.y, cr)) hazards.push({ x: chx, y: cNode.y, r: cr, vy: 0, vx: 0, falling: false });
             cside = -cside;
           }
           y += rand(70, 110) * SY; addNode(x, y, w);
@@ -696,11 +698,16 @@
               // Sized against the path it lands on, so the shape
               // always fits the corridor it has to live in — a body
               // wider than its stretch of path could never sit
-              // anywhere without its edges crossing a wall.
-              decors.push({ kind: "tealdot", x: clamp(pn.x + rand(-30, 30) * SX, 28 * SX, W - 28 * SX), y: pn.y + rand(15, 70) * SY, r: Math.min(rand(21, 26) * SX, pn.w * 0.3), vy: 0, vx: 0, vr: 0, falling: false });
+              // anywhere without its edges crossing a wall. And it
+              // only spawns in genuinely free space: if every
+              // candidate spot is occupied, it doesn't spawn.
+              var tdR = Math.min(rand(21, 26) * SX, pn.w * 0.3);
+              var tdSpot = placeFreeBody({ kind: "tealdot", x: clamp(pn.x + rand(-30, 30) * SX, 28 * SX, W - 28 * SX), y: pn.y + rand(15, 70) * SY, r: tdR, drot: 0 }, 34 * SX, 30 * SY, 6);
+              if (tdSpot) decors.push({ kind: "tealdot", x: tdSpot.x, y: tdSpot.y, r: tdR, vy: 0, vx: 0, vr: 0, falling: false });
             } else {
               var triW = Math.min(88 * SX, pn.w * 0.8);
-              decors.push({ kind: "tri", x: clamp(pn.x + rand(-26, 26) * SX, 48 * SX, W - 48 * SX), y: pn.y + rand(15, 70) * SY, w: triW, h: triW * (80 / 88), rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
+              var triSpot = placeFreeBody({ kind: "tri", x: clamp(pn.x + rand(-26, 26) * SX, 48 * SX, W - 48 * SX), y: pn.y + rand(15, 70) * SY, w: triW, h: triW * (80 / 88), drot: 0 }, 34 * SX, 30 * SY, 6);
+              if (triSpot) decors.push({ kind: "tri", x: triSpot.x, y: triSpot.y, w: triW, h: triW * (80 / 88), rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
             }
           }
         }
@@ -731,11 +738,13 @@
         if (floorKind === "tri") {
           var tw = 78 * SX, th = 72 * SY;
           for (var tx = innerL + tw * 0.32; tx + tw / 2 <= innerR + 1; tx += tw * 1.08) {
-            decors.push({ kind: "tri", x: tx + tw / 2, y: botY + 66 * SY, w: tw, h: th, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
+            var ftri = { kind: "tri", x: tx + tw / 2, y: botY + 66 * SY, w: tw, h: th, rot: 0, vy: 0, vx: 0, vr: 0, falling: false };
+            if (spotFreeBody(ftri)) decors.push(ftri);
           }
         } else if (floorKind === "dots") {
           for (var fdx = innerL + 26 * SX; fdx <= innerR - 14 * SX; fdx += 52 * SX) {
-            decors.push({ kind: "tealdot", x: fdx, y: botY + 60 * SY, r: rand(16, 20) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+            var fdot = { kind: "tealdot", x: fdx, y: botY + 60 * SY, r: rand(16, 20) * SX, vy: 0, vx: 0, vr: 0, falling: false };
+            if (spotFreeBody(fdot)) decors.push(fdot);
           }
         }
 
@@ -745,7 +754,18 @@
         var pattern = pick(patternPool), pTries = 0;
         while (pattern === lastChamberPattern && pTries < 8) { pattern = pick(patternPool); pTries++; }
         lastChamberPattern = pattern;
-        var hz = function (hx, hy, hr) { hazards.push({ x: hx, y: hy, r: hr || r, vy: 0, vx: 0, falling: false }); };
+        // Every chamber hazard goes through hz, which enforces
+        // the no-overlap spawn rule: the preferred spot is checked
+        // against all existing bodies, then a few nudged spots —
+        // and if none is genuinely free, the circle doesn't spawn.
+        var hz = function (hx, hy, hr) {
+          hr = hr || r;
+          if (hazardSpotFree(hx, hy, hr)) { hazards.push({ x: hx, y: hy, r: hr, vy: 0, vx: 0, falling: false }); return; }
+          for (var ht = 0; ht < 4; ht++) {
+            var hnx = hx + rand(-16, 16) * SX, hny = hy + rand(-12, 12) * SY;
+            if (hazardSpotFree(hnx, hny, hr)) { hazards.push({ x: hnx, y: hny, r: hr, vy: 0, vx: 0, falling: false }); return; }
+          }
+        };
         if (pattern === "rows") {
           var rows = 3, gapC = cx + rand(-70, 70) * SX;
           for (var ri = 0; ri < rows; ri++) {
@@ -809,7 +829,21 @@
           var wallY = botY + chH * 0.55;
           var wallR = r * 0.9;
           for (var wxi = innerL + wallR; wxi <= innerR - wallR + 1; wxi += wallR * 2) hz(wxi, wallY, wallR);
-          decors.push({ kind: "tri", x: cx + rand(-30, 30) * SX, y: botY + chH * 0.26, w: 112 * SX, h: 104 * SY, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
+          // The pusher MUST spawn free — it's the only way through
+          // the wall — so it gets nudged candidates first, and if
+          // floor dressing still blocks every one, the dressing
+          // (never a body that matters) is cleared out of its spot.
+          var pushSpot = placeFreeBody({ kind: "tri", x: cx + rand(-30, 30) * SX, y: botY + chH * 0.26, w: 112 * SX, h: 104 * SY, drot: 0 }, 46 * SX, 26 * SY, 8);
+          if (!pushSpot) {
+            var pcx = cx, pcy = botY + chH * 0.26;
+            decors = decors.filter(function (d) {
+              if (d.kind !== "tri" && d.kind !== "tealdot") return true;
+              var ddx = (d.x - pcx) / (120 * SX), ddy = (d.y - pcy) / (120 * SY);
+              return ddx * ddx + ddy * ddy > 1;
+            });
+            pushSpot = { x: pcx, y: pcy };
+          }
+          decors.push({ kind: "tri", x: pushSpot.x, y: pushSpot.y, w: 112 * SX, h: 104 * SY, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
         } else if (pattern === "columns") {
           // Vertical pillars of red circles, each with its gap at a
           // different height — thread the pillars one by one.
@@ -873,7 +907,8 @@
           for (var dfy = botY + 55 * SY; dfy < topY - 30 * SY; dfy += 27 * SY) {
             for (var dfx = innerL + 14 * SX; dfx < innerR - 8 * SX; dfx += 27 * SX) {
               if (Math.random() < 0.1) continue;
-              decors.push({ kind: "tealdot", x: dfx + rand(-4, 4) * SX, y: dfy + rand(-4, 4) * SY, r: rand(8.5, 11) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+              var dfdot = { kind: "tealdot", x: dfx + rand(-4, 4) * SX, y: dfy + rand(-4, 4) * SY, r: rand(8.5, 11) * SX, vy: 0, vx: 0, vr: 0, falling: false };
+              if (spotFreeBody(dfdot)) decors.push(dfdot);
             }
           }
         } else if (pattern === "spinners") {
@@ -883,13 +918,14 @@
           // width, no matter how the arms rotate — a slalom around
           // them, never a timing gamble or an impossible wall.
           var spOff = chW * 0.24, spArm = 62 * SX;
-          spinners.push({ x: cx - spOff, y: botY + chH * 0.34, armR: spArm, arms: 3, phase: rand(0, Math.PI * 2), speed: rand(1.5, 2.1), dir: 1, hubR: 11 * SX });
-          spinners.push({ x: cx + spOff, y: botY + chH * 0.68, armR: spArm, arms: 3, phase: rand(0, Math.PI * 2), speed: rand(1.5, 2.1), dir: -1, hubR: 11 * SX });
+          if (spotFreeBody({ x: cx - spOff, y: botY + chH * 0.34, r: spArm + 11 * SX })) spinners.push({ x: cx - spOff, y: botY + chH * 0.34, armR: spArm, arms: 3, phase: rand(0, Math.PI * 2), speed: rand(1.5, 2.1), dir: 1, hubR: 11 * SX });
+          if (spotFreeBody({ x: cx + spOff, y: botY + chH * 0.68, r: spArm + 11 * SX })) spinners.push({ x: cx + spOff, y: botY + chH * 0.68, armR: spArm, arms: 3, phase: rand(0, Math.PI * 2), speed: rand(1.5, 2.1), dir: -1, hubR: 11 * SX });
         } else { // tealdots — safe teal dots everywhere, a few red circles to dodge
           for (var dy2 = botY + 80 * SY; dy2 < topY - 24 * SY; dy2 += 27 * SY) {
             for (var dx2 = innerL + 12 * SX; dx2 < innerR - 8 * SX; dx2 += 27 * SX) {
               if (Math.random() < 0.35) continue;
-              decors.push({ kind: "tealdot", x: dx2 + rand(-5, 5) * SX, y: dy2 + rand(-5, 5) * SY, r: rand(7.5, 10) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+              var tdot = { kind: "tealdot", x: dx2 + rand(-5, 5) * SX, y: dy2 + rand(-5, 5) * SY, r: rand(7.5, 10) * SX, vy: 0, vx: 0, vr: 0, falling: false };
+              if (spotFreeBody(tdot)) decors.push(tdot);
             }
           }
           hz(cx - chW * 0.28, botY + chH * 0.55);
@@ -1168,8 +1204,16 @@
       }
       // Separate a pair positionally (inverse-mass weighted) and,
       // if they're closing, exchange momentum along the normal
-      // with a small restitution — a soft bounce, never a pass-through.
-      function resolvePair(a, b, invA, invB, e) {
+      // with a small restitution — a soft bounce, never a
+      // pass-through. The impulse is applied ONLY when `imp` is
+      // set (the first solver pass, or a single-shot pass like the
+      // swept dot pass): re-applying restitution on every
+      // relaxation pass pumps energy into a packed pile — each
+      // pass re-collides bodies the previous pass just separated —
+      // which is exactly what made dense dot fields jitter in
+      // place and tear themselves apart. Later passes are
+      // positional-only: they settle, they never excite.
+      function resolvePair(a, b, invA, invB, e, imp) {
         var hit = bodyHit(a, b);
         if (!hit) return null;
         var total = invA + invB;
@@ -1177,12 +1221,14 @@
         var corr = hit.depth / total;
         if (invA > 0) { a.x -= hit.nx * corr * invA; a.y -= hit.ny * corr * invA; }
         if (invB > 0) { b.x += hit.nx * corr * invB; b.y += hit.ny * corr * invB; }
-        a.vx = a.vx || 0; a.vy = a.vy || 0; b.vx = b.vx || 0; b.vy = b.vy || 0;
-        var vn = (b.vx - a.vx) * hit.nx + (b.vy - a.vy) * hit.ny;
-        if (vn < 0) {
-          var jimp = -(1 + e) * vn / total;
-          if (invA > 0) { a.vx -= jimp * invA * hit.nx; a.vy -= jimp * invA * hit.ny; }
-          if (invB > 0) { b.vx += jimp * invB * hit.nx; b.vy += jimp * invB * hit.ny; }
+        if (imp) {
+          a.vx = a.vx || 0; a.vy = a.vy || 0; b.vx = b.vx || 0; b.vy = b.vy || 0;
+          var vn = (b.vx - a.vx) * hit.nx + (b.vy - a.vy) * hit.ny;
+          if (vn < 0) {
+            var jimp = -(1 + e) * vn / total;
+            if (invA > 0) { a.vx -= jimp * invA * hit.nx; a.vy -= jimp * invA * hit.ny; }
+            if (invB > 0) { b.vx += jimp * invB * hit.nx; b.vy += jimp * invB * hit.ny; }
+          }
         }
         return hit;
       }
@@ -1206,6 +1252,115 @@
           }
         }
         return nodes[nodes.length - 1];
+      }
+
+      // ============================== spawn placement ==============================
+      // NOTHING spawns on top of anything else. Every placement of
+      // a body — pushable shapes on runs, chamber dressing and
+      // fields, red circles, spinners, the cannon — is checked
+      // against every existing body and the path walls first, and
+      // a spawn whose spot is occupied is nudged to a free spot or
+      // skipped entirely. Two bodies born interpenetrated get torn
+      // apart by the solver's first correction, and in a dense
+      // pile that pop cascades through the whole field — the
+      // phasing/glitching a packed chamber used to open with.
+      // Wall clearance is judged from the node list (pathAtY),
+      // which is always current, never the per-frame polygon
+      // cache: generation runs before that cache is rebuilt.
+      // (Confetti squares are flat ground dressing, not bodies —
+      // things are SUPPOSED to lie and roll over them, so they
+      // don't count as occupants.)
+      function spotFreeBody(p) {
+        var pr = boundRadius(p), i;
+        var pa = pathAtY(p.y);
+        if (!pa) return false;
+        if (p.kind === "tri") {
+          // Fully inside the path at the heights its body spans.
+          var ext = p.w / 2 + 1.5 * SX;
+          if (Math.abs(p.x - pa.x) + ext > pa.w / 2) return false;
+          var paT = pathAtY(p.y + p.h / 2), paB = pathAtY(p.y - p.h / 2);
+          if (paT && Math.abs(p.x - paT.x) + ext > paT.w / 2) return false;
+          if (paB && Math.abs(p.x - paB.x) + ext > paB.w / 2) return false;
+        } else if (Math.abs(p.x - pa.x) + (p.r || 9 * SX) > pa.w / 2) {
+          return false;
+        }
+        for (i = 0; i < hazards.length; i++) {
+          var h = hazards[i];
+          if (h.falling) continue;
+          if (Math.abs(h.y - p.y) > pr + h.r + 2 || Math.abs(h.x - p.x) > pr + h.r + 2) continue;
+          if (bodyHit(p, h)) return false;
+        }
+        for (i = 0; i < decors.length; i++) {
+          var d = decors[i];
+          if (d.falling || (d.kind !== "tri" && d.kind !== "tealdot")) continue;
+          if (Math.abs(d.y - p.y) > pr + boundRadius(d) + 2 || Math.abs(d.x - p.x) > pr + boundRadius(d) + 2) continue;
+          if (bodyHit(p, d)) return false;
+        }
+        for (i = 0; i < spikes.length; i++) {
+          var sp = spikes[i];
+          if (Math.abs(sp.y - p.y) > pr + 130 * SY) continue;
+          if (p.kind === "tri") { if (polyPolyHit(triVerts(p), spikeVerts(sp))) return false; }
+          else if (circlePolyHit(p.x, p.y, p.r || 9 * SX, spikeVerts(sp))) return false;
+        }
+        for (i = 0; i < spinners.length; i++) {
+          var sn = spinners[i];
+          var sdx = p.x - sn.x, sdy = p.y - sn.y, srs = pr + sn.armR + sn.hubR;
+          if (sdx * sdx + sdy * sdy < srs * srs) return false;
+        }
+        if (launcher) {
+          var ldx2 = p.x - launcher.x, ldy2 = p.y - launcher.y, lrs = pr + 20 * SX;
+          if (ldx2 * ldx2 + ldy2 * ldy2 < lrs * lrs) return false;
+        }
+        return true;
+      }
+      // Try the preferred spot, then nudged alternatives; return
+      // the first genuinely free spot, or null — the caller then
+      // skips the spawn rather than stacking it on another body.
+      function placeFreeBody(p, spreadX, spreadY, tries) {
+        if (spotFreeBody(p)) return { x: p.x, y: p.y };
+        var n = tries || 6;
+        for (var t = 0; t < n; t++) {
+          var q = { kind: p.kind, x: p.x + rand(-spreadX, spreadX), y: p.y + rand(-spreadY, spreadY), w: p.w, h: p.h, r: p.r, drot: 0 };
+          if (spotFreeBody(q)) return { x: q.x, y: q.y };
+        }
+        return null;
+      }
+      // Same rule for a red circle (hazards bulge into the walls
+      // by design, so the wall test is centre-on-path; other
+      // hazards may touch bead-to-bead — formations are built
+      // that way — but never truly overlap, and never overlap a
+      // pushable body, a spike, a spinner or the cannon at all).
+      function hazardSpotFree(x, y, r) {
+        var pa = pathAtY(y);
+        if (!pa || Math.abs(x - pa.x) > pa.w / 2) return false;
+        var probe = { x: x, y: y, r: r }, i;
+        for (i = 0; i < decors.length; i++) {
+          var d = decors[i];
+          if (d.falling || (d.kind !== "tri" && d.kind !== "tealdot")) continue;
+          if (Math.abs(d.y - y) > boundRadius(d) + r + 2 || Math.abs(d.x - x) > boundRadius(d) + r + 2) continue;
+          if (bodyHit(probe, d)) return false;
+        }
+        for (i = 0; i < hazards.length; i++) {
+          var h = hazards[i];
+          if (h.falling) continue;
+          var dx = x - h.x, dy = y - h.y, rr = r + h.r - 1;
+          if (dx * dx + dy * dy < rr * rr) return false;
+        }
+        for (i = 0; i < spikes.length; i++) {
+          var sp = spikes[i];
+          if (Math.abs(sp.y - y) > r + 130 * SY) continue;
+          if (circlePolyHit(x, y, r, spikeVerts(sp))) return false;
+        }
+        for (i = 0; i < spinners.length; i++) {
+          var sn = spinners[i];
+          var sdx = x - sn.x, sdy = y - sn.y, srs = r + sn.armR + sn.hubR;
+          if (sdx * sdx + sdy * sdy < srs * srs) return false;
+        }
+        if (launcher) {
+          var ldx = x - launcher.x, ldy = y - launcher.y, lrs = r + 20 * SX;
+          if (ldx * ldx + ldy * ldy < lrs * lrs) return false;
+        }
+        return true;
       }
 
       // Which side of a path edge is "inside" flips with the
@@ -1419,6 +1574,9 @@
         // movement, and upward at scroll speed (world coordinates).
         var dotVX = (dot.x - prevDotX) / dtS;
         var dotVY = speed();
+        // Where the dot was when this step began — the swept pass
+        // below walks the whole segment from here to (px, py).
+        var fromX = prevDotX, fromY = py - dotVY * dtS;
         prevDotX = dot.x;
         var damp = Math.exp(-3.4 * dtS); // drift a little, then settle — soft and loose, not rigid
 
@@ -1428,6 +1586,12 @@
           d = decors[i];
           if (!isPushable(d)) continue;
           if (d.vx || d.vy) {
+            // Hard speed cap: no body may ever travel faster than
+            // this, so a bad shove can never turn into a body
+            // streaking across the screen between frames.
+            var dsp = Math.sqrt((d.vx || 0) * (d.vx || 0) + (d.vy || 0) * (d.vy || 0));
+            var dmax = 820 * SY;
+            if (dsp > dmax) { d.vx *= dmax / dsp; d.vy *= dmax / dsp; }
             d.x += (d.vx || 0) * dtS;
             d.y += (d.vy || 0) * dtS;
             d.vx *= damp; d.vy *= damp;
@@ -1444,11 +1608,39 @@
           h = hazards[i];
           if (h.falling || (!h.vx && !h.vy)) continue;
           h.dynamic = true;
+          var hsp = Math.sqrt((h.vx || 0) * (h.vx || 0) + (h.vy || 0) * (h.vy || 0));
+          var hmax = 820 * SY;
+          if (hsp > hmax) { h.vx *= hmax / hsp; h.vy *= hmax / hsp; }
           h.x += (h.vx || 0) * dtS;
           h.y += (h.vy || 0) * dtS;
           h.vx *= damp; h.vy *= damp;
           if (Math.abs(h.vx) < 4) h.vx = 0;
           if (Math.abs(h.vy) < 4) h.vy = 0;
+        }
+
+        // 1b. Swept dot pass: walk the dot along the segment it
+        // actually travelled this step, in increments smaller than
+        // its own radius, and shove any shape the segment crosses.
+        // Testing only the dot's end position let a fast drag (or a
+        // lag-spike scroll step) jump it clean across a triangle
+        // between samples — the dot visibly passed straight through
+        // a shape it never touched at any tested position. Walking
+        // the segment means every shape in the dot's path gets the
+        // shove, wherever along the step contact happens.
+        var swDX = px - fromX, swDY = py - fromY;
+        var swLen = Math.sqrt(swDX * swDX + swDY * swDY);
+        var swSteps = clamp(Math.ceil(swLen / (dot.r * 0.45)), 1, 24);
+        for (var sws = 1; sws <= swSteps; sws++) {
+          var swt = sws / swSteps;
+          var spx = fromX + swDX * swt, spy = fromY + swDY * swt;
+          for (i = 0; i < decors.length; i++) {
+            d = decors[i];
+            if (!isPushable(d)) continue;
+            if (Math.abs(d.y - spy) > boundRadius(d) + dot.r + 30 * SY) continue;
+            if (Math.abs(d.x - spx) > boundRadius(d) + dot.r + 30 * SX) continue;
+            var sProxy = { x: spx, y: spy, r: dot.r, vx: dotVX, vy: dotVY };
+            resolvePair(sProxy, d, 0, 1 / bodyMass(d), 0.3, true);
+          }
         }
 
         // 2. Solve: several relaxation passes per frame, so a shove
@@ -1464,7 +1656,7 @@
             if (!isPushable(d)) continue;
             if (Math.abs(d.y - py) > boundRadius(d) + dot.r + 60 * SY) continue;
             var proxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
-            var hit = resolvePair(proxy, d, 0, 1 / bodyMass(d), 0.3);
+            var hit = resolvePair(proxy, d, 0, 1 / bodyMass(d), 0.3, it === 0);
             if (hit && it === 0) {
               // Small kick so the shape leaves ahead of the dot
               // instead of clinging to it, and a glancing hit
@@ -1487,7 +1679,7 @@
               if (!isPushable(b)) continue;
               if (Math.abs(b.y - a.y) > boundRadius(a) + boundRadius(b)) continue;
               if (Math.abs(b.x - a.x) > boundRadius(a) + boundRadius(b)) continue;
-              resolvePair(a, b, 1 / bodyMass(a), 1 / bodyMass(b), 0.3);
+              resolvePair(a, b, 1 / bodyMass(a), 1 / bodyMass(b), 0.3, it === 0);
             }
           }
           // Shape -> red circle: the circle takes the shape's
@@ -1501,7 +1693,7 @@
               if (h.falling) continue;
               if (Math.abs(h.y - d.y) > boundRadius(d) + h.r) continue;
               if (Math.abs(h.x - d.x) > boundRadius(d) + h.r) continue;
-              if (resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.3)) h.dynamic = true;
+              if (resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.3, it === 0)) h.dynamic = true;
             }
           }
           // Red circle -> red circle, but only once at least one of
@@ -1517,13 +1709,69 @@
               if (!ha.dynamic && !hb.dynamic && !ha.vx && !ha.vy && !hb.vx && !hb.vy) continue;
               if (Math.abs(hb.y - ha.y) > ha.r + hb.r) continue;
               if (Math.abs(hb.x - ha.x) > ha.r + hb.r) continue;
-              if (resolvePair(ha, hb, 1 / bodyMass(ha), 1 / bodyMass(hb), 0.3)) { ha.dynamic = true; hb.dynamic = true; }
+              if (resolvePair(ha, hb, 1 / bodyMass(ha), 1 / bodyMass(hb), 0.3, it === 0)) { ha.dynamic = true; hb.dynamic = true; }
             }
           }
           // Statics and walls last in each pass, so containment
           // wins: whatever a pair resolution just pushed into a
           // wall, spike, spinner or the cannon is pushed back out
           // before the next pass re-settles the pairs.
+          for (i = 0; i < decors.length; i++) {
+            d = decors[i];
+            if (isPushable(d)) resolveStaticsAndWalls(d, false);
+          }
+          for (i = 0; i < hazards.length; i++) {
+            h = hazards[i];
+            if (!h.falling && h.dynamic) resolveStaticsAndWalls(h, true);
+          }
+        }
+
+        // 2b. Settle passes: positional-only repeats of the pair
+        // and wall resolution — no impulses, so they can't pump
+        // energy into a pile. A dense field of small dots (the
+        // dot-field chamber, a few red circles mixed in) needs
+        // more iterations than a loose shove for contact chains to
+        // propagate across the whole pile; with only the main
+        // passes, a packed field ended the step still
+        // interpenetrated and re-collided every step — dots
+        // visibly phasing through each other and jittering in
+        // place instead of settling into a resting pile that just
+        // rolls and shifts as it's pushed.
+        for (var stp = 0; stp < 3; stp++) {
+          for (i = 0; i < decors.length; i++) {
+            var sa2 = decors[i];
+            if (!isPushable(sa2)) continue;
+            for (j = i + 1; j < decors.length; j++) {
+              var sb2 = decors[j];
+              if (!isPushable(sb2)) continue;
+              if (Math.abs(sb2.y - sa2.y) > boundRadius(sa2) + boundRadius(sb2)) continue;
+              if (Math.abs(sb2.x - sa2.x) > boundRadius(sa2) + boundRadius(sb2)) continue;
+              resolvePair(sa2, sb2, 1 / bodyMass(sa2), 1 / bodyMass(sb2), 0.3, false);
+            }
+          }
+          for (i = 0; i < decors.length; i++) {
+            d = decors[i];
+            if (!isPushable(d)) continue;
+            for (k = 0; k < hazards.length; k++) {
+              h = hazards[k];
+              if (h.falling) continue;
+              if (Math.abs(h.y - d.y) > boundRadius(d) + h.r) continue;
+              if (Math.abs(h.x - d.x) > boundRadius(d) + h.r) continue;
+              if (resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.3, false)) h.dynamic = true;
+            }
+          }
+          for (i = 0; i < hazards.length; i++) {
+            var ha2 = hazards[i];
+            if (ha2.falling) continue;
+            for (k = i + 1; k < hazards.length; k++) {
+              var hb2 = hazards[k];
+              if (hb2.falling) continue;
+              if (!ha2.dynamic && !hb2.dynamic && !ha2.vx && !ha2.vy && !hb2.vx && !hb2.vy) continue;
+              if (Math.abs(hb2.y - ha2.y) > ha2.r + hb2.r) continue;
+              if (Math.abs(hb2.x - ha2.x) > ha2.r + hb2.r) continue;
+              if (resolvePair(ha2, hb2, 1 / bodyMass(ha2), 1 / bodyMass(hb2), 0.3, false)) { ha2.dynamic = true; hb2.dynamic = true; }
+            }
+          }
           for (i = 0; i < decors.length; i++) {
             d = decors[i];
             if (isPushable(d)) resolveStaticsAndWalls(d, false);
@@ -1550,6 +1798,31 @@
             var target = Math.round((d.drot || 0) / Math.PI) * Math.PI;
             d.drot = (d.drot || 0) + (target - (d.drot || 0)) * 0.4;
             d.vr = 0;
+          }
+        }
+
+        // 4. Final guarantee: whatever the passes above settled
+        // for, the dot NEVER ends a step inside a pushable shape.
+        // The wall/static resolution runs last in each pass, so a
+        // shape wedged between the dot and a wall (or another body)
+        // could be pushed back into the dot and left there — and
+        // since the scroll never stops, the dot then ploughed
+        // straight through the wedged triangle over the next few
+        // frames. This pass runs after everything else and moves
+        // ONLY the shape, by the full remaining depth, so the
+        // rendered frame can never show the dot inside a triangle
+        // or teal dot. The shape may kiss a wall for a frame while
+        // wedged; the next step's passes ease it back out, and the
+        // dot rides on with the shape shoved ahead of it — pushed,
+        // never passed through.
+        for (i = 0; i < decors.length; i++) {
+          d = decors[i];
+          if (!isPushable(d)) continue;
+          if (Math.abs(d.y - py) > boundRadius(d) + dot.r + 4) continue;
+          if (Math.abs(d.x - px) > boundRadius(d) + dot.r + 4) continue;
+          for (var gp = 0; gp < 3; gp++) {
+            var gProxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
+            if (!resolvePair(gProxy, d, 0, 1 / bodyMass(d), 0.3, false)) break;
           }
         }
       }
@@ -1641,17 +1914,30 @@
       //      a clear lane at least ~4x the dot's width: it can never
       //      block the only way through. In a narrow stretch the
       //      event is skipped and retried a few seconds later.
-      //   2. Balls are aimed at RANDOM spots across the path near
-      //      the dot's height — never tracked onto the dot — and
-      //      consecutive aims are kept apart, so the volley scatters
-      //      instead of walling the path off.
+      //   2. Both shots are aimed the moment the cannon spawns, at
+      //      random spots across the path near the dot's height —
+      //      never tracked onto the dot — with consecutive aims
+      //      kept apart, so the volley scatters instead of walling
+      //      the path off. The dashed telegraph draws those exact
+      //      stored targets for every shot not yet fired, and
+      //      fireBall shoots at the stored target without
+      //      re-aiming: the line the player reads IS each ball's
+      //      trajectory. (The old build drew the telegraph at the
+      //      dot and then aimed the shots somewhere else entirely —
+      //      the line lied, and the balls went a different way.)
       //   3. The volley is small and slow: two balls, ~0.95s apart,
       //      at a readable speed — the dot only ever has to dodge
       //      one ball at a time, with open path beside it.
-      function fireBall(L) {
+      // Pick one shot's target. camAtFire is the predicted camera
+      // height when the shot leaves — the whole volley is aimed
+      // when the cannon spawns, so the telegraph can show every
+      // target truthfully from the first frame. prevAimX keeps
+      // consecutive targets apart so the pair can never join up
+      // across the path.
+      function computeAim(L, camAtFire, prevAimX) {
         var spd = 300 * SY;
-        var tof = Math.abs(L.y - camY) / spd;
-        var ay = camY + speed() * tof * 0.5; // roughly the dot's height when the ball arrives
+        var tof = Math.abs(L.y - camAtFire) / spd;
+        var ay = camAtFire + speed() * tof * 0.5; // roughly the dot's height when the ball arrives
         var pa = pathAtY(ay);
         var ax;
         if (pa) {
@@ -1659,14 +1945,23 @@
           ax = pa.x + rand(-half, half);
           // Keep this aim clear of the previous ball's aim, so the
           // pair can never join up across the path.
-          if (L.lastAimX != null && Math.abs(ax - L.lastAimX) < 70 * SX) {
-            ax = clamp(L.lastAimX + (ax >= L.lastAimX ? 70 * SX : -70 * SX), pa.x - half, pa.x + half);
+          if (prevAimX != null && Math.abs(ax - prevAimX) < 70 * SX) {
+            ax = clamp(prevAimX + (ax >= prevAimX ? 70 * SX : -70 * SX), pa.x - half, pa.x + half);
           }
         } else {
           ax = dot.x + rand(-90, 90) * SX;
         }
-        L.lastAimX = ax;
-        var dx = ax - L.x, dy = ay - L.y;
+        return { x: ax, y: ay };
+      }
+
+      function fireBall(L) {
+        // Fire at the pre-aimed target for this shot — the exact
+        // point the telegraph line has been pointing at since the
+        // cannon appeared. No re-aiming at fire time.
+        var aim = L.aims[L.shots - 1] || L.aims[L.aims.length - 1];
+        if (!aim) return;
+        var spd = 300 * SY;
+        var dx = aim.x - L.x, dy = aim.y - L.y;
         var len = Math.sqrt(dx * dx + dy * dy) || 1;
         projectiles.push({ x: L.x, y: L.y, vx: dx / len * spd, vy: dy / len * spd, r: 12.5 * SX });
       }
@@ -1681,8 +1976,18 @@
             if (pa && pa.w >= 150 * SX) {
               var side = Math.random() < 0.5 ? -1 : 1;
               var lx = pa.x + side * Math.max(0, pa.w / 2 - 20 * SX - 8 * SX);
-              launcher = { x: lx, y: spawnY, t: 0, shots: 0, shotT: 0, lastAimX: null };
-              nextEventIn = rand(12, 20);
+              if (!hazardSpotFree(lx, spawnY, 20 * SX)) {
+                nextEventIn = 2.5; // that spot is occupied — the cannon never spawns on top of another body; try again shortly
+              } else {
+                launcher = { x: lx, y: spawnY, t: 0, shots: 0, shotT: 0, aims: [] };
+                // Aim the whole volley NOW, before the telegraph
+                // appears, so the dashed lines can draw the real
+                // targets from the first frame.
+                var aim0 = computeAim(launcher, camY + speed() * 0.95, null);
+                var aim1 = computeAim(launcher, camY + speed() * 1.9, aim0.x);
+                launcher.aims = [aim0, aim1];
+                nextEventIn = rand(12, 20);
+              }
             } else {
               nextEventIn = 2.5; // too narrow here — no cannon in a tunnel; try again shortly
             }
@@ -1856,16 +2161,23 @@
         if (launcher) {
           var ly = w2sY(launcher.y);
           if (ly > -70 && ly < H + 70) {
-            if (launcher.shots === 0) {
+            // Telegraph: one dashed line per shot not yet fired,
+            // drawn to that shot's stored target — the exact line
+            // the ball will travel. The next shot pulses; the one
+            // after it waits dimmer behind it.
+            if (launcher.aims && launcher.shots < launcher.aims.length) {
               ctx.save();
-              ctx.globalAlpha = 0.30 + 0.18 * Math.sin(runTime * 18);
               ctx.strokeStyle = RED;
               ctx.lineWidth = 3;
               ctx.setLineDash([10, 8]);
-              ctx.beginPath();
-              ctx.moveTo(launcher.x, ly);
-              ctx.lineTo(dot.x, dotScreenY());
-              ctx.stroke();
+              for (var ai2 = launcher.shots; ai2 < launcher.aims.length; ai2++) {
+                var aimP = launcher.aims[ai2];
+                ctx.globalAlpha = ai2 === launcher.shots ? 0.30 + 0.18 * Math.sin(runTime * 18) : 0.15;
+                ctx.beginPath();
+                ctx.moveTo(launcher.x, ly);
+                ctx.lineTo(aimP.x, w2sY(aimP.y));
+                ctx.stroke();
+              }
               ctx.restore();
             }
             ctx.fillStyle = RED;
