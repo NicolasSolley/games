@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Blue Dot</title>
@@ -20,34 +20,28 @@
         --icon-red: rgba(160, 8, 44, 0.45);
       }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-      /* PAGE LOCK: the page itself never scrolls, zooms or moves.
-         The game fills the window; resizing or zooming the browser
-         only re-letterboxes the stage, never the playfield. */
-      html, body {
-        height: 100%;
-        overflow: hidden;
-        overscroll-behavior: none;
-        touch-action: none;
-      }
+      html, body { height: 100%; background: var(--red); }
       body {
-        position: fixed;
-        inset: 0;
-        width: 100%;
         margin: 0;
-        background: #050507;
+        background: var(--red);
         font-family: "Baloo 2", "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif;
         overflow: hidden;
-        display: flex;
-        align-items: center;
-        justify-content: center;
       }
+      /* Full-bleed stage: the game paints the ENTIRE viewport edge to
+         edge — no capped width, no centred column, no bars on any
+         side, on a phone or a desktop window. It is fixed to the
+         viewport (100vw x 100dvh) so it also covers the safe areas;
+         the HUD and drag bar keep their own safe-area insets. The
+         world still runs on the same logical scale (SX = W/400,
+         SY = H/720, speeds as fractions of H per second), so filling
+         the screen changes the framing only — never the gameplay
+         speed at any screen size or zoom. */
       #stage {
-        position: relative;
-        /* Size is set by resize(): the fixed logical playfield
-           (400 x 864) scaled to fit, centred on the body's
-           letterbox/pillarbox background. */
-        flex: none;
-        margin: 0;
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
         background: var(--red);
         overflow: hidden;
         touch-action: none;
@@ -186,36 +180,19 @@
 
       var RED = "#ff224c", CREAM = "#ffe6a4", BLUE = "#1784f3", TEAL = "#00c999";
 
-      // ============ fixed logical playfield ============
-      // Gameplay runs in FIXED logical units, decoupled from the
-      // window: 400 x 864, the phone feel the game was tuned on
-      // (SX = 1, SY = 1.2 — within ~2% of the old live values on a
-      // 390x844 phone, where SX was 0.975 and SY was 1.17). Every
-      // speed, distance, size and difficulty value in the game is
-      // derived from W/H/SX/SY, so with these frozen, resizing the
-      // window, zooming the browser, or opening on a big desktop
-      // monitor can never change how fast anything moves.
-      // resize() below only recomputes the DISPLAY scale — the
-      // letterbox/pillarbox fit — never the logical units. DPR
-      // only sets the canvas backing resolution, never logic.
-      var W = 400, H = 864, DPR = 1, SX = 1, SY = 1.2;
-      var viewScale = 1; // display-only: logical px -> screen px
+      var W = 0, H = 0, DPR = 1, SX = 1, SY = 1;
 
       function resize() {
-        var vw = window.innerWidth || W, vh = window.innerHeight || H;
-        viewScale = Math.min(vw / W, vh / H);
-        if (!(viewScale > 0)) viewScale = 1;
+        var r = stage.getBoundingClientRect();
+        W = r.width; H = r.height;
         DPR = Math.min(window.devicePixelRatio || 1, 2);
-        var dw = Math.max(1, Math.round(W * viewScale));
-        var dh = Math.max(1, Math.round(H * viewScale));
-        stage.style.width = dw + "px";
-        stage.style.height = dh + "px";
-        canvas.width = Math.max(1, Math.round(W * viewScale * DPR));
-        canvas.height = Math.max(1, Math.round(H * viewScale * DPR));
-        canvas.style.width = dw + "px";
-        canvas.style.height = dh + "px";
-        // W/H/SX/SY are fixed constants: nothing here may touch
-        // them, the dot, or the world. A resize only re-letterboxes.
+        canvas.width = Math.round(W * DPR);
+        canvas.height = Math.round(H * DPR);
+        canvas.style.width = W + "px";
+        canvas.style.height = H + "px";
+        SX = W / 400; SY = H / 720;
+        dot.x = clamp(dot.x, 0, W);
+        dragTarget = clamp(dragTarget, 0, W);
       }
 
       function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -516,6 +493,11 @@
       // Path: nodes {x, y, w} — y is world height (grows upward), w is path width.
       var nodes = [], hazards = [], decors = [], particles = [], spikes = [], spinners = [], projectiles = [];
       var launcher = null, runTime = 0, nextEventIn = 9;
+      // Random BAD EVENTS (hunter ball / closing box): rare, heavily
+      // telegraphed, and always escapable — see the bad-events
+      // section below for the fairness rules each one obeys.
+      var badBox = null, nextBadIn = 14;
+      var dotTrail = []; // recent dot positions — the hunter aims at these, slightly stale on purpose
       var camY = 0, genY = 0, distSinceChamber = 0, lastNodeX = 0;
       // Generation history, used only to AVOID repeats: the generator
       // re-rolls whenever it would serve the same segment type or
@@ -1260,6 +1242,8 @@
         nodes = []; hazards = []; decors = []; particles = [];
         spikes = []; spinners = []; projectiles = [];
         launcher = null; runTime = 0; nextEventIn = rand(7, 12);
+        badBox = null; nextBadIn = rand(12, 18);
+        dotTrail = [];
         camY = 0; score = 0; lastMilestone = 0;
         dot.x = W / 2; dot.r = 12.5 * SX;
         dragTarget = dot.x;
@@ -1372,6 +1356,20 @@
         if (launcher) {
           var ldx = px - launcher.x, ldy = py - launcher.y;
           if (Math.sqrt(ldx * ldx + ldy * ldy) < 20 * SX + dot.r) return true;
+        }
+        // Closing-box walls: deadly red bars, same any-touch rule —
+        // but only once they have fully materialised. The first
+        // 0.6s they are a translucent warning only, so the box can
+        // never kill on the frame it appears. The gap side has no
+        // wall at all (boxWalls simply never returns one), so
+        // there is always a way out.
+        if (badBox && badBox.t > 0.6) {
+          var bwalls = boxWalls(badBox);
+          for (var bwi = 0; bwi < bwalls.length; bwi++) {
+            var bw2 = bwalls[bwi];
+            if (Math.abs((bw2.y1 + bw2.y2) / 2 - py) > 320 * SY && Math.abs(bw2.x1 - px) > 320 * SX) continue;
+            if (distToSeg(px, py, { x: bw2.x1, y: bw2.y1 }, { x: bw2.x2, y: bw2.y2 }).d < dot.r + 7 * SX) return true;
+          }
         }
         return false;
       }
@@ -2775,7 +2773,258 @@
           }
           if ((launcher.shots >= 2 && launcher.t > 3.2) || launcher.y < camY - 80) launcher = null;
         }
+        updateBadEvents(dt);
         moveProjectiles(dt);
+      }
+
+      // ============================== bad events ==============================
+      // Two rare random events, scheduled far apart (16–26s of
+      // clear run between them, never while the cannon is out) so
+      // they feel like an occasion, not a constant. Both obey the
+      // same hard fairness rule: NO unavoidable deaths, ever.
+      //
+      // 1. HUNTER BALL — an ordinary-looking red circle sits still
+      //    on the path, well ahead of the dot and off to one side,
+      //    with a clear lane past it. After a few still seconds it
+      //    WINDS UP for 0.85s — pulsing, shaking, ringed in gold —
+      //    before it moves at all, then chases for at most 4.2s at
+      //    0.52x the dot's own scroll speed — strictly slower than
+      //    the dot travels, so the dot always outruns it upward —
+      //    steering at the dot's position of ~0.3s ago, so a
+      //    sideways dash genuinely shakes it off, and with its
+      //    dive toward the dot's height capped at 0.32x scroll, so
+      //    it can never plunge straight down onto the dot. When
+      //    the chase timer runs out the ball simply stops and
+      //    becomes a normal static hazard. It never spawns on or
+      //    near the dot (it appears ~0.62 screens ahead), and if
+      //    anything shoves it, the hunt is cancelled on the spot.
+      //
+      // 2. CLOSING BOX — three red walls (the fourth side is
+      //    NEVER built) materialise around the dot: translucent
+      //    and harmless for the first 0.6s, then solid and deadly
+      //    while they slowly converge over ~3.5s. While the dot
+      //    stays inside, the box rides along with it, so the
+      //    squeeze is a few seconds of pressure, not a blink; the
+      //    walls converge on the box's fixed centre line, not on
+      //    the dot, and they stop at a floor size whose interior
+      //    is still more than 4x the dot's width across — and the
+      //    missing side stays missing the whole time, marked with
+      //    gold dots, so slipping out of the open side is always
+      //    available. The box is also sized at spawn from the
+      //    worst escape reach across its whole height window, so
+      //    its walls never span wider than the dot can escape
+      //    from at any height.
+      function spawnHunter() {
+        var spawnY = camY + H * 0.62;
+        var pa = pathAtY(spawnY);
+        if (!pa || pa.w < 150 * SX) return false; // needs a real dodge lane past it
+        var r = rand(16, 20) * SX;
+        var side = Math.random() < 0.5 ? -1 : 1;
+        for (var tries = 0; tries < 2; tries++) {
+          var hx = pa.x + side * Math.max(0, pa.w / 2 - r - 10 * SX);
+          if (hazardSpotFree(hx, spawnY, r)) {
+            hazards.push({ x: hx, y: spawnY, r: r, vy: 0, vx: 0, falling: false, hunter: { state: "dormant", t: 0, delay: rand(2.5, 5.5) } });
+            return true;
+          }
+          side = -side;
+        }
+        return false;
+      }
+
+      function spawnBox() {
+        var cy = camY + 46 * SY;
+        var pa = pathAtY(cy);
+        if (!pa || pa.w < 190 * SX) return false; // only in a genuinely wide stretch
+        // The escape lane has to exist for the box's WHOLE height,
+        // not just at its centre: the dot rides up through the box
+        // while it closes, so the path is sampled top to bottom —
+        // if it pinches anywhere in that window, no box.
+        for (var wy = cy - 200 * SY; wy <= cy + 210 * SY; wy += 30 * SY) {
+          var wp = pathAtY(wy);
+          if (!wp || wp.w < 175 * SX) return false;
+        }
+        var cx = pa.x;
+        // The dot must start comfortably INSIDE the box: if it is
+        // off toward a wall already, this is not a fair moment —
+        // skip and let the scheduler retry somewhere better.
+        if (Math.abs(dot.x - cx) > 60 * SX) return false;
+        var hh0 = 205 * SY;
+        // The open side must be REACHABLE at every height the dot
+        // occupies inside the box. Sample the window and measure
+        // how far the dot's centre can actually travel on the gap
+        // side while staying on the path; the box is sized from
+        // the WORST sample, with clearance past the wall plane on
+        // top, so its top/bottom walls never span wider than the
+        // dot can escape from at any height. If the honest size
+        // comes out too small to be a real box, no box.
+        var gap = Math.random() < 0.5 ? "left" : "right";
+        var gSign = gap === "left" ? -1 : 1;
+        var minReach = Infinity;
+        // Width minima live exactly AT nodes (the path is linear
+        // between them), so sample the nodes themselves, plus the
+        // window ends — a fixed-step sample could step over the
+        // one narrow node that decides whether escape is real.
+        for (var ni = 0; ni < nodes.length; ni++) {
+          var nd = nodes[ni];
+          if (nd.y < cy - 210 * SY || nd.y > cy + 220 * SY) continue;
+          var nReach = (nd.x - cx) * gSign + effW(nd) / 2 - dot.r;
+          if (nReach < minReach) minReach = nReach;
+        }
+        var endPts = [pathAtY(cy - 200 * SY), pathAtY(cy + 210 * SY)];
+        for (var ei = 0; ei < 2; ei++) {
+          if (!endPts[ei]) continue;
+          var eReach = (endPts[ei].x - cx) * gSign + endPts[ei].w / 2 - dot.r;
+          if (eReach < minReach) minReach = eReach;
+        }
+        if (minReach === Infinity) return false;
+        var hw0 = Math.min(150 * SX, minReach - dot.r - 34 * SX);
+        if (hw0 < 78 * SX) return false;
+        if (hw0 - Math.abs(dot.x - cx) < dot.r + 55 * SX) return false;
+        badBox = {
+          cx: cx, cy: cy, t: 0,
+          hw0: hw0, hh0: hh0, hw: hw0, hh: hh0,
+          hwMin: Math.max(52 * SX, hw0 * 0.5),
+          hhMin: Math.max(74 * SY, hh0 * 0.5),
+          gap: gap
+        };
+        return true;
+      }
+
+      // The box's wall segments in world space. Exactly three
+      // walls are ever returned: the gap side is simply absent,
+      // at every size, for the box's whole life.
+      function boxWalls(b) {
+        var walls = [
+          { x1: b.cx - b.hw, y1: b.cy + b.hh, x2: b.cx + b.hw, y2: b.cy + b.hh }, // top
+          { x1: b.cx - b.hw, y1: b.cy - b.hh, x2: b.cx + b.hw, y2: b.cy - b.hh }  // bottom
+        ];
+        if (b.gap !== "left") walls.push({ x1: b.cx - b.hw, y1: b.cy - b.hh, x2: b.cx - b.hw, y2: b.cy + b.hh });
+        if (b.gap !== "right") walls.push({ x1: b.cx + b.hw, y1: b.cy - b.hh, x2: b.cx + b.hw, y2: b.cy + b.hh });
+        return walls;
+      }
+
+      function updateBadEvents(dt) {
+        var i, h, hn;
+        // Record the dot's recent positions for the hunter's
+        // deliberately stale aim (~0.3s behind the dot).
+        dotTrail.push({ x: dot.x, y: camY, t: runTime });
+        while (dotTrail.length > 2 && dotTrail[1].t <= runTime - 0.3) dotTrail.shift();
+        // Hunter lifecycle: dormant -> windup -> chase -> inert.
+        for (i = 0; i < hazards.length; i++) {
+          h = hazards[i]; hn = h.hunter;
+          if (!hn || hn.state === "inert") continue;
+          // Shoved (or otherwise set moving) by the physics: the
+          // hunt is off — it becomes a normal free/static hazard.
+          if (h.falling || h.dynamic || h.vx || h.vy) { hn.state = "inert"; continue; }
+          hn.t += dt;
+          if (hn.state === "dormant") {
+            if (hn.t >= hn.delay) { hn.state = "windup"; hn.t = 0; }
+          } else if (hn.state === "windup") {
+            // The ball does NOT move during the wind-up — the
+            // pulse/shake/gold ring in the renderer is the whole
+            // point: a full 0.85s of warning before any motion.
+            if (hn.t >= 0.85) { hn.state = "chase"; hn.t = 0; }
+          } else if (hn.state === "chase") {
+            var oldHX = h.x, oldHY = h.y;
+            // The hunter steers at where the dot was ~0.3s ago,
+            // not where it is: a sharp sideways dash genuinely
+            // shakes it off, which is what makes the chase always
+            // dodgeable rather than a homing certainty.
+            var aimPt = dotTrail.length ? dotTrail[0] : { x: dot.x, y: camY };
+            var dx = aimPt.x - h.x, dy = aimPt.y - h.y;
+            var dl = Math.sqrt(dx * dx + dy * dy) || 1;
+            // 0.52x the dot's own scroll speed: the dot outruns
+            // it simply by travelling, and sidesteps it easily.
+            var step = Math.min(speed() * 0.52 * dt, dl);
+            var stepX = dx / dl * step, stepY = dy / dl * step;
+            // The dive is capped: while the hunter is above the
+            // dot it may sink toward the dot's height at only
+            // 0.32x scroll speed, so the closing is mostly the
+            // scroll itself and the player gets the full approach
+            // to cross to the far lane — it can never plunge
+            // straight down onto the dot's head.
+            if (h.y > aimPt.y) {
+              var maxDive = speed() * 0.32 * dt;
+              if (stepY < -maxDive) stepY = -maxDive;
+            }
+            h.x += stepX;
+            h.y += stepY;
+            // It hunts along the path, never through the walls:
+            // clamped to the corridor like any hazard bulge.
+            var pa = pathAtY(h.y);
+            if (pa) {
+              var mo = Math.max(0, pa.w / 2 - h.r * 0.3);
+              h.x = clamp(h.x, pa.x - mo, pa.x + mo);
+            }
+            // Total per-step displacement is capped well under
+            // the dot's scroll speed, whatever produced it (the
+            // chase step, a corridor clamp snapping at a ledge):
+            // the hunter can never lurch sideways in one frame.
+            var cdx = h.x - oldHX, cdy = h.y - oldHY;
+            var cdl = Math.sqrt(cdx * cdx + cdy * cdy);
+            var maxMove = speed() * 0.75 * dt;
+            if (cdl > maxMove && cdl > 0) {
+              h.x = oldHX + cdx / cdl * maxMove;
+              h.y = oldHY + cdy / cdl * maxMove;
+            }
+            if (hn.t >= 4.2) hn.state = "inert"; // limited chase, then it gives up
+          }
+        }
+        // Closing box: while the dot is still inside its span
+        // AND the terrain around it still honestly supports the
+        // escape, the box RIDES with the dot — its centre height
+        // tracks it — so the closing-in is something the player
+        // lives through for a few seconds, not something that
+        // falls behind in one. Two standing guards run every
+        // frame: the walls are CAPPED at the escape reach the
+        // surrounding path currently offers (recomputed from the
+        // nodes around the box, exactly as at spawn), so they
+        // can never span wider than the dot can slip out of,
+        // here, now — and if the terrain narrows so far that
+        // even the smallest fair box no longer fits, the box
+        // dissolves instead of trapping the dot. The moment the
+        // dot slips out of the span, the box stops following and
+        // is left behind. Convergence itself is slow (full close
+        // over ~3.5s) and stops at the guaranteed floor size.
+        if (badBox) {
+          badBox.t += dt;
+          var bgSign = badBox.gap === "left" ? -1 : 1;
+          var reachNow = Infinity;
+          for (var rni = 0; rni < nodes.length; rni++) {
+            var rnd = nodes[rni];
+            if (rnd.y < badBox.cy - badBox.hh - 15 * SY || rnd.y > badBox.cy + badBox.hh + 15 * SY) continue;
+            var rReach = (rnd.x - badBox.cx) * bgSign + effW(rnd) / 2 - dot.r;
+            if (rReach < reachNow) reachNow = rReach;
+          }
+          if (reachNow < 70 * SX) {
+            badBox = null; // terrain can't host a fair box here — it dissolves
+          } else {
+            var bp = clamp((badBox.t - 0.6) / 3.5, 0, 1);
+            bp = 1 - (1 - bp) * (1 - bp); // ease-out: the closing is visible early, then settles gently at the floor
+            badBox.hw = Math.min(lerp(badBox.hw0, badBox.hwMin, bp), reachNow - dot.r - 30 * SX);
+            badBox.hh = lerp(badBox.hh0, badBox.hhMin, bp);
+            var dotPa = pathAtY(camY);
+            if (Math.abs(dot.x - badBox.cx) < badBox.hw && dotPa && dotPa.w >= 175 * SX) badBox.cy = camY + 46 * SY;
+            if (badBox.t > 7 || badBox.cy + badBox.hh < camY - 60) badBox = null;
+          }
+        }
+        // Scheduler: one event at a time, long quiet gaps.
+        var hunterActive = false;
+        for (i = 0; i < hazards.length; i++) {
+          var hh2 = hazards[i].hunter;
+          if (hh2 && hh2.state !== "inert") { hunterActive = true; break; }
+        }
+        if (!badBox && !hunterActive) {
+          nextBadIn -= dt;
+          if (nextBadIn <= 0) {
+            if (launcher) {
+              nextBadIn = 1.5; // never stack a bad event on top of a cannon volley
+            } else {
+              var ok = Math.random() < 0.5 ? (spawnHunter() || spawnBox()) : (spawnBox() || spawnHunter());
+              nextBadIn = ok ? rand(16, 26) : rand(3, 5);
+            }
+          }
+        }
       }
 
       // ============================== render ==============================
@@ -2822,7 +3071,7 @@
       }
 
       function render() {
-        ctx.setTransform(DPR * viewScale, 0, 0, DPR * viewScale, 0, 0);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
         ctx.fillStyle = RED;
         ctx.fillRect(0, 0, W, H);
 
@@ -2916,15 +3165,83 @@
           }
         }
 
-        // red circle hazards (deadly)
+        // red circle hazards (deadly) — a hunter ball draws exactly
+        // like any other hazard while dormant; its wind-up (pulse,
+        // shake, gold ring) and chase (dark core, gold ring) are
+        // the only tells, and they are unmissable on purpose.
         for (var h = 0; h < hazards.length; h++) {
           var hz = hazards[h];
           var hy = w2sY(hz.y) + (hz.dy || 0);
           if (hy < -90 || hy > H + 90) continue;
+          var hx2 = hz.x + (hz.dx || 0), hr2 = hz.r;
+          var hn3 = hz.hunter;
+          if (hn3 && hn3.state === "windup") {
+            var wp2 = 0.5 + 0.5 * Math.sin(runTime * 24);
+            hr2 = hz.r * (1.08 + 0.13 * wp2);
+            hx2 += Math.sin(runTime * 55) * 1.7 * SX;
+            hy += Math.cos(runTime * 47) * 1.3 * SX;
+            ctx.beginPath();
+            ctx.strokeStyle = "#ffd166";
+            ctx.lineWidth = 3 * SX;
+            ctx.globalAlpha = 0.5 + 0.5 * wp2;
+            ctx.arc(hx2, hy, hr2 + 7 * SX, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
           ctx.beginPath();
           ctx.fillStyle = RED;
-          ctx.arc(hz.x + (hz.dx || 0), hy, hz.r, 0, Math.PI * 2);
+          ctx.arc(hx2, hy, hr2, 0, Math.PI * 2);
           ctx.fill();
+          if (hn3 && hn3.state === "chase") {
+            ctx.beginPath();
+            ctx.fillStyle = "#c40f36";
+            ctx.arc(hx2, hy, hz.r * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.strokeStyle = "#ffd166";
+            ctx.lineWidth = 2 * SX;
+            ctx.globalAlpha = 0.45 + 0.25 * Math.sin(runTime * 10);
+            ctx.arc(hx2, hy, hz.r + 5 * SX, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          } else if (hn3 && hn3.state === "windup") {
+            ctx.beginPath();
+            ctx.fillStyle = "#ffd166";
+            ctx.arc(hx2, hy, hz.r * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // closing box: three red walls converging — the fourth
+        // side is never drawn because it never exists. While the
+        // box materialises (first 0.6s) the walls flicker
+        // translucent and cannot kill; gold dots mark both ends
+        // of the open side so the escape reads at a glance.
+        if (badBox) {
+          var bb = badBox;
+          var bbTop = w2sY(bb.cy + bb.hh), bbBot = w2sY(bb.cy - bb.hh);
+          if (bbTop < H + 90 && bbBot > -90) {
+            ctx.save();
+            ctx.globalAlpha = bb.t < 0.6 ? clamp(0.3 + 0.25 * Math.sin(runTime * 22), 0.12, 0.55) : 1;
+            ctx.strokeStyle = RED;
+            ctx.lineWidth = 13 * SX;
+            ctx.lineCap = "round";
+            var bwalls2 = boxWalls(bb);
+            for (var bwr = 0; bwr < bwalls2.length; bwr++) {
+              var wseg = bwalls2[bwr];
+              ctx.beginPath();
+              ctx.moveTo(wseg.x1, w2sY(wseg.y1));
+              ctx.lineTo(wseg.x2, w2sY(wseg.y2));
+              ctx.stroke();
+            }
+            ctx.restore();
+            var gapX = bb.gap === "left" ? bb.cx - bb.hw : bb.cx + bb.hw;
+            ctx.fillStyle = "#ffd166";
+            ctx.beginPath();
+            ctx.arc(gapX, bbTop, 5 * SX, 0, Math.PI * 2);
+            ctx.arc(gapX, bbBot, 5 * SX, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
 
         // spinners (deadly): hub, arms and tip balls, all red
@@ -3213,9 +3530,7 @@
         if (state !== "playing" && state !== "ready") return;
         if (e.target.closest("button")) return;
         dragId = e.pointerId;
-        // Pointer coords are screen px; the stage is the letterboxed
-        // logical playfield, so map into logical units.
-        dragStartX = (e.clientX - stage.getBoundingClientRect().left) / viewScale;
+        dragStartX = e.clientX;
         dragDotStart = dot.x;
         dragTarget = dot.x;
         holding = true;
@@ -3226,9 +3541,7 @@
       });
       stage.addEventListener("pointermove", function (e) {
         if (dragId !== e.pointerId || state !== "playing") return;
-        var pr = stage.getBoundingClientRect();
-        var px = (e.clientX - pr.left) / viewScale;
-        dragTarget = clamp(dragDotStart + (px - dragStartX) * 1.2, dot.r * 0.4, W - dot.r * 0.4);
+        dragTarget = clamp(dragDotStart + (e.clientX - dragStartX) * 1.2, dot.r * 0.4, W - dot.r * 0.4);
       });
       function endDrag(e) {
         if (dragId === e.pointerId) { dragId = null; holding = false; }
@@ -3250,20 +3563,6 @@
       window.addEventListener("keyup", function (e) {
         if (e.key === "ArrowLeft" && keyDir === -1) keyDir = 0;
         if (e.key === "ArrowRight" && keyDir === 1) keyDir = 0;
-      });
-
-      // ============================== page lock ==============================
-      // The mouse wheel must never scroll or zoom this page (a plain
-      // wheel scrolls, ctrl+wheel zooms), pinch gestures must never
-      // zoom it, and ctrl/cmd + +/-/0 must never zoom it either.
-      // The game fills the window and nothing on the page moves.
-      window.addEventListener("wheel", function (e) { e.preventDefault(); }, { passive: false });
-      window.addEventListener("gesturestart", function (e) { e.preventDefault(); });
-      window.addEventListener("gesturechange", function (e) { e.preventDefault(); });
-      window.addEventListener("gestureend", function (e) { e.preventDefault(); });
-      document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
-      window.addEventListener("keydown", function (e) {
-        if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_" || e.key === "0")) e.preventDefault();
       });
 
       // No pause menu: if the tab is hidden mid-run the song waits,
@@ -3340,7 +3639,6 @@
       }
 
       window.addEventListener("resize", resize);
-      if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
       resize();
       resetWorld();
       requestAnimationFrame(frame);
