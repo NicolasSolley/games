@@ -1606,7 +1606,12 @@
         holdStreak++; showMult(); // this hold's chain just grew — bump the multiplier
         burst(orb.group.position, orb.hex, 22 + Math.min(18, combo), 3.6, 0.6, 1.2, 0.8);
         pulseRing(vortexPos, orb.hex, 1.6);
-        AudioSys.pop(combo);
+        // Pitch climbs with THIS hold's streak (the multiplier), not
+        // the combo timer: the tone rises orb by orb while one hold
+        // keeps collecting, and the moment the finger lifts the
+        // streak resets — so the next hold's first orb starts again
+        // from the low tone, exactly like the first orb of any hold.
+        AudioSys.pop(holdStreak);
         vibrate(12);
         if(!REDUCED) shake = Math.min(0.16, shake + 0.035);
         if(goodLeft <= 0){
