@@ -213,8 +213,6 @@
   var chunks = [];          // chunky carved pieces the chopped segment shatters into
   var particles = [];
   var cutPieces = [];       // the chopped segment itself, flying off whole so the cut reads clearly
-  var streak = 0, lastHitT = -9; // fast-chop combo streak (drives the +10 popups)
-  var popups = [];          // floating combo text, trailer-style
   var shake = 0;
   var deadT = 0;
   var time = 0;
@@ -236,7 +234,7 @@
     playerSide = 1; score = 0;
     dropOffset = 0; swingP = -1; pendingHits = []; burstT = 0;
     sidePos = 1; sideFrom = 1; sideAnim = 1;
-    chunks = []; particles = []; cutPieces = []; popups = []; streak = 0; lastHitT = -9;
+    chunks = []; particles = []; cutPieces = [];
     shake = 0; deadT = 0;
     padsEl.classList.remove('gone');
     scoreEl.textContent = '0';
@@ -269,13 +267,6 @@
     scoreEl.classList.add('show');
     // the score number pops on every chop, like the trailer's count-up
     scoreEl.classList.remove('pop'); void scoreEl.offsetWidth; scoreEl.classList.add('pop');
-    // combo streak: chops landing in quick succession build it; every
-    // 10th in a row throws a gold +10 popup off the totem, trailer-style
-    streak = (time - lastHitT < 0.8) ? streak + 1 : 1;
-    lastHitT = time;
-    if (streak % 10 === 0) {
-      popups.push({ text: '+10', x: TOTEM_X - playerSide * SEG_W * 0.15, y: GROUND_Y - SEG_H * 1.7, t: 0, life: 0.95 });
-    }
     burstT = 1;
     shake = Math.max(shake, 2.5);
     chopSound();
@@ -318,11 +309,11 @@
   }
 
   function spawnChunks(seg, side) {
-    // Matched to the reference video: the struck segment bursts into
-    // chunky carved pieces that fly off to BOTH sides, tumble down, and
-    // land in rubble piles at the foot of the totem that stay there.
+    // A quick burst of carved pieces off the struck segment — they fly
+    // out, tumble, and vanish within about half a second. Nothing
+    // settles or piles up on the ground; the scene stays clean.
     var cols = FACE_COLORS[seg.face % FACE_COLORS.length];
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < 3; i++) {
       var pts = [], n = 5 + Math.floor(Math.random() * 2);
       for (var j = 0; j < n; j++) {
         var a = j / n * Math.PI * 2, rad = 0.62 + Math.random() * 0.38;
@@ -337,23 +328,17 @@
         s: 24 + Math.random() * 27, pts: pts,
         fill: cols[i % cols.length],
         deco: Math.random() < 0.55 ? (Math.random() < 0.5 ? 1 : 2) : 0,
-        settled: false, settleT: 0
+        t: 0
       });
     }
-    // keep the rubble bounded: past ~14 pieces the oldest settled ones go
-    while (chunks.length > 14) {
-      var dropIdx = -1;
-      for (var ci2 = 0; ci2 < chunks.length; ci2++) if (chunks[ci2].settled) { dropIdx = ci2; break; }
-      if (dropIdx < 0) break;
-      chunks.splice(dropIdx, 1);
-    }
+    if (chunks.length > 9) chunks.splice(0, chunks.length - 9);
   }
 
   function spawnDebris(side) {
-    // a spray of small splinters and hot sparks off the cut — small,
-    // fast and bright, instead of a few big squares
-    for (var i = 0; i < 8; i++) {
-      var spark = i >= 6;
+    // a brief spray of small splinters and a spark or two off the cut —
+    // small, fast, and gone in a blink
+    for (var i = 0; i < 5; i++) {
+      var spark = i >= 4;
       particles.push({
         x: TOTEM_X - side * SEG_W * 0.42, y: GROUND_Y - SEG_H * (0.3 + Math.random() * 0.4),
         vx: -side * (90 + Math.random() * 380) + (Math.random() - 0.5) * 120,
@@ -362,7 +347,7 @@
         w: spark ? 0 : 1.4 + Math.random() * 1.8,
         spark: spark,
         rot: Math.random() * 6, vr: (Math.random() - 0.5) * 22,
-        life: 0.32 + Math.random() * 0.26, t: 0
+        life: 0.24 + Math.random() * 0.18, t: 0
       });
     }
   }
@@ -639,40 +624,19 @@
     var r = (p - 0.53) / 0.47, e2 = 1 - Math.pow(1 - r, 2);
     return -0.155 * (1 - e2);
   }
-  // One arm, drawn from the shoulder to a hand on the axe handle: a
-  // rust-red sleeve to the elbow, then a bare forearm. Because the hand
-  // end follows the swinging grip, the arms visibly haul the axe back
-  // and drive it across — the character swings it, it doesn't float.
-  function drawArm(VW, VH, sx, sy, hx, hy, back) {
-    var ex = (sx + hx) / 2 + VW * (back ? 0.13 : 0.08); // elbow, pushed out to the side
-    var ey = (sy + hy) / 2 + VH * 0.07;
-    ctx.save();
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#5d2d16'; ctx.lineWidth = VH * 0.102;
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
-    ctx.strokeStyle = '#8e4526'; ctx.lineWidth = VH * 0.084;
-    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
-    ctx.strokeStyle = '#b57a44'; ctx.lineWidth = VH * 0.072;
-    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
-    ctx.strokeStyle = '#e2a06b'; ctx.lineWidth = VH * 0.058;
-    ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
-    ctx.restore();
-  }
-  function drawHand(x, y, VH) {
-    ctx.save();
-    ctx.fillStyle = '#e2a06b';
-    ctx.beginPath(); ctx.arc(x, y, VH * 0.048, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(90,50,20,.6)'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.restore();
-  }
   function drawAxe(VW, VH) {
     var L = VH * 0.30;                      // handle length, grip to blade — kept short so the axe stays out of the way except mid-swing
     var phi = axeAngle();
-    // His hands travel with the swing — pulled back to his side on the
-    // wind-up, reaching into the totem at the bite — and his arms,
-    // drawn shoulder-to-grip, are what carry the axe through the arc.
-    var gx = -0.03 * VW + Math.cos(phi) * VW * 0.15;
-    var gy = -0.27 * VH + Math.sin(phi) * VH * 0.05;
+    // The axe is anchored in the viking's own painted hands — the
+    // sprite's clasped gloves sit at about (-0.02 VW, -0.27 VH) — and
+    // pivots there as it swings. No arms or hands are drawn on top of
+    // the sprite: his real arm is the striped sleeve in the painting,
+    // and anything drawn over it reads as a fake arm stuck on him.
+    // The grip only travels a little, so the handle stays in his
+    // gloves through the whole arc; his body lean and lunge (see
+    // swingLean / drawViking) sell the swing.
+    var gx = -0.02 * VW + Math.cos(phi) * VW * 0.10;
+    var gy = -0.26 * VH + Math.sin(phi) * VH * 0.04;
     // swoosh: a bright white slash crescent trailing the blade through
     // the strike, the way the trailer's swing streaks across the totem
     if (swingP >= 0.28 && swingP < 0.72) {
@@ -690,10 +654,6 @@
       ctx.beginPath(); ctx.arc(gx, gy, L * 0.93, AXE_WOUND + 0.7, phi); ctx.stroke();
       ctx.restore();
     }
-    // arms first (behind the axe): back arm to the lower hand, front
-    // arm to the lead hand — both anchored at his shoulders
-    drawArm(VW, VH, 0.14 * VW, -0.64 * VH, gx - Math.cos(phi) * L * 0.16, gy - Math.sin(phi) * L * 0.16, true);
-    drawArm(VW, VH, -0.06 * VW, -0.67 * VH, gx, gy, false);
     ctx.save();
     ctx.translate(gx, gy); ctx.rotate(phi);
     // wooden handle, butt poking out behind his hands
@@ -723,9 +683,6 @@
     ctx.fillStyle = '#5d6a73';
     ctx.fillRect(L * 0.64, -L * 0.105, L * 0.07, L * 0.19);
     ctx.restore();
-    // hands on top of the handle, gripping it
-    drawHand(gx, gy, VH);
-    drawHand(gx - Math.cos(phi) * L * 0.16, gy - Math.sin(phi) * L * 0.16, VH);
   }
 
   function drawViking() {
@@ -821,34 +778,16 @@
     }
     if (shake > 0) shake = Math.max(0, shake - dt * 30);
 
-    // shattering chunk physics: pieces tumble, bounce once or twice on
-    // the ground, then settle where they land as rubble (like the video's
-    // growing piles at the totem's feet) instead of fading away
+    // shattering chunk physics: pieces burst out, tumble, maybe bounce
+    // once, and are gone within about half a second — no rubble, no
+    // piles building up on the ground while you play
     for (var ci = chunks.length - 1; ci >= 0; ci--) {
       var ch = chunks[ci];
-      if (ch.settled) {
-        // rubble doesn't pile up forever: a settled piece fades out
-        // and is gone within about a second and a half
-        ch.settleT += dt;
-        if (ch.settleT > 1.1) chunks.splice(ci, 1);
-        continue;
-      }
+      ch.t += dt;
+      if (ch.t > 0.55) { chunks.splice(ci, 1); continue; }
       ch.vy += 1500 * dt;
       ch.x += ch.vx * dt; ch.y += ch.vy * dt; ch.rot += ch.vr * dt;
-      if (ch.y > GROUND_Y + 16) {
-        ch.y = GROUND_Y + 16;
-        if (Math.abs(ch.vy) < 170) {
-          // come to rest in the pile — small stack-up where pieces gather
-          var near = 0;
-          for (var cj = 0; cj < chunks.length; cj++) {
-            if (chunks[cj].settled && Math.abs(chunks[cj].x - ch.x) < 46) near++;
-          }
-          ch.y = GROUND_Y + 16 - Math.min(9, near * 3);
-          ch.settled = true; ch.vx = 0; ch.vy = 0; ch.vr = 0;
-        } else {
-          ch.vy *= -0.38; ch.vx *= 0.65; ch.vr *= 0.6;
-        }
-      }
+      if (ch.y > GROUND_Y + 16) { ch.y = GROUND_Y + 16; ch.vy *= -0.3; ch.vx *= 0.6; ch.vr *= 0.5; }
     }
     // particles
     for (var i = particles.length - 1; i >= 0; i--) {
@@ -863,12 +802,7 @@
       cp.vy += 1500 * dt;
       cp.x += cp.vx * dt; cp.y += cp.vy * dt; cp.rot += cp.vr * dt;
       if (cp.y > GROUND_Y + 10) { cp.y = GROUND_Y + 10; cp.vy = 0; cp.vx *= 0.8; cp.vr *= 0.5; }
-      if (cp.t > 0.85) cutPieces.splice(j, 1);
-    }
-    // combo popups float up and fade
-    for (var pi2 = popups.length - 1; pi2 >= 0; pi2--) {
-      var pp = popups[pi2]; pp.t += dt; pp.y -= 55 * dt;
-      if (pp.t > pp.life) popups.splice(pi2, 1);
+      if (cp.t > 0.7) cutPieces.splice(j, 1);
     }
 
     // ----- draw -----
@@ -891,7 +825,7 @@
       var ck = chunks[c2];
       ctx.save();
       ctx.translate(ck.x, ck.y); ctx.rotate(ck.rot);
-      ctx.globalAlpha = ck.settled ? Math.max(0, 1 - Math.max(0, ck.settleT - 0.55) / 0.55) : 1;
+      ctx.globalAlpha = ck.t > 0.3 ? Math.max(0, 1 - (ck.t - 0.3) / 0.25) : 1;
       ctx.beginPath();
       for (var pi = 0; pi < ck.pts.length; pi++) {
         var pt = ck.pts[pi];
@@ -924,7 +858,7 @@
       var cpx = cutPieces[c3];
       ctx.save();
       ctx.translate(cpx.x, cpx.y); ctx.rotate(cpx.rot);
-      ctx.globalAlpha = cpx.t > 0.55 ? Math.max(0, 1 - (cpx.t - 0.55) / 0.3) : 1;
+      ctx.globalAlpha = cpx.t > 0.45 ? Math.max(0, 1 - (cpx.t - 0.45) / 0.25) : 1;
       drawSegment(0, SEG_H / 2, cpx.seg);
       ctx.restore();
     }
@@ -950,23 +884,6 @@
     ctx.globalAlpha = 1;
 
     drawViking();
-
-    // combo popups: chunky gold text that pops in, floats up, fades out
-    for (var pu = 0; pu < popups.length; pu++) {
-      var pz = popups[pu];
-      var pScale = pz.t < 0.14 ? 0.5 + (pz.t / 0.14) * 0.62 : 1.12 - Math.min(0.12, (pz.t - 0.14) * 0.2);
-      ctx.save();
-      ctx.translate(pz.x, pz.y); ctx.scale(pScale, pScale);
-      ctx.globalAlpha = pz.t > pz.life - 0.3 ? Math.max(0, (pz.life - pz.t) / 0.3) : 1;
-      ctx.font = '900 ' + Math.round(SEG_W * 0.34) + 'px "Trebuchet MS", sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 7; ctx.strokeStyle = '#4a2405'; ctx.lineJoin = 'round';
-      ctx.strokeText(pz.text, 0, 0);
-      ctx.fillStyle = '#ffb400';
-      ctx.fillText(pz.text, 0, 0);
-      ctx.restore();
-    }
-    ctx.globalAlpha = 1;
 
     drawVignette();
     ctx.restore();
