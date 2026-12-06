@@ -512,10 +512,10 @@
         }
         if (!added) addBlock(W / 2 - 40 * unit, 80 * unit); // never an empty row
         // Occasionally turn one block in the row into a ? power-up box.
-        // Roughly one row in seven gets one — frequent enough to chase,
-        // rare enough to feel like a bonus. Breaking it grants the
-        // temporary triple-ball power-up.
-        if (Math.random() < 0.15 && G.blocks.length > rowStart) {
+        // Roughly one row in fourteen gets one — a genuine bonus when
+        // it shows up, not something to count on. Breaking it grants
+        // the temporary triple-ball power-up.
+        if (Math.random() < 0.07 && G.blocks.length > rowStart) {
           var cand = [];
           for (var ci = rowStart; ci < G.blocks.length; ci++) cand.push(ci);
           var pickIdx = cand[Math.floor(Math.random() * cand.length)];
@@ -542,7 +542,7 @@
         // Occasionally turn one block in the row into a bomb: break
         // it and it blows up every block around it. Rarer than the
         // ? box, and never the same block as a ? box.
-        if (Math.random() < 0.10 && G.blocks.length > rowStart) {
+        if (Math.random() < 0.05 && G.blocks.length > rowStart) {
           var bcand = [];
           for (var bi = rowStart; bi < G.blocks.length; bi++) if (!G.blocks[bi].isPower) bcand.push(bi);
           if (bcand.length) {
@@ -557,7 +557,7 @@
         // cluster or a pocket can bounce through block after block.
         // The rarest of the three specials, and never stacked on top
         // of another special.
-        if (Math.random() < 0.08 && G.blocks.length > rowStart) {
+        if (Math.random() < 0.04 && G.blocks.length > rowStart) {
           var kcand = [];
           for (var ki = rowStart; ki < G.blocks.length; ki++) if (!G.blocks[ki].isPower && !G.blocks[ki].isBomb) kcand.push(ki);
           if (kcand.length) {
