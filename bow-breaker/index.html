@@ -2,25 +2,28 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Bow Breaker</title>
     <style>
       * { box-sizing: border-box; }
       html, body {
-        margin: 0; padding: 0; height: 100%;
+        margin: 0; padding: 0;
+        position: fixed; left: 0; top: 0; width: 100%; height: 100%;
         background: #251347;
         overflow: hidden;
         overscroll-behavior: none;
+        touch-action: none;
         font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
         -webkit-user-select: none; user-select: none;
         -webkit-tap-highlight-color: transparent;
       }
       #game {
-        position: fixed; inset: 0;
+        position: fixed; left: 0; top: 0;
         display: block;
         touch-action: none;
+        overscroll-behavior: none;
       }
       #hud {
         position: fixed; top: 0; left: 0; right: 0;
@@ -116,35 +119,57 @@
     <script>
       "use strict";
 
-      // ---------- Canvas setup ----------
+      // ---------- Canvas setup: FIXED LOGICAL PLAYFIELD ----------
+      // Viewport/size-proofing: gameplay runs in fixed logical units,
+      // decoupled from the window. The logical field is 390 x 844
+      // (the phone feel the game was tuned on). resize() only fits
+      // that field inside the window — scale = min(vw/390, vh/844) —
+      // centred with letterbox/pillarbox. Resizing the window,
+      // zooming the browser, or opening on a big desktop monitor
+      // changes ONLY the letterboxing and the canvas scale factor;
+      // W and H below NEVER change, so no speed, distance, size, or
+      // difficulty value can ever vary with the window again.
+      // The old build set W/H = window.innerWidth/innerHeight and
+      // rescaled every block/ball on resize, and multiplied ball
+      // speed by min(W,H)/390 — 2.05x at 1280x800, 2.77x at
+      // 1920x1080. All of that is gone.
       var canvas = document.getElementById("game");
       var ctx = canvas.getContext("2d");
-      var W = 0, H = 0;
+      var LW = 390, LH = 844; // fixed logical playfield (logical px)
+      var W = LW, H = LH;     // gameplay coordinates: constants now
+      var VIEW_SCALE = 1;     // window px per logical px (fit only)
+      var OFF_X = 0, OFF_Y = 0; // letterbox offsets in window px
 
       function resize() {
-        var oldW = W, oldH = H;
+        var vw = window.innerWidth, vh = window.innerHeight;
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
-        W = window.innerWidth;
-        H = window.innerHeight;
-        canvas.width = Math.round(W * dpr);
-        canvas.height = Math.round(H * dpr);
-        canvas.style.width = W + "px";
-        canvas.style.height = H + "px";
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        if (oldW && oldH && (oldW !== W || oldH !== H)) {
-          var sx = W / oldW, sy = H / oldH;
-          for (var i = 0; i < G.blocks.length; i++) {
-            var b = G.blocks[i];
-            b.x *= sx; b.w *= sx; b.y *= sy; b.h *= sy;
-          }
-          for (var j = 0; j < G.balls.length; j++) {
-            G.balls[j].x *= sx; G.balls[j].y *= sy;
-          }
-          for (var m = 0; m < G.rest.length; m++) G.rest[m].x *= sx;
+        VIEW_SCALE = Math.min(vw / LW, vh / LH);
+        var cw = Math.max(1, Math.round(LW * VIEW_SCALE));
+        var ch = Math.max(1, Math.round(LH * VIEW_SCALE));
+        OFF_X = Math.round((vw - cw) / 2);
+        OFF_Y = Math.round((vh - ch) / 2);
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+        canvas.style.width = cw + "px";
+        canvas.style.height = ch + "px";
+        canvas.style.left = OFF_X + "px";
+        canvas.style.top = OFF_Y + "px";
+        ctx.setTransform(VIEW_SCALE * dpr, 0, 0, VIEW_SCALE * dpr, 0, 0);
+        // HUD is DOM: keep it aligned over the playfield, not the
+        // full window, so it stays put on wide desktop monitors.
+        if (typeof hudEl !== "undefined" && hudEl) {
+          hudEl.style.left = OFF_X + "px";
+          hudEl.style.width = cw + "px";
+          hudEl.style.right = "auto";
         }
+        // Nothing in the game world is rescaled here on purpose:
+        // blocks, balls and the string live in logical coordinates
+        // that do not move when the window does.
       }
 
-      // ---------- Layout helpers ----------
+      // ---------- Layout helpers (all logical px; W/H are fixed) ----------
+      // String sits 28% up from the bottom of the logical field:
+      // 844 - max(168, 844*0.28) = 607.68, i.e. 236.32px from bottom.
       function stringY() { return H - Math.max(168, H * 0.28); }
       function ballR() { return Math.max(8, Math.min(W, H) * 0.021); }
       function maxPull() { return Math.min(H * 0.30, 250); }
@@ -855,8 +880,12 @@
       // touch: the string snaps to the finger and pulls from there,
       // so it's just grab, pull back, and go. Only touches up in the
       // playfield, well above the string, do nothing.
-      var GRAB_ABOVE = 144; // px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
-      function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
+      var GRAB_ABOVE = 144; // logical px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
+      // Input arrives in window px; map it into logical playfield px
+      // through the letterbox offset + fit scale, so a grab at the
+      // same spot on the string behaves identically at any window
+      // size or browser zoom level.
+      function pointerPos(e) { return { x: (e.clientX - OFF_X) / VIEW_SCALE, y: (e.clientY - OFF_Y) / VIEW_SCALE }; }
 
       // Notch position for a finger at (px, py): directly under the
       // finger, pulled down from the string line and clamped to the
@@ -1034,7 +1063,9 @@
         // range is wide on purpose (and slightly non-linear, so the
         // bottom end really feels gentle) — pull a little, get a
         // little; pull all the way, get a rocket.
-        var speed = (250 + 920 * Math.pow(t, 1.25)) * Math.max(0.8, Math.min(W, H) / 390);
+        // Logical px/s, fixed: the old build multiplied by
+        // min(W,H)/390, so balls flew 2-3x faster on desktop.
+        var speed = 250 + 920 * Math.pow(t, 1.25);
         var baseAng = Math.atan2(uy, ux);
         var spread = 8 * Math.PI / 180;
         var r = ballR();
@@ -1114,7 +1145,7 @@
           // a deep boom. ? boxes caught in the blast still grant
           // their power-up; other bombs caught in it just break
           // (no chain reactions).
-          var blastR = Math.max(96, W * 0.30);
+          var blastR = Math.max(96, LW * 0.30); // logical px (117)
           var caughtPower = false;
           var caughtMissile = false;
           for (var bi2 = G.blocks.length - 1; bi2 >= 0; bi2--) {
@@ -1176,7 +1207,7 @@
       // The missile itself is consumed by its own explosion.
       function explodeMissile(ball) {
         var cx = ball.x, cy = ball.y;
-        var blastR = Math.max(110, W * 0.34);
+        var blastR = Math.max(110, LW * 0.34); // logical px (132.6)
         burst(cx, cy, "#ffb066", 30, true);
         burst(cx, cy, "#ffffff", 14, true);
         var caughtPower = false;
@@ -2175,6 +2206,28 @@
         draw();
         requestAnimationFrame(frame);
       }
+
+      // ---------- Page lock: the page must not scroll or zoom, period ----------
+      // Wheel (plain and ctrl+wheel) is swallowed before the browser
+      // can scroll or zoom with it; pinch gestures, multi-touch
+      // moves and ctrl/meta +/-/0 zoom keys are blocked the same way.
+      // The canvas already has touch-action:none; these listeners
+      // cover the mouse-wheel and gesture paths it cannot.
+      (function lockPage() {
+        function block(e) { e.preventDefault(); }
+        window.addEventListener("wheel", block, { passive: false });
+        document.addEventListener("wheel", block, { passive: false });
+        window.addEventListener("gesturestart", block, { passive: false });
+        window.addEventListener("gesturechange", block, { passive: false });
+        window.addEventListener("gestureend", block, { passive: false });
+        document.addEventListener("touchmove", function (e) {
+          if (e.touches && e.touches.length > 1) e.preventDefault();
+        }, { passive: false });
+        window.addEventListener("keydown", function (e) {
+          if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "-" || e.key === "=" || e.key === "0")) e.preventDefault();
+        });
+        if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
+      })();
 
       // ---------- Boot ----------
       document.getElementById("startBtn").addEventListener("click", function () {

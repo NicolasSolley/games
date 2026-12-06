@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
     <title>Stack Up</title>
@@ -39,6 +39,9 @@
         padding: 0;
         overflow: hidden;
         overscroll-behavior: none;
+        position: fixed;
+        inset: 0;
+        touch-action: none;
         background: #000;
       }
       body {
@@ -64,9 +67,8 @@
       }
       canvas {
         position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
+        /* size + position are set in JS so the fixed logical playfield
+           is scaled to fit the window with letterbox/pillarbox only */
         display: block;
         cursor: pointer;
       }
@@ -319,14 +321,45 @@
           darkMode.addEventListener("change", function (e) { isDark = e.matches; });
         }
 
-        var W = 0, H = 0, DPR = 1;
+        /* ---- Page lock: this page never scrolls or zooms, period. ----
+           Wheel (plain and ctrl+wheel), pinch gestures, double-tap zoom
+           and touch scrolling are all swallowed here. Browser-level zoom
+           (keyboard / menu) can still change the CSS viewport, but the
+           game below runs in fixed logical units, so that only changes
+           the letterboxing — never gameplay speed or geometry. */
+        document.addEventListener("wheel", function (e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+        document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+        document.addEventListener("gesturechange", function (e) { e.preventDefault(); });
+        document.addEventListener("gestureend", function (e) { e.preventDefault(); });
+        document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+        window.addEventListener("keydown", function (e) {
+          if ((e.ctrlKey || e.metaKey) && (e.code === "Equal" || e.code === "Minus" || e.code === "NumpadAdd" || e.code === "NumpadSubtract" || e.code === "Digit0")) {
+            e.preventDefault();
+          }
+        });
+
+        /* ---- Fixed logical playfield ----
+           Gameplay runs in fixed logical units (LW x LH, phone feel) and
+           is decoupled from the live window. resize() only recomputes the
+           fit scale and centers the canvas; W/H never change, so every
+           speed, distance, size and difficulty value is identical at any
+           window size, browser zoom, or monitor. Resizing/zooming changes
+           ONLY the letterbox bars around the canvas. */
+        var LW = 390, LH = 844;      // fixed logical playfield size
+        var W = LW, H = LH, DPR = 1, SCALE = 1;
         function resize() {
           DPR = Math.min(window.devicePixelRatio || 1, 2.5);
-          W = wrap.clientWidth;
-          H = wrap.clientHeight;
-          canvas.width = Math.round(W * DPR);
-          canvas.height = Math.round(H * DPR);
-          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+          var vw = window.innerWidth, vh = window.innerHeight;
+          SCALE = Math.max(0.1, Math.min(vw / LW, vh / LH));
+          var cw = Math.round(LW * SCALE), ch = Math.round(LH * SCALE);
+          canvas.style.width = cw + "px";
+          canvas.style.height = ch + "px";
+          canvas.style.left = Math.round((vw - cw) / 2) + "px";
+          canvas.style.top = Math.round((vh - ch) / 2) + "px";
+          canvas.width = Math.round(LW * SCALE * DPR);
+          canvas.height = Math.round(LH * SCALE * DPR);
+          ctx.setTransform(DPR * SCALE, 0, 0, DPR * SCALE, 0, 0);
         }
         window.addEventListener("resize", resize);
         window.addEventListener("orientationchange", resize);
@@ -852,12 +885,15 @@
         }
 
         /* ================= Loop ================= */
-        var lastT = 0;
-        function frame(t) {
-          requestAnimationFrame(frame);
-          var dt = Math.min(0.033, lastT ? (t - lastT) / 1000 : 0.016);
-          lastT = t;
-
+        // Fixed-step simulation: the game advances in exact 1/60s steps
+        // no matter how fast or slow frames arrive, so the block slide
+        // speed (and every other motion) is identical at 30Hz, 60Hz,
+        // 120Hz, or a stalled 17fps headless frame — refresh rate and
+        // frame pacing can never change gameplay speed. The old
+        // dt clamp (0.033) silently slowed the whole game below 30fps.
+        var lastT = 0, acc = 0;
+        var STEP = 1 / 60;
+        function step(dt) {
           if (cur && state !== "over") {
             cur.x += cur.dir * cur.speed * dt;
             var minX = -cur.w * 0.35;
@@ -891,7 +927,17 @@
             if (p.t >= p.life) parts.splice(j, 1);
           }
           if (shake > 0) shake = Math.max(0, shake - dt * 26);
-
+        }
+        function frame(t) {
+          requestAnimationFrame(frame);
+          var rawDt = lastT ? (t - lastT) / 1000 : 0.016;
+          lastT = t;
+          // 0.25s cap only guards tab-switch spikes; normal pacing is
+          // absorbed exactly by the fixed steps below.
+          acc += Math.min(0.25, Math.max(0, rawDt));
+          var n = 0;
+          while (acc >= STEP && n < 8) { step(STEP); acc -= STEP; n++; }
+          if (n === 8) acc = 0; // drop backlog after a long hitch, never spiral
           draw(t);
         }
 
@@ -920,11 +966,20 @@
           drop: drop,
           reset: reset,
           begin: begin,
+          speedFor: speedFor,
           get state() { return state; },
           get score() { return score; },
           get best() { return best; },
           get blocks() { return blocks.length; },
-          get flashes() { return flashes.length; }
+          get flashes() { return flashes.length; },
+          get speed() { return cur ? cur.speed : speedFor(level()); },
+          get curX() { return cur ? cur.x : null; },
+          get curW() { return cur ? cur.w : null; },
+          get logicalW() { return LW; },
+          get logicalH() { return LH; },
+          get scale() { return SCALE; },
+          get now() { return lastT; },
+          get startW() { return startWidth(); }
         };
       })();
     </script>
