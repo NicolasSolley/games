@@ -153,10 +153,10 @@
       // wheel (plain scroll AND ctrl+wheel browser zoom), iOS pinch
       // gestures, two-finger touch scrolling, double-tap zoom, and
       // ctrl/cmd + plus/minus/zero zoom keys. Nothing on the page
-      // moves — the game fills its fixed box and that is all. (Even
-      // if a zoom somehow got through, the fixed logical playfield
-      // below means it could only change the letterboxing, never
-      // gameplay.) The one exception is the game-over card, which
+      // moves — the game fills the whole screen and that is all.
+      // (Even if a zoom somehow got through, the fixed logical
+      // playfield below means it could only rescale the full-bleed
+      // view, never gameplay.) The one exception is the game-over card, which
       // keeps its own scroll if it ever overflows.
       (function(){
         function inCard(e){
@@ -201,21 +201,23 @@
         -webkit-user-select:none; user-select:none;
         -webkit-touch-callout:none;
       }
-      /* FIXED LOGICAL PLAYFIELD — #game is a 390x844 logical box
-         (a phone viewport), letterboxed into the real window and
-         centred: pillarboxed on wide screens, letterboxed on short
-         ones. The bars are the page background, the same dark
-         purple as the scene, so they read as part of the game.
-         Nothing inside #game measures the window: canvas, HUD,
-         overlays and floaters all lay out against this box, so
-         resizing the window or zooming the browser changes only
-         the bars — never gameplay. */
+      /* FULL-BLEED FRAME, FIXED LOGICAL PLAYFIELD — #game fills
+         the whole viewport edge-to-edge (100vw x 100dvh): no bars
+         on any side, the 3D scene's background paints every pixel
+         of the screen, and the HUD, overlays and floaters lay out
+         against the full screen (safe-area aware, see #hud and
+         .overlay). Gameplay still lives in fixed 390x844 logical
+         units — the camera framing and guard rails are computed
+         once from that logical aspect (see boot()), and resize()
+         only reframes the camera to the viewport so the logical
+         field is always fully visible: wider screens reveal more
+         of the surrounding void, narrower ones pull the camera
+         back a touch. Resizing or zooming changes only how much
+         void surrounds the field — never gameplay. */
       #game{
-        position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
-        width:min(100vw, calc(100vh * 390 / 844));
-        width:min(100vw, calc(100dvh * 390 / 844));
-        height:min(100vh, calc(100vw * 844 / 390));
-        height:min(100dvh, calc(100vw * 844 / 390));
+        position:fixed; left:0; top:0;
+        width:100vw; width:100dvw;
+        height:100vh; height:100dvh;
         touch-action:none; overflow:hidden;
       }
       #scene{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
@@ -325,7 +327,8 @@
       /* ---------- overlays ---------- */
       .overlay{
         position:absolute; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
-        padding:18px; background:rgba(1,2,7,.62);
+        padding:calc(18px + env(safe-area-inset-top,0px)) calc(18px + env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) calc(18px + env(safe-area-inset-left,0px));
+        background:rgba(1,2,7,.62);
       }
       .overlay.hidden{ display:none; }
 
@@ -387,7 +390,7 @@
 
       /* Small-screen HUD sizes apply always now: the logical
          playfield is 390 wide, so this IS the small screen. */
-      #hud{ padding-left:10px; padding-right:10px; gap:6px; }
+      #hud{ padding-left:calc(10px + env(safe-area-inset-left,0px)); padding-right:calc(10px + env(safe-area-inset-right,0px)); gap:6px; }
       #level-label{ font-size:13px; }
       #best-label{ font-size:10px; }
       #hearts svg{ width:18px; height:18px; }
@@ -792,9 +795,9 @@
       // from this fixed aspect, and every speed, distance and size
       // is in logical world units — never in live window pixels.
       // Resizing the window, zooming the browser, or opening on a
-      // big desktop monitor changes ONLY the letterboxing around
-      // #game, never orb drift, suction reach, orb speed, or red
-      // hunting speed. dt-based updates stay dt-based; the one
+      // big desktop monitor changes ONLY how much of the void
+      // around the field is visible, never orb drift, suction
+      // reach, orb speed, or red hunting speed. dt-based updates stay dt-based; the one
       // frame-count-based nudge (collision drift-apart) is now
       // dt-based too (see resolveCollisions).
       var LOGICAL_W = 390, LOGICAL_H = 844;
@@ -947,20 +950,33 @@
       camera.lookAt(0, -0.4, 0.8);
       camera.updateMatrixWorld(true);
       computeFixedBounds();
+      // The camera's working position: CAM_BASE reframed for the
+      // live viewport by resize(). Starts as CAM_BASE itself.
+      var camBaseEff = CAM_BASE.clone();
       function resize(){
-        // REFIT ONLY — the playfield is fixed logical units, so a
-        // resize just re-fits the renderer to the letterboxed box's
-        // pixel size (and re-applies a changed devicePixelRatio,
-        // e.g. after a browser zoom). Camera aspect, camera
-        // distance and BOUNDS never change here, so gameplay is
-        // identical at every window size and zoom level.
+        // REFIT + REFRAME ONLY — the playfield is fixed logical
+        // units, so a resize re-fits the renderer to the full
+        // screen's pixel size (and re-applies a changed
+        // devicePixelRatio, e.g. after a browser zoom) and points
+        // the camera at the viewport's own aspect, so the scene
+        // paints every pixel of the screen with no bars. BOUNDS
+        // and every speed and size never change here: a viewport
+        // wider than the logical box simply reveals more of the
+        // void at the sides, and a narrower one pulls the camera
+        // back just enough that the full logical width still
+        // fits — gameplay is identical at every window size and
+        // zoom level.
         var box = canvas.parentElement;
         var w = Math.max(1, box.clientWidth), h = Math.max(1, box.clientHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 1.25));
         renderer.setSize(w, h, false);
-        camera.aspect = LOGICAL_ASPECT;
+        var vAspect = w / h;
+        var pull = 1 + (1 - LOGICAL_ASPECT) * 0.85;
+        if(vAspect < LOGICAL_ASPECT) pull *= LOGICAL_ASPECT / vAspect;
+        camBaseEff.copy(CAM_DIR).multiplyScalar(pull);
+        camera.aspect = vAspect;
         camera.updateProjectionMatrix();
-        camera.position.copy(CAM_BASE);
+        camera.position.copy(camBaseEff);
         camera.lookAt(0, -0.4, 0.8);
         camera.updateMatrixWorld(true);
         // a resize can strand live orbs outside the new rails — pull
@@ -1094,16 +1110,21 @@
       scene.add(vortex);
 
       // Suction reach: a strong-spiral zone around the circle that
-      // pulls in what's NEAR it — good and red orbs alike — and
+      // pulls in what's inside it — good and red orbs alike — and
       // nothing beyond it. WIND_MAX_R is the hard cap the growing
       // wind can never exceed (see the wind-growth block in the
-      // main loop), and WIND_ESCAPE_T is how long an orb can be
-      // held in the wind before it breaks free and scatters (see
-      // the orb loop): together they make herding impossible — a
-      // moving circle cannot tow a pile around the map, and no
-      // orb can be kept captive in one endless hold.
+      // main loop): the OLD, LARGE reach — hold long enough and
+      // the wind grows out to most of the field again, which is
+      // the fun of it. What keeps that big wind from recreating
+      // the old herding exploit is NOT a small reach: it is the
+      // hard non-overlap separation pass (gathered orbs ring the
+      // circle, they never stack into a pile), the break-free
+      // escape — WIND_ESCAPE_T is how long an orb can be held in
+      // the wind before it tears loose and scatters, so no orb
+      // can be kept captive in one endless circling hold — and
+      // drift-apart between holds.
       var SUCTION_R = 5.6;
-      var WIND_MAX_R = 4.8;
+      var WIND_MAX_R = 13.5;
       var WIND_ESCAPE_T = 2.4;
       var effR = SUCTION_R;
       var suckingNow = false;
@@ -1612,7 +1633,7 @@
           var pv = new THREE.Vector3();
           pv.copy(vortexPos); pv.y += 0.7;
           pv.project(camera);
-          // screen space is the letterboxed #game box, not the window
+          // screen space is #game itself — the full viewport
           var gw = gameEl.clientWidth, gh = gameEl.clientHeight;
           var sx = (pv.x * 0.5 + 0.5) * gw;
           var sy = (-pv.y * 0.5 + 0.5) * gh;
@@ -1710,7 +1731,9 @@
           f.life -= dt; f.pos.y += f.vy*dt;
           if(f.life<=0){ f.el.remove(); floaters.splice(i,1); continue; }
           projV.copy(f.pos).project(camera);
-          // floaters live inside #game: position in box pixels, not window pixels
+          // floaters live inside #game, which is the full viewport,
+          // and the camera shares its aspect — so NDC maps straight
+          // onto #game's pixels
           var x = (projV.x*0.5+0.5)*gameEl.clientWidth;
           var y = (-projV.y*0.5+0.5)*gameEl.clientHeight;
           f.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-50%) scale(' + (0.7 + 0.3*Math.min(1,(0.85-f.life)*4)) + ')';
@@ -1792,8 +1815,9 @@
       var planeY0 = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
       var ndc = new THREE.Vector2();
       function pointerToWorld(cx, cy, out){
-        // pointer coords are window pixels; the canvas is the
-        // letterboxed box inside it — map through the box's rect
+        // pointer coords are window pixels; map through the
+        // canvas's own rect (it fills the window edge-to-edge, and
+        // the rect mapping stays exact whatever the framing)
         var r = canvas.getBoundingClientRect();
         ndc.x = ((cx - r.left) / Math.max(1, r.width))*2 - 1;
         ndc.y = -((cy - r.top) / Math.max(1, r.height))*2 + 1;
@@ -2156,22 +2180,26 @@
         var suckIntensity = 0, nearestRedDist = 99;
         // WIND GROWTH — the wind (and with it the whole pull
         // zone) starts at the size of the circle itself, then
-        // grows as you hold — but only a little, and it CAPS at
-        // WIND_MAX_R. Suction is a NEARBY-only force: it pulls
-        // orbs that are already close to the circle, and nothing
-        // else. The old uncapped growth (out to 13.5, most of
-        // the field) is what let a player circle the map and tow
-        // every orb behind them into one herded pile, then eat
-        // the pile in a single gulp and win the level — reds
-        // mixed into the pile and all. With the reach capped,
-        // circling only ever stirs the orbs in your immediate
-        // neighbourhood; the rest of the field stays where it
-        // was, spread out. Releasing resets holdTime, so the
-        // next hold starts small at the circle again. The circle
+        // grows as you hold, out to WIND_MAX_R: most of the field
+        // on a long hold, the way the game played before the
+        // anti-herding cap shrank it to a small nearby-only zone.
+        // The growth is the fun — and the danger, since a big
+        // wind reaches reds from far away too. What stops the
+        // big wind from recreating the old one-gulp herding win
+        // is the machinery around it, all still in force: the
+        // hard non-overlap pass (resolveCollisions) means
+        // gathered orbs ring the circle instead of stacking, so
+        // collection is still one orb at a time as each reaches
+        // the circle; the break-free escape caps any orb's time
+        // in the wind at WIND_ESCAPE_T, so circling can't tow a
+        // clump around the map in one endless hold; and batch
+        // red damage means any reds mixed into a gulp still cost
+        // a heart each. Releasing resets holdTime, so the next
+        // hold starts small at the circle again. The circle
         // itself still grows via breathF as before.
         if(wantVortex){
           var circleR = Math.max(0.3, breathF * Math.min(1, vortexScale + 0.25));
-          var windT = 1 - Math.exp(-holdTime * 0.44); // slowed a touch with the circle (was 0.52)
+          var windT = 1 - Math.exp(-holdTime * 0.52); // the pre-cap expansion rate, restored along with the reach
           effR = circleR + (WIND_MAX_R - circleR) * windT;
           if(effR > WIND_MAX_R) effR = WIND_MAX_R;
           if(effR < circleR) effR = circleR;
@@ -2421,9 +2449,9 @@
         var shX = REDUCED ? 0 : (Math.random()*2-1)*shake*0.22;
         var shY = REDUCED ? 0 : (Math.random()*2-1)*shake*0.16;
         camera.position.set(
-          CAM_BASE.x + Math.sin(elapsed*0.24)*0.25 + shX,
-          CAM_BASE.y + Math.cos(elapsed*0.19)*0.14 + shY,
-          CAM_BASE.z
+          camBaseEff.x + Math.sin(elapsed*0.24)*0.25 + shX,
+          camBaseEff.y + Math.cos(elapsed*0.19)*0.14 + shY,
+          camBaseEff.z
         );
         camera.lookAt(0, -0.4, 0.8);
 
@@ -2443,7 +2471,6 @@
       // start screen so the first frame is instant on tap.
       updateHUD();
       animate();
-
       } // end boot()
 
       // Boot at DOMContentLoaded, not window load: the DOM above
