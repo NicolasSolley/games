@@ -86,6 +86,7 @@
         font-weight: 900;
         line-height: 0.95;
         letter-spacing: -0.02em;
+        text-align: center;
         text-shadow: 0 2px 18px rgba(0, 0, 0, 0.12);
         transition: transform 0.12s ease;
       }
@@ -96,6 +97,7 @@
         font-weight: 800;
         letter-spacing: 0.14em;
         text-transform: uppercase;
+        text-align: center;
         color: var(--ink-soft);
       }
       .combo {
@@ -112,30 +114,6 @@
         transition: opacity 0.15s ease, transform 0.15s ease;
       }
       .combo.on { opacity: 1; transform: translateY(0) scale(1); }
-
-      .corner-btn {
-        position: absolute;
-        top: calc(env(safe-area-inset-top, 0px) + 12px);
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        border: 1px solid var(--panel-edge);
-        background: var(--chip);
-        color: var(--ink);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        padding: 0;
-        z-index: 5;
-      }
-      .corner-btn:active { transform: scale(0.92); }
-      .corner-btn svg { width: 21px; height: 21px; }
-      #muteBtn { right: 14px; }
-      #restartBtn { left: 14px; }
-      .corner-btn .off-line { display: none; }
-      .corner-btn.muted .off-line { display: block; }
-      .corner-btn.muted .waves { display: none; }
 
       /* ---------- Start overlay / hint ---------- */
       .start-overlay {
@@ -296,22 +274,6 @@
         <div class="combo" id="comboEl">PERFECT ×2</div>
       </div>
 
-      <button class="corner-btn" id="restartBtn" aria-label="Restart game">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 12a9 9 0 1 0 2.6-6.3" />
-          <path d="M3 4v5h5" />
-        </svg>
-      </button>
-      <button class="corner-btn" id="muteBtn" aria-label="Toggle sound">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M11 5 6.5 9H3v6h3.5L11 19V5z" fill="currentColor" stroke="none" />
-          <path class="waves" d="M15 9.5a4 4 0 0 1 0 5" />
-          <path class="waves" d="M17.5 7a7.5 7.5 0 0 1 0 10" />
-          <line class="off-line" x1="15" y1="9" x2="21" y2="15" />
-          <line class="off-line" x1="21" y1="9" x2="15" y2="15" />
-        </svg>
-      </button>
-
       <div class="start-overlay" id="startOverlay">
         <h1>STACK UP</h1>
         <p>Drop the blocks. Don't let the tower shrink to nothing.</p>
@@ -349,8 +311,6 @@
         var finalBest = document.getElementById("finalBest");
         var newBestTag = document.getElementById("newBestTag");
         var playAgainBtn = document.getElementById("playAgainBtn");
-        var muteBtn = document.getElementById("muteBtn");
-        var restartBtn = document.getElementById("restartBtn");
 
         var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         var darkMode = window.matchMedia("(prefers-color-scheme: dark)");
@@ -454,7 +414,7 @@
         }
 
         /* ================= Audio ================= */
-        var audioCtx = null, muted = false;
+        var audioCtx = null;
         function ensureAudio() {
           if (!audioCtx) {
             try {
@@ -464,7 +424,7 @@
           if (audioCtx && audioCtx.state === "suspended") { audioCtx.resume(); }
         }
         function tone(freq, dur, type, vol, when, slideTo) {
-          if (!audioCtx || muted) return;
+          if (!audioCtx) return;
           var t0 = audioCtx.currentTime + (when || 0);
           var osc = audioCtx.createOscillator();
           var g = audioCtx.createGain();
@@ -951,16 +911,6 @@
         });
         startBtn.addEventListener("click", begin);
         playAgainBtn.addEventListener("click", function () { goFullscreen(); ensureAudio(); reset(); });
-        restartBtn.addEventListener("click", function () {
-          if (!begun) { begin(); return; }
-          ensureAudio(); reset();
-        });
-        muteBtn.addEventListener("click", function () {
-          muted = !muted;
-          muteBtn.classList.toggle("muted", muted);
-          muteBtn.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound");
-          if (!muted) { ensureAudio(); tone(660, 0.08, "sine", 0.15); }
-        });
 
         reset();
         requestAnimationFrame(frame);
