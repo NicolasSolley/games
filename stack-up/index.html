@@ -833,12 +833,12 @@
             ctx.restore();
             drawBlock(cur.x, landY, cur.w, cur.hue, 1);
 
-            // perfect-landing guide: a clean, flat dotted outline on the
-            // front face only — no 3D offset edges, so its left and right
-            // edges line up exactly with the block being dropped, which
-            // makes judging the drop a simple edge-to-edge match. It
-            // flares bright green the moment the sliding block lines up
-            // with it — the same green lines that flash on a perfect hit.
+            // perfect-landing guide: a dotted 3D box — front, top, and
+            // right faces drawn with the same depth offset as the tower
+            // blocks, so it reads as the ghost of the block you're about
+            // to land. It flares bright green the moment the sliding block
+            // lines up with it — the same green lines that flash on a
+            // perfect hit.
             var targetX = topBlock.x + topBlock.w / 2 - cur.w / 2;
             var aligned = Math.abs(cur.x + cur.w / 2 - (topBlock.x + topBlock.w / 2)) <= PERFECT_TOL;
             var gTop = sy(landY + BH);
@@ -853,11 +853,22 @@
             ctx.shadowColor = aligned ? "rgba(30, 230, 110, 0.95)" : "rgba(255,255,255,0.5)";
             ctx.shadowBlur = aligned ? 16 : 7;
             ctx.beginPath();
+            // front face
             ctx.moveTo(gx0, gy0);
             ctx.lineTo(gx1, gy0);
             ctx.lineTo(gx1, gy1);
             ctx.lineTo(gx0, gy1);
             ctx.closePath();
+            // top face (offset back by the block depth)
+            ctx.moveTo(gx0, gy0);
+            ctx.lineTo(gx0 + DEPTH_X, gy0 + DEPTH_Y);
+            ctx.lineTo(gx1 + DEPTH_X, gy0 + DEPTH_Y);
+            ctx.lineTo(gx1, gy0);
+            // right face
+            ctx.moveTo(gx1, gy0);
+            ctx.lineTo(gx1 + DEPTH_X, gy0 + DEPTH_Y);
+            ctx.lineTo(gx1 + DEPTH_X, gy1 + DEPTH_Y);
+            ctx.lineTo(gx1, gy1);
             ctx.stroke();
             ctx.restore();
             void topBlock;
