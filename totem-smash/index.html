@@ -199,12 +199,19 @@
     if (r < 0.42) return 0;
     return Math.random() < 0.5 ? -1 : 1;
   }
-  function newSegment(safe) {
-    return { wing: safe ? 0 : randWing(), face: Math.floor(Math.random() * FACES), v: Math.floor(Math.random() * 4), seed: 1 + Math.floor(Math.random() * 99999) };
+  function newSegment(safe, prevWing) {
+    // Wings never stack directly on top of each other: if the segment
+    // below already has a wing, this one is always plain so there is
+    // at least one wing-free level between any two winged levels.
+    var wing = (safe || prevWing) ? 0 : randWing();
+    return { wing: wing, face: Math.floor(Math.random() * FACES), v: Math.floor(Math.random() * 4), seed: 1 + Math.floor(Math.random() * 99999) };
   }
   function reset() {
     segments = [];
-    for (var i = 0; i < VISIBLE + 3; i++) segments.push(newSegment(i < 3));
+    for (var i = 0; i < VISIBLE + 3; i++) {
+      var prevWing = segments.length ? segments[segments.length - 1].wing : 0;
+      segments.push(newSegment(i < 3, prevWing));
+    }
     playerSide = 1; score = 0;
     dropOffset = 0; swingP = -1; pendingHits = []; burstT = 0;
     sidePos = 1; sideFrom = 1; sideAnim = 1;
@@ -233,7 +240,7 @@
     // no whole segment flies off across the screen — the chopped piece
     // just breaks into a few small carved chunks at the cut and is gone
     spawnChunks(chopped, playerSide);
-    segments.push(newSegment(false));
+    segments.push(newSegment(false, segments.length ? segments[segments.length - 1].wing : 0));
     dropOffset += SEG_H; // the slide in frame() eases the stack down
     score++;
     scoreEl.textContent = score;
