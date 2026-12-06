@@ -63,6 +63,7 @@
       /* ---------- Drag hint bar ---------- */
       #dragBar {
         position: absolute; left: 0; right: 0;
+        bottom: max(10px, env(safe-area-inset-bottom));
         height: 74px;
         background: var(--teal);
         color: var(--cream);
@@ -71,7 +72,7 @@
         font-weight: 600; font-size: 19px; letter-spacing: 0.14em;
         text-align: center; line-height: 1.25;
         opacity: 0; pointer-events: none;
-        transition: opacity 0.7s ease;
+        transition: opacity 0.35s ease;
         z-index: 4;
       }
       #dragBar.on { opacity: 1; }
@@ -164,7 +165,6 @@
         canvas.style.width = W + "px";
         canvas.style.height = H + "px";
         SX = W / 400; SY = H / 720;
-        dragBar.style.top = (H * 0.64 + 36 * SY) + "px";
         dot.x = clamp(dot.x, 0, W);
       }
 
@@ -353,7 +353,7 @@
       var dieTimer = 0;
 
       function baseWidth() {
-        return clamp(152 - score * 0.85, 88, 152) * SX;
+        return clamp(152 - score * 0.85, 98, 152) * SX;
       }
       function speed() {
         return Math.min(0.46, 0.235 + score * 0.0022) * H;
@@ -388,14 +388,14 @@
       // always keeps a clear lane at least ~3x the dot's width, so it
       // forces a steer, never a wall.
       function edgeHazard(node, side) {
-        var hr = rand(20, 27) * SX;
+        var hr = rand(18, 23) * SX;
         var off = node.w / 2 - hr * 0.3;
         hazards.push({ x: node.x + side * off, y: node.y, r: hr, vy: 0, vx: 0, falling: false });
       }
 
       function genRun() {
         var startIdx = nodes.length - 1;
-        var w = clamp(baseWidth() * rand(0.88, 1.1), 70 * SX, 172 * SX);
+        var w = clamp(baseWidth() * rand(0.88, 1.1), 86 * SX, 172 * SX);
         // Wide, fully random type pool — and a re-roll whenever the
         // pick matches either of the last two segments, so the same
         // shape never repeats back-to-back.
@@ -418,7 +418,7 @@
           // Precision stretch: the path pinches to just over twice the
           // dot's width and sways gently — tight, but the sway is slow
           // enough to track.
-          var nw = Math.max(56 * SX, w * 0.55);
+          var nw = Math.max(74 * SX, w * 0.62);
           var sway = Math.random() < 0.5 ? -1 : 1;
           y += rand(70, 100) * SY; addNode(x, y, lerp(w, nw, 0.6));
           var ncnt = randi(3, 4);
@@ -443,7 +443,7 @@
           y += rand(70, 110) * SY; addNode(x, y, w);
         } else if (type === "gauntlet") {
           // Slimmer path with hazards crowding alternating edges.
-          var gw = Math.max(76 * SX, w * 0.8);
+          var gw = Math.max(94 * SX, w * 0.85);
           var gside2 = Math.random() < 0.5 ? -1 : 1;
           y += rand(70, 100) * SY; addNode(x, y, gw);
           var gcnt = randi(2, 3);
@@ -508,8 +508,8 @@
             y += rand(135, 185) * SY;
             x = clamp(x + rand(-24, 24) * SX, w / 2 + 12, W - w / 2 - 12);
             var isNode = addNode(x, y, w);
-            var isR = rand(15, 19) * SX;
-            var isOff = (Math.random() < 0.5 ? -1 : 1) * rand(0, 0.16) * w;
+            var isR = rand(13, 16) * SX;
+            var isOff = (Math.random() < 0.5 ? -1 : 1) * rand(0.08, 0.2) * w;
             hazards.push({ x: isNode.x + isOff, y: isNode.y, r: isR, vy: 0, vx: 0, falling: false });
           }
           y += rand(70, 110) * SY; addNode(x, y, w);
@@ -535,7 +535,7 @@
           for (var pui = 0; pui < puCnt; pui++) {
             y += rand(85, 130) * SY;
             x = clamp(x + rand(-45, 45) * SX, w / 2 + 12, W - w / 2 - 12);
-            var puW = ((pui + puPhase) % 2 === 0) ? w : Math.max(62 * SX, w * rand(0.58, 0.72));
+            var puW = ((pui + puPhase) % 2 === 0) ? w : Math.max(76 * SX, w * rand(0.62, 0.74));
             x = clamp(x, puW / 2 + 12, W - puW / 2 - 12);
             addNode(x, y, puW);
           }
@@ -571,14 +571,17 @@
           y += rand(80, 130) * SY; addNode(x, y, w);
         }
         // Occasionally drop a pushable blue/teal shape on the path, so
-        // shoving things around isn't just a chamber trick.
+        // shoving things around isn't just a chamber trick. These are
+        // BIG on purpose — a lone helper has to be wide enough to
+        // actually shove a red circle (r ~18-30) out of the way and
+        // open a dot-wide gap, not a tiny ball that slips past it.
         if (Math.random() < 0.35) {
           var pn = nodes[nodes.length - 1];
           if (pn) {
             if (Math.random() < 0.5) {
-              decors.push({ kind: "tealdot", x: clamp(pn.x + rand(-42, 42) * SX, 16 * SX, W - 16 * SX), y: pn.y + rand(15, 70) * SY, r: rand(8.5, 12) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+              decors.push({ kind: "tealdot", x: clamp(pn.x + rand(-30, 30) * SX, 28 * SX, W - 28 * SX), y: pn.y + rand(15, 70) * SY, r: rand(21, 26) * SX, vy: 0, vx: 0, vr: 0, falling: false });
             } else {
-              decors.push({ kind: "tri", x: clamp(pn.x + rand(-38, 38) * SX, 30 * SX, W - 30 * SX), y: pn.y + rand(15, 70) * SY, w: 50 * SX, h: 46 * SY, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
+              decors.push({ kind: "tri", x: clamp(pn.x + rand(-26, 26) * SX, 48 * SX, W - 48 * SX), y: pn.y + rand(15, 70) * SY, w: 88 * SX, h: 80 * SY, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
             }
           }
         }
@@ -607,13 +610,13 @@
         // a row of pushable teal dots, or a bare floor.
         var floorKind = pick(["tri", "tri", "dots", "none"]);
         if (floorKind === "tri") {
-          var tw = 56 * SX, th = 52 * SY;
+          var tw = 78 * SX, th = 72 * SY;
           for (var tx = innerL + tw * 0.32; tx + tw / 2 <= innerR + 1; tx += tw * 1.08) {
             decors.push({ kind: "tri", x: tx + tw / 2, y: botY + 66 * SY, w: tw, h: th, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
           }
         } else if (floorKind === "dots") {
-          for (var fdx = innerL + 22 * SX; fdx <= innerR - 10 * SX; fdx += 34 * SX) {
-            decors.push({ kind: "tealdot", x: fdx, y: botY + 60 * SY, r: rand(8, 11) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+          for (var fdx = innerL + 26 * SX; fdx <= innerR - 14 * SX; fdx += 52 * SX) {
+            decors.push({ kind: "tealdot", x: fdx, y: botY + 60 * SY, r: rand(16, 20) * SX, vy: 0, vx: 0, vr: 0, falling: false });
           }
         }
 
@@ -628,9 +631,9 @@
           var rows = 3, gapC = cx + rand(-70, 70) * SX;
           for (var ri = 0; ri < rows; ri++) {
             var ry = botY + chH * (0.34 + ri * 0.21);
-            gapC = clamp(gapC + rand(-65, 65) * SX, innerL + 80 * SX, innerR - 80 * SX);
+            gapC = clamp(gapC + rand(-65, 65) * SX, innerL + 88 * SX, innerR - 88 * SX);
             for (var hx = innerL + r; hx <= innerR - r + 1; hx += r * 2 + 5 * SX) {
-              if (Math.abs(hx - gapC) < 62 * SX) continue;
+              if (Math.abs(hx - gapC) < 74 * SX) continue;
               hz(hx, ry);
             }
           }
@@ -639,7 +642,7 @@
           for (var gy = botY + chH * 0.30; gy < topY - 30 * SY; gy += sp) {
             var chan = cx + Math.sin((gy - botY) / (150 * SY)) * 95 * SX;
             for (var gx = innerL + r; gx <= innerR - r + 1; gx += sp) {
-              if (Math.abs(gx - chan) < 58 * SX) continue;
+              if (Math.abs(gx - chan) < 70 * SX) continue;
               hz(gx, gy);
             }
           }
@@ -669,7 +672,7 @@
             var gry = botY + chH * (0.26 + gri * 0.17);
             var gapX = cx + gapSide * chW * 0.26;
             for (var ghx = innerL + r; ghx <= innerR - r + 1; ghx += r * 2 + 4 * SX) {
-              if (Math.abs(ghx - gapX) < 66 * SX) continue;
+              if (Math.abs(ghx - gapX) < 78 * SX) continue;
               hz(ghx, gry);
             }
             gapSide = -gapSide;
@@ -677,10 +680,17 @@
         } else if (pattern === "wall") {
           // A solid row of red circles spanning the chamber with no gap:
           // the only way through is to push a teal triangle into the row
-          // and shove a circle aside. A triangle waits below the wall.
+          // and shove a circle aside. The pusher is deliberately HUGE —
+          // 112 wide vs a 54-wide red circle — so one shove displaces
+          // at least one whole circle and opens a gap wider than the
+          // dot (25 wide) plus clearance on both sides under the strict
+          // any-touch-of-red-kills rule. A tiny pusher here would make
+          // this chamber impossible. Wall circles are also slightly
+          // smaller (r*0.9) so the displaced gap is wider still.
           var wallY = botY + chH * 0.55;
-          for (var wxi = innerL + r; wxi <= innerR - r + 1; wxi += r * 2) hz(wxi, wallY);
-          decors.push({ kind: "tri", x: cx + rand(-50, 50) * SX, y: botY + chH * 0.28, w: 64 * SX, h: 60 * SY, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
+          var wallR = r * 0.9;
+          for (var wxi = innerL + wallR; wxi <= innerR - wallR + 1; wxi += wallR * 2) hz(wxi, wallY, wallR);
+          decors.push({ kind: "tri", x: cx + rand(-30, 30) * SX, y: botY + chH * 0.26, w: 112 * SX, h: 104 * SY, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
         } else if (pattern === "columns") {
           // Vertical pillars of red circles, each with its gap at a
           // different height — thread the pillars one by one.
@@ -689,7 +699,7 @@
             var colX = innerL + (ci + 0.5) * (innerR - innerL) / colCnt + rand(-12, 12) * SX;
             var colGapY = botY + chH * rand(0.3, 0.78);
             for (var cyy = botY + chH * 0.2; cyy < topY - 24 * SY; cyy += r * 2 + 4 * SX) {
-              if (Math.abs(cyy - colGapY) < 60 * SY) continue;
+              if (Math.abs(cyy - colGapY) < 72 * SY) continue;
               hz(colX, cyy);
             }
           }
@@ -726,7 +736,7 @@
           while (scPlaced.length < scCnt && scGuard++ < 90) {
             var scX = rand(innerL + r, innerR - r), scY = rand(botY + chH * 0.24, topY - 28 * SY);
             var scChan = cx + Math.sin((scY - botY) / (145 * SY)) * 92 * SX;
-            if (Math.abs(scX - scChan) < 62 * SX) continue;
+            if (Math.abs(scX - scChan) < 74 * SX) continue;
             var scOk = true;
             for (var scj = 0; scj < scPlaced.length; scj++) {
               var scDx = scX - scPlaced[scj].x, scDy = (scY - scPlaced[scj].y) * (SX / SY);
@@ -803,12 +813,12 @@
       }
 
       // Death is judged against the exact polygon that gets drawn, so what
-      // the player sees is what counts. (The old test measured plain
-      // distance to the path centreline, but the drawn path flares out at
-      // corners — the dot could look safely on the cream and still die.)
-      // The dot now dies only when its centre is clearly off the cream
-      // (more than half the dot showing on red), or when it clearly
-      // overlaps a red circle.
+      // the player sees is what counts — with NO grace: any touch of red
+      // kills instantly. The dot survives only while the WHOLE dot is on
+      // the cream: its centre must be inside the polygon AND at least a
+      // full dot radius away from every polygon edge. If any part of the
+      // dot overlaps the red field, or any part touches a red circle
+      // (centre distance < hazard radius + dot radius), it dies that frame.
       function checkDeath() {
         var py = camY, px = dot.x;
         var poly = getPoly();
@@ -824,14 +834,14 @@
               if (d < minD) minD = d;
             }
           }
-          onPath = inside || minD <= dot.r * 0.5;
+          onPath = inside && minD >= dot.r;
         }
         if (!onPath) return true;
         for (var k = 0; k < hazards.length; k++) {
           var h = hazards[k];
           if (Math.abs(h.y - py) > 160 * SY) continue;
           var ddx = px - h.x, ddy = py - h.y;
-          if (Math.sqrt(ddx * ddx + ddy * ddy) < h.r + dot.r * 0.55) return true;
+          if (Math.sqrt(ddx * ddx + ddy * ddy) < h.r + dot.r) return true;
         }
         return false;
       }
@@ -1037,7 +1047,7 @@
             var vnS = (d.vx || 0) * hnx + (d.vy || 0) * hny;
             var vnH = h.vx * hnx + h.vy * hny;
             if (vnS > vnH - 1) {
-              var hTarget = vnS * 1.1 + 25 * SY;
+              var hTarget = vnS * 1.3 + 48 * SY;
               h.vx += (hTarget - vnH) * hnx;
               h.vy += (hTarget - vnH) * hny;
             }
@@ -1191,7 +1201,7 @@
       function showDragBar() {
         dragBar.classList.add("on");
         if (barTimer) clearTimeout(barTimer);
-        barTimer = setTimeout(function () { dragBar.classList.remove("on"); }, 3600);
+        barTimer = setTimeout(function () { dragBar.classList.remove("on"); }, 1500);
       }
 
       function startGame() {
