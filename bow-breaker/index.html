@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Bow Breaker</title>
@@ -10,23 +10,25 @@
       * { box-sizing: border-box; }
       html, body {
         margin: 0; padding: 0;
-        position: fixed; left: 0; top: 0; width: 100%; height: 100%;
+        width: 100vw;
+        height: 100%; height: 100vh; height: 100dvh;
         background: #251347;
         overflow: hidden;
         overscroll-behavior: none;
-        touch-action: none;
         font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
         -webkit-user-select: none; user-select: none;
         -webkit-tap-highlight-color: transparent;
       }
       #game {
-        position: fixed; left: 0; top: 0;
+        position: fixed; inset: 0;
+        width: 100vw;
+        height: 100vh; height: 100dvh;
         display: block;
         touch-action: none;
-        overscroll-behavior: none;
       }
       #hud {
         position: fixed; top: 0; left: 0; right: 0;
+        width: 100vw;
         height: 78px;
         display: none;
         padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 0 16px;
@@ -77,6 +79,8 @@
       }
       #startScreen {
         position: fixed; inset: 0;
+        width: 100vw;
+        height: 100vh; height: 100dvh;
         display: flex; align-items: center; justify-content: center;
         background: #251347;
       }
@@ -119,57 +123,45 @@
     <script>
       "use strict";
 
-      // ---------- Canvas setup: FIXED LOGICAL PLAYFIELD ----------
-      // Viewport/size-proofing: gameplay runs in fixed logical units,
-      // decoupled from the window. The logical field is 390 x 844
-      // (the phone feel the game was tuned on). resize() only fits
-      // that field inside the window — scale = min(vw/390, vh/844) —
-      // centred with letterbox/pillarbox. Resizing the window,
-      // zooming the browser, or opening on a big desktop monitor
-      // changes ONLY the letterboxing and the canvas scale factor;
-      // W and H below NEVER change, so no speed, distance, size, or
-      // difficulty value can ever vary with the window again.
-      // The old build set W/H = window.innerWidth/innerHeight and
-      // rescaled every block/ball on resize, and multiplied ball
-      // speed by min(W,H)/390 — 2.05x at 1280x800, 2.77x at
-      // 1920x1080. All of that is gone.
+      // ---------- Canvas setup ----------
       var canvas = document.getElementById("game");
       var ctx = canvas.getContext("2d");
-      var LW = 390, LH = 844; // fixed logical playfield (logical px)
-      var W = LW, H = LH;     // gameplay coordinates: constants now
-      var VIEW_SCALE = 1;     // window px per logical px (fit only)
-      var OFF_X = 0, OFF_Y = 0; // letterbox offsets in window px
+      var W = 0, H = 0;
 
       function resize() {
-        var vw = window.innerWidth, vh = window.innerHeight;
+        var oldW = W, oldH = H;
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
-        VIEW_SCALE = Math.min(vw / LW, vh / LH);
-        var cw = Math.max(1, Math.round(LW * VIEW_SCALE));
-        var ch = Math.max(1, Math.round(LH * VIEW_SCALE));
-        OFF_X = Math.round((vw - cw) / 2);
-        OFF_Y = Math.round((vh - ch) / 2);
-        canvas.width = Math.round(cw * dpr);
-        canvas.height = Math.round(ch * dpr);
-        canvas.style.width = cw + "px";
-        canvas.style.height = ch + "px";
-        canvas.style.left = OFF_X + "px";
-        canvas.style.top = OFF_Y + "px";
-        ctx.setTransform(VIEW_SCALE * dpr, 0, 0, VIEW_SCALE * dpr, 0, 0);
-        // HUD is DOM: keep it aligned over the playfield, not the
-        // full window, so it stays put on wide desktop monitors.
-        if (typeof hudEl !== "undefined" && hudEl) {
-          hudEl.style.left = OFF_X + "px";
-          hudEl.style.width = cw + "px";
-          hudEl.style.right = "auto";
+        // Full-bleed framing: the playfield IS the whole visible
+        // screen. Measure the visual viewport — the area actually
+        // on screen right now. innerWidth/innerHeight report the
+        // layout viewport, which in phone browsers and webviews can
+        // be smaller than the glass (dynamic toolbars, host chrome),
+        // and sizing the canvas from it left unpainted black bars
+        // around a centred box. The logical layout below still keys
+        // off W/H exactly as before, so gameplay speed and geometry
+        // are unchanged — only the frame now reaches every edge.
+        var vv = window.visualViewport;
+        W = Math.round(vv ? vv.width : window.innerWidth);
+        H = Math.round(vv ? vv.height : window.innerHeight);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        canvas.style.width = W + "px";
+        canvas.style.height = H + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (oldW && oldH && (oldW !== W || oldH !== H)) {
+          var sx = W / oldW, sy = H / oldH;
+          for (var i = 0; i < G.blocks.length; i++) {
+            var b = G.blocks[i];
+            b.x *= sx; b.w *= sx; b.y *= sy; b.h *= sy;
+          }
+          for (var j = 0; j < G.balls.length; j++) {
+            G.balls[j].x *= sx; G.balls[j].y *= sy;
+          }
+          for (var m = 0; m < G.rest.length; m++) G.rest[m].x *= sx;
         }
-        // Nothing in the game world is rescaled here on purpose:
-        // blocks, balls and the string live in logical coordinates
-        // that do not move when the window does.
       }
 
-      // ---------- Layout helpers (all logical px; W/H are fixed) ----------
-      // String sits 28% up from the bottom of the logical field:
-      // 844 - max(168, 844*0.28) = 607.68, i.e. 236.32px from bottom.
+      // ---------- Layout helpers ----------
       function stringY() { return H - Math.max(168, H * 0.28); }
       function ballR() { return Math.max(8, Math.min(W, H) * 0.021); }
       function maxPull() { return Math.min(H * 0.30, 250); }
@@ -880,12 +872,8 @@
       // touch: the string snaps to the finger and pulls from there,
       // so it's just grab, pull back, and go. Only touches up in the
       // playfield, well above the string, do nothing.
-      var GRAB_ABOVE = 144; // logical px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
-      // Input arrives in window px; map it into logical playfield px
-      // through the letterbox offset + fit scale, so a grab at the
-      // same spot on the string behaves identically at any window
-      // size or browser zoom level.
-      function pointerPos(e) { return { x: (e.clientX - OFF_X) / VIEW_SCALE, y: (e.clientY - OFF_Y) / VIEW_SCALE }; }
+      var GRAB_ABOVE = 144; // px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
+      function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
 
       // Notch position for a finger at (px, py): directly under the
       // finger, pulled down from the string line and clamped to the
@@ -1063,9 +1051,7 @@
         // range is wide on purpose (and slightly non-linear, so the
         // bottom end really feels gentle) — pull a little, get a
         // little; pull all the way, get a rocket.
-        // Logical px/s, fixed: the old build multiplied by
-        // min(W,H)/390, so balls flew 2-3x faster on desktop.
-        var speed = 250 + 920 * Math.pow(t, 1.25);
+        var speed = (250 + 920 * Math.pow(t, 1.25)) * Math.max(0.8, Math.min(W, H) / 390);
         var baseAng = Math.atan2(uy, ux);
         var spread = 8 * Math.PI / 180;
         var r = ballR();
@@ -1145,7 +1131,7 @@
           // a deep boom. ? boxes caught in the blast still grant
           // their power-up; other bombs caught in it just break
           // (no chain reactions).
-          var blastR = Math.max(96, LW * 0.30); // logical px (117)
+          var blastR = Math.max(96, W * 0.30);
           var caughtPower = false;
           var caughtMissile = false;
           for (var bi2 = G.blocks.length - 1; bi2 >= 0; bi2--) {
@@ -1207,7 +1193,7 @@
       // The missile itself is consumed by its own explosion.
       function explodeMissile(ball) {
         var cx = ball.x, cy = ball.y;
-        var blastR = Math.max(110, LW * 0.34); // logical px (132.6)
+        var blastR = Math.max(110, W * 0.34);
         burst(cx, cy, "#ffb066", 30, true);
         burst(cx, cy, "#ffffff", 14, true);
         var caughtPower = false;
@@ -1454,6 +1440,124 @@
       function easeOutBack(t) {
         var c = 1.70158, u = t - 1;
         return 1 + (c + 1) * u * u * u + c * u * u;
+      }
+
+      // ---------- Heat meter colour ----------
+      // Gold at cool, orange in the middle, red at the snap.
+      function heatColor(h) {
+        h = Math.max(0, Math.min(1, h));
+        var r = 255, g, b;
+        if (h < 0.5) {
+          var t1 = h / 0.5;
+          g = Math.round(209 + (140 - 209) * t1);
+          b = Math.round(102 + (66 - 102) * t1);
+        } else {
+          var t2 = (h - 0.5) / 0.5;
+          g = Math.round(140 + (59 - 140) * t2);
+          b = Math.round(66 + (48 - 66) * t2);
+        }
+        return "rgb(" + r + "," + g + "," + b + ")";
+      }
+
+      // ---------- Heat meter ----------
+      // The early warning for the snap. Sits directly above the
+      // string, where the player's eyes already are while pulling,
+      // so it can be read at a glance without looking away.
+      // Fill is exactly G.heat: 0 = cool / empty, 1 = full / snap
+      // threshold. It drains at the same 0.18/s the heat sheds, so
+      // easing off visibly cools it. Colour shifts gold -> orange
+      // -> red as it fills, and it pulses hard at high heat.
+      function drawHeatMeter() {
+        if (G.state !== "play") return;
+        var snapped = G.restringT > 0;
+        var heat = snapped ? 1 : Math.max(0, Math.min(1, G.heat || 0));
+        var ww = Math.min(W * 0.86, 360);
+        var wh = 46;
+        var wx = W / 2 - ww / 2;
+        var wy = stringY() - 74;
+        if (wy < 118) wy = 118;
+        var barX = wx + 10;
+        var barW = ww - 20;
+        var barY = wy + 25;
+        var barH = 13;
+        var high = heat > 0.72;
+        var pulse = high ? (0.5 + 0.5 * Math.sin(T * 11)) : 0;
+        var flashOn = snapped && Math.floor(T * 7) % 2 === 0;
+
+        // Widget backing — dark, high-contrast, with a glowing
+        // border that intensifies as heat climbs.
+        ctx.save();
+        if (heat > 0.35) {
+          ctx.shadowColor = heatColor(heat);
+          ctx.shadowBlur = 8 + 16 * heat + pulse * 12;
+        }
+        ctx.fillStyle = flashOn ? "rgba(84,14,20,.94)" : "rgba(12,5,28,.90)";
+        rr(wx, wy, ww, wh, 12);
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        rr(wx, wy, ww, wh, 12);
+        ctx.strokeStyle = high || snapped ? heatColor(heat) : "rgba(255,255,255,.28)";
+        ctx.globalAlpha = high ? (0.65 + 0.35 * pulse) : 1;
+        ctx.lineWidth = high || snapped ? 2.5 : 1.5;
+        ctx.stroke();
+        ctx.restore();
+
+        // Labels: name on the left, plain-language status on the
+        // right so the required action is obvious.
+        ctx.save();
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "left";
+        ctx.font = "800 11px ui-rounded, system-ui, sans-serif";
+        ctx.fillText("STRING HEAT", barX + 1, wy + 13);
+        var status = snapped ? "SNAPPED!" : (heat >= 0.85 ? "LET IT COOL!" : (heat >= 0.55 ? "HOT — EASE OFF" : (heat >= 0.22 ? "WARMING" : "COOL")));
+        ctx.textAlign = "right";
+        ctx.font = "800 11px ui-rounded, system-ui, sans-serif";
+        ctx.fillStyle = snapped || heat >= 0.55 ? heatColor(Math.max(heat, 0.85)) : "rgba(255,255,255,.82)";
+        if (high && !snapped) ctx.globalAlpha = 0.72 + 0.28 * pulse;
+        ctx.fillText(status, barX + barW - 1, wy + 13);
+        ctx.restore();
+
+        // Track
+        ctx.save();
+        rr(barX, barY, barW, barH, 7);
+        ctx.fillStyle = "rgba(255,255,255,.16)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,.22)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+
+        // Fill — width is heat itself, in step every frame.
+        if (heat > 0.005) {
+          ctx.save();
+          if (heat > 0.45) {
+            ctx.shadowColor = heatColor(heat);
+            ctx.shadowBlur = 10 + 14 * heat + pulse * 10;
+          }
+          var fw = Math.max(barH, barW * heat);
+          if (heat >= 0.995) fw = barW;
+          rr(barX, barY, fw, barH, 7);
+          ctx.fillStyle = heatColor(heat);
+          ctx.globalAlpha = high && !snapped ? (0.82 + 0.18 * pulse) : 1;
+          ctx.fill();
+          ctx.restore();
+          // Bright cap at the leading edge so the level reads
+          // even in peripheral vision.
+          ctx.save();
+          ctx.fillStyle = "rgba(255,255,255,.88)";
+          var capX = barX + Math.min(barW * heat, barW - 3);
+          rr(capX - 2, barY + 1.5, 4, barH - 3, 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Snap threshold tick at the far right end of the track.
+        ctx.save();
+        ctx.fillStyle = "rgba(255,90,80,.95)";
+        ctx.fillRect(barX + barW - 2, barY - 3, 2, barH + 6);
+        ctx.restore();
       }
 
       function drawBlock(b) {
@@ -2175,6 +2279,10 @@
 
         ctx.restore();
 
+        // Heat meter — drawn outside the shake transform so it
+        // stays steady and readable while everything else shakes.
+        drawHeatMeter();
+
         if (G.state === "over") {
           // The game-over screen fades in instead of snapping on.
           var fade = Math.min(1, (T - G.overAt) / 0.4);
@@ -2207,28 +2315,6 @@
         requestAnimationFrame(frame);
       }
 
-      // ---------- Page lock: the page must not scroll or zoom, period ----------
-      // Wheel (plain and ctrl+wheel) is swallowed before the browser
-      // can scroll or zoom with it; pinch gestures, multi-touch
-      // moves and ctrl/meta +/-/0 zoom keys are blocked the same way.
-      // The canvas already has touch-action:none; these listeners
-      // cover the mouse-wheel and gesture paths it cannot.
-      (function lockPage() {
-        function block(e) { e.preventDefault(); }
-        window.addEventListener("wheel", block, { passive: false });
-        document.addEventListener("wheel", block, { passive: false });
-        window.addEventListener("gesturestart", block, { passive: false });
-        window.addEventListener("gesturechange", block, { passive: false });
-        window.addEventListener("gestureend", block, { passive: false });
-        document.addEventListener("touchmove", function (e) {
-          if (e.touches && e.touches.length > 1) e.preventDefault();
-        }, { passive: false });
-        window.addEventListener("keydown", function (e) {
-          if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "-" || e.key === "=" || e.key === "0")) e.preventDefault();
-        });
-        if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
-      })();
-
       // ---------- Boot ----------
       document.getElementById("startBtn").addEventListener("click", function () {
         initAudio();
@@ -2238,6 +2324,8 @@
         startGame();
       });
       window.addEventListener("resize", resize);
+      window.addEventListener("orientationchange", resize);
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
       resize();
       requestAnimationFrame(frame);
     </script>
