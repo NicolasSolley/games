@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Blue Dot</title>
@@ -20,18 +20,34 @@
         --icon-red: rgba(160, 8, 44, 0.45);
       }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-      html, body { height: 100%; }
+      /* PAGE LOCK: the page itself never scrolls, zooms or moves.
+         The game fills the window; resizing or zooming the browser
+         only re-letterboxes the stage, never the playfield. */
+      html, body {
+        height: 100%;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
       body {
+        position: fixed;
+        inset: 0;
+        width: 100%;
         margin: 0;
-        background: #0b0b0e;
+        background: #050507;
         font-family: "Baloo 2", "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif;
         overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
       #stage {
         position: relative;
-        width: min(100vw, 480px);
-        height: 100dvh;
-        margin: 0 auto;
+        /* Size is set by resize(): the fixed logical playfield
+           (400 x 864) scaled to fit, centred on the body's
+           letterbox/pillarbox background. */
+        flex: none;
+        margin: 0;
         background: var(--red);
         overflow: hidden;
         touch-action: none;
@@ -170,19 +186,36 @@
 
       var RED = "#ff224c", CREAM = "#ffe6a4", BLUE = "#1784f3", TEAL = "#00c999";
 
-      var W = 0, H = 0, DPR = 1, SX = 1, SY = 1;
+      // ============ fixed logical playfield ============
+      // Gameplay runs in FIXED logical units, decoupled from the
+      // window: 400 x 864, the phone feel the game was tuned on
+      // (SX = 1, SY = 1.2 — within ~2% of the old live values on a
+      // 390x844 phone, where SX was 0.975 and SY was 1.17). Every
+      // speed, distance, size and difficulty value in the game is
+      // derived from W/H/SX/SY, so with these frozen, resizing the
+      // window, zooming the browser, or opening on a big desktop
+      // monitor can never change how fast anything moves.
+      // resize() below only recomputes the DISPLAY scale — the
+      // letterbox/pillarbox fit — never the logical units. DPR
+      // only sets the canvas backing resolution, never logic.
+      var W = 400, H = 864, DPR = 1, SX = 1, SY = 1.2;
+      var viewScale = 1; // display-only: logical px -> screen px
 
       function resize() {
-        var r = stage.getBoundingClientRect();
-        W = r.width; H = r.height;
+        var vw = window.innerWidth || W, vh = window.innerHeight || H;
+        viewScale = Math.min(vw / W, vh / H);
+        if (!(viewScale > 0)) viewScale = 1;
         DPR = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.round(W * DPR);
-        canvas.height = Math.round(H * DPR);
-        canvas.style.width = W + "px";
-        canvas.style.height = H + "px";
-        SX = W / 400; SY = H / 720;
-        dot.x = clamp(dot.x, 0, W);
-        dragTarget = clamp(dragTarget, 0, W);
+        var dw = Math.max(1, Math.round(W * viewScale));
+        var dh = Math.max(1, Math.round(H * viewScale));
+        stage.style.width = dw + "px";
+        stage.style.height = dh + "px";
+        canvas.width = Math.max(1, Math.round(W * viewScale * DPR));
+        canvas.height = Math.max(1, Math.round(H * viewScale * DPR));
+        canvas.style.width = dw + "px";
+        canvas.style.height = dh + "px";
+        // W/H/SX/SY are fixed constants: nothing here may touch
+        // them, the dot, or the world. A resize only re-letterboxes.
       }
 
       function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -2789,7 +2822,7 @@
       }
 
       function render() {
-        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        ctx.setTransform(DPR * viewScale, 0, 0, DPR * viewScale, 0, 0);
         ctx.fillStyle = RED;
         ctx.fillRect(0, 0, W, H);
 
@@ -3180,7 +3213,9 @@
         if (state !== "playing" && state !== "ready") return;
         if (e.target.closest("button")) return;
         dragId = e.pointerId;
-        dragStartX = e.clientX;
+        // Pointer coords are screen px; the stage is the letterboxed
+        // logical playfield, so map into logical units.
+        dragStartX = (e.clientX - stage.getBoundingClientRect().left) / viewScale;
         dragDotStart = dot.x;
         dragTarget = dot.x;
         holding = true;
@@ -3191,7 +3226,9 @@
       });
       stage.addEventListener("pointermove", function (e) {
         if (dragId !== e.pointerId || state !== "playing") return;
-        dragTarget = clamp(dragDotStart + (e.clientX - dragStartX) * 1.2, dot.r * 0.4, W - dot.r * 0.4);
+        var pr = stage.getBoundingClientRect();
+        var px = (e.clientX - pr.left) / viewScale;
+        dragTarget = clamp(dragDotStart + (px - dragStartX) * 1.2, dot.r * 0.4, W - dot.r * 0.4);
       });
       function endDrag(e) {
         if (dragId === e.pointerId) { dragId = null; holding = false; }
@@ -3213,6 +3250,20 @@
       window.addEventListener("keyup", function (e) {
         if (e.key === "ArrowLeft" && keyDir === -1) keyDir = 0;
         if (e.key === "ArrowRight" && keyDir === 1) keyDir = 0;
+      });
+
+      // ============================== page lock ==============================
+      // The mouse wheel must never scroll or zoom this page (a plain
+      // wheel scrolls, ctrl+wheel zooms), pinch gestures must never
+      // zoom it, and ctrl/cmd + +/-/0 must never zoom it either.
+      // The game fills the window and nothing on the page moves.
+      window.addEventListener("wheel", function (e) { e.preventDefault(); }, { passive: false });
+      window.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+      window.addEventListener("gesturechange", function (e) { e.preventDefault(); });
+      window.addEventListener("gestureend", function (e) { e.preventDefault(); });
+      document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+      window.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_" || e.key === "0")) e.preventDefault();
       });
 
       // No pause menu: if the tab is hidden mid-run the song waits,
@@ -3289,6 +3340,7 @@
       }
 
       window.addEventListener("resize", resize);
+      if (window.visualViewport) window.visualViewport.addEventListener("resize", resize);
       resize();
       resetWorld();
       requestAnimationFrame(frame);
