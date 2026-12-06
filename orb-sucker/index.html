@@ -203,30 +203,33 @@
         background:radial-gradient(ellipse at center, rgba(255,30,60,.20) 0%, rgba(205,10,42,.36) 68%, rgba(150,0,28,.52) 100%);
       }
 
-      /* heart break — a big red heart fills the middle of the
-         screen on a red hit, cracks down a jagged middle, and the
-         two halves split, tilt, and drop apart as it fades. The
-         halves are one heart SVG clipped by complementary jagged
-         polygons, so the crack edges line up exactly at rest. */
+      /* heart break — a small red heart sits just above the
+         circle (where the old "-1" floated) on a red hit, cracks
+         down a jagged middle, and the two halves split, tilt, and
+         drop apart quickly as it fades. The halves are one heart
+         SVG clipped by complementary jagged polygons, so the crack
+         edges line up exactly at rest. JS positions the element
+         over the vortex on each hit (see showHeartBreak). */
       #heartbreak{
-        position:absolute; inset:0; z-index:8; pointer-events:none; opacity:0;
-        display:flex; align-items:center; justify-content:center;
+        position:absolute; left:50%; top:50%; width:58px; height:58px;
+        z-index:8; pointer-events:none; opacity:0;
+        transform:translate(-50%,-135%);
       }
       #heartbreak .hb-heart{
-        position:relative; width:min(60vmin,340px); height:min(60vmin,340px);
-        filter:drop-shadow(0 0 34px rgba(255,40,70,.8)) drop-shadow(0 10px 22px rgba(0,0,0,.5));
+        position:relative; width:100%; height:100%;
+        filter:drop-shadow(0 0 10px rgba(255,40,70,.75)) drop-shadow(0 4px 8px rgba(0,0,0,.45));
       }
       .hb-half{ position:absolute; inset:0; width:100%; height:100%; display:block; }
       .hb-left{ clip-path:polygon(0 0, 57% 0, 47% 20%, 57% 38%, 45% 56%, 55% 76%, 49% 100%, 0 100%); }
       .hb-right{ clip-path:polygon(57% 0, 100% 0, 100% 100%, 49% 100%, 55% 76%, 45% 56%, 57% 38%, 47% 20%); }
-      #heartbreak.show{ animation:hbFade 1.05s ease-out forwards; }
-      #heartbreak.show .hb-heart{ animation:hbImpact 1.05s ease-out forwards; }
-      #heartbreak.show .hb-left{ animation:hbLeft 1.05s cubic-bezier(.25,.7,.35,1) forwards; }
-      #heartbreak.show .hb-right{ animation:hbRight 1.05s cubic-bezier(.25,.7,.35,1) forwards; }
-      @keyframes hbFade{ 0%{opacity:0} 7%{opacity:1} 58%{opacity:1} 100%{opacity:0} }
-      @keyframes hbImpact{ 0%{transform:scale(.72)} 14%{transform:scale(1.06)} 26%{transform:scale(1)} 100%{transform:scale(1.04)} }
-      @keyframes hbLeft{ 0%,24%{transform:translate(0,0) rotate(0deg)} 48%{transform:translate(-3.5%,1.5%) rotate(-6deg)} 100%{transform:translate(-17%,15%) rotate(-21deg)} }
-      @keyframes hbRight{ 0%,24%{transform:translate(0,0) rotate(0deg)} 48%{transform:translate(3.5%,1.5%) rotate(6deg)} 100%{transform:translate(17%,15%) rotate(21deg)} }
+      #heartbreak.show{ animation:hbFade .6s ease-out forwards; }
+      #heartbreak.show .hb-heart{ animation:hbImpact .6s ease-out forwards; }
+      #heartbreak.show .hb-left{ animation:hbLeft .6s cubic-bezier(.25,.7,.35,1) forwards; }
+      #heartbreak.show .hb-right{ animation:hbRight .6s cubic-bezier(.25,.7,.35,1) forwards; }
+      @keyframes hbFade{ 0%{opacity:0} 10%{opacity:1} 68%{opacity:1} 100%{opacity:0} }
+      @keyframes hbImpact{ 0%{transform:scale(.7)} 18%{transform:scale(1.08)} 32%{transform:scale(1)} 100%{transform:scale(1.02)} }
+      @keyframes hbLeft{ 0%,18%{transform:translate(0,0) rotate(0deg)} 42%{transform:translate(-6%,2%) rotate(-8deg)} 100%{transform:translate(-30%,24%) rotate(-24deg)} }
+      @keyframes hbRight{ 0%,18%{transform:translate(0,0) rotate(0deg)} 42%{transform:translate(6%,2%) rotate(8deg)} 100%{transform:translate(30%,24%) rotate(24deg)} }
       @media (prefers-reduced-motion: reduce){
         #heartbreak.show .hb-left{ animation-name:hbFade; }
         #heartbreak.show .hb-right{ animation-name:hbFade; }
@@ -322,8 +325,8 @@
       <div id="flash"></div>
       <div id="haze"></div>
 
-      <!-- HEART BREAK — hidden until a red hit: a big red heart
-           cracks in two over the whole screen (see showHeartBreak) -->
+      <!-- HEART BREAK — hidden until a red hit: a small red heart
+           cracks in two just above the circle (see showHeartBreak) -->
       <div id="heartbreak" aria-hidden="true">
         <div class="hb-heart">
           <svg class="hb-half hb-left" viewBox="0 0 24 24"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.3.9 4.4 2.4C13.1 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="#ff3355"/></svg>
@@ -1347,16 +1350,32 @@
       var hazeEl = document.getElementById('haze');
       var heartbreakEl = document.getElementById('heartbreak');
       var heartbreakTimer = null;
-      // A red hit, shown not told: the big heart cracks in two over
-      // the whole screen while a red haze floods in and drains away
-      // slowly. Restart-safe: re-adding the class after a reflow
-      // replays the crack from the top if hits ever chain.
+      // A red hit, shown not told: a small heart cracks in two
+      // quickly just above the circle — right where the old "-1"
+      // floater used to appear — while a red haze floods in and
+      // drains away slowly. Restart-safe: re-adding the class after
+      // a reflow replays the crack from the top if hits ever chain.
       function showHeartBreak(){
+        // Position the small heart above the circle: project the
+        // vortex's world position to screen space (same projection
+        // the floaters use) and anchor the element there; the CSS
+        // translate(-50%,-135%) lifts it clear of the circle itself.
+        try{
+          var pv = new THREE.Vector3();
+          pv.copy(vortexPos); pv.y += 0.7;
+          pv.project(camera);
+          var sx = (pv.x * 0.5 + 0.5) * window.innerWidth;
+          var sy = (-pv.y * 0.5 + 0.5) * window.innerHeight;
+          sx = Math.max(34, Math.min(window.innerWidth - 34, sx));
+          sy = Math.max(76, Math.min(window.innerHeight - 20, sy));
+          heartbreakEl.style.left = sx.toFixed(1) + 'px';
+          heartbreakEl.style.top = sy.toFixed(1) + 'px';
+        }catch(e){}
         heartbreakEl.classList.remove('show');
         void heartbreakEl.offsetWidth; // restart the CSS animation
         heartbreakEl.classList.add('show');
         if(heartbreakTimer) clearTimeout(heartbreakTimer);
-        heartbreakTimer = setTimeout(function(){ heartbreakEl.classList.remove('show'); }, 1100);
+        heartbreakTimer = setTimeout(function(){ heartbreakEl.classList.remove('show'); }, 650);
         hazeEl.style.transition = 'none'; hazeEl.style.opacity = '1';
         requestAnimationFrame(function(){
           requestAnimationFrame(function(){
@@ -1744,7 +1763,8 @@
         holding = false;
         lockout = 0.85;
         // no more "POPPED! -1 HEART" text: the lost heart is shown
-        // breaking across the whole screen, under a red haze
+        // as a small heart breaking quickly just above the circle,
+        // under a red haze
         showHeartBreak();
         if(hearts <= 0){
           burst(vortexPos, 0xff2233, 90, 7, 1.2, 2, 1);
