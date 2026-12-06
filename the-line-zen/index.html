@@ -1840,6 +1840,54 @@
         }
         return score;
       }
+      // Penetration against IMMOVABLE things only: the path
+      // walls, the stage edges, wall spikes, the cannon and
+      // spinner hubs. (Spinner arms are excluded, same as in
+      // overlapScore — they sweep, so a resting body can't be
+      // blamed for where an arm happens to be.) This is the
+      // score a relocation must never make WORSE: a move that
+      // trades a dot overlap for a wall overlap is exactly how
+      // a triangle pinned in a corner used to get teleported
+      // clean through the wall and out the other side.
+      function staticOverlap(o) {
+        var score = 0, i, hit;
+        if (o.kind === "tri") {
+          var verts = triVerts(o), minX = Infinity, maxX = -Infinity;
+          for (i = 0; i < verts.length; i++) {
+            if (verts[i].x < minX) minX = verts[i].x;
+            if (verts[i].x > maxX) maxX = verts[i].x;
+            var pp = pathPushForPoint(verts[i].x, verts[i].y, 1.5 * SX);
+            if (pp) score += pp.depth;
+          }
+          if (minX < 0) score += -minX;
+          if (maxX > W) score += maxX - W;
+          for (i = 0; i < spikes.length; i++) {
+            if (Math.abs(spikes[i].y - o.y) > boundRadius(o) + 130 * SY) continue;
+            hit = polyPolyHit(triVerts(o), spikeVerts(spikes[i])); if (hit) score += hit.depth;
+          }
+        } else {
+          var r = o.r || 9 * SX;
+          var pc = pathPushForPoint(o.x, o.y, r);
+          if (pc) score += pc.depth;
+          if (o.x < r) score += r - o.x;
+          if (o.x > W - r) score += o.x - (W - r);
+          for (i = 0; i < spikes.length; i++) {
+            if (Math.abs(spikes[i].y - o.y) > r + 130 * SY) continue;
+            hit = circlePolyHit(o.x, o.y, r, spikeVerts(spikes[i])); if (hit) score += hit.depth;
+          }
+        }
+        if (launcher && Math.abs(launcher.y - o.y) < boundRadius(o) + 60 * SY) {
+          if (o.kind === "tri") { hit = circlePolyHit(launcher.x, launcher.y, 20 * SX, triVerts(o)); if (hit) score += hit.depth; }
+          else { hit = bodyHit(o, { x: launcher.x, y: launcher.y, r: 20 * SX }); if (hit) score += hit.depth; }
+        }
+        for (i = 0; i < spinners.length; i++) {
+          var sn2 = spinners[i];
+          if (Math.abs(sn2.y - o.y) > sn2.armR + boundRadius(o) + 30 * SY) continue;
+          if (o.kind === "tri") { hit = circlePolyHit(sn2.x, sn2.y, sn2.hubR, triVerts(o)); if (hit) score += hit.depth; }
+          else { hit = bodyHit(o, { x: sn2.x, y: sn2.y, r: sn2.hubR }); if (hit) score += hit.depth; }
+        }
+        return score;
+      }
       // A body wedged between blockers (dot + wall, dot + another
       // shape, shape + red circle, any combination) can never be
       // freed by the pairwise solver alone: each constraint pushes
@@ -1855,19 +1903,38 @@
       // the same minimum instead of the opposite push — so the
       // body settles and slides out along the blocker as the dot
       // keeps moving, instead of buzzing in place.
+      //
+      // CORNER RULE (Nick): a body shoved into a corner must STAY
+      // in the corner. The old search scored candidates on TOTAL
+      // overlap only, so a spot on the far side of the wall — or
+      // past the dot — could win by trading a big dot overlap for
+      // a smaller wall overlap, and the body teleported clean out
+      // of the corner. Two guards now: (1) a candidate is only
+      // accepted if it does not increase the body's overlap with
+      // IMMOVABLE things (staticOverlap) — it may slide along a
+      // wall, never sink into or cross one — and (2) the search
+      // steps are capped to a short slide, so a candidate can
+      // never leap across the dot or out of a pocket in one
+      // frame. A genuinely pinned body finds no improving
+      // candidate at all: it stays exactly where it is, frozen,
+      // stuck against the wall — and the hard-block pass below
+      // stops the dot at its border, so the player has to steer
+      // around it.
       function tryUnwedge(o) {
         var s0 = overlapScore(o);
         if (s0 <= 0.25) { o._touch = s0 > 0.02; return; }
         o._touch = true;
+        var sStat0 = staticOverlap(o);
         var ox = o.x, oy = o.y, od = o.drot || 0;
         var pa = pathAtY(o.y);
         var toCentre = pa ? Math.sign(pa.x - o.x) || 1 : 1;
-        var mags = [Math.max(4 * SX, s0 * 0.8), Math.max(8 * SX, s0 * 1.6)];
+        var mags = [clamp(s0 * 0.8, 3 * SX, 7 * SX), clamp(s0 * 1.4, 5 * SX, 12 * SX)];
         var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [toCentre, 0.35], [-toCentre, 0.35], [0.7, 0.7], [-0.7, 0.7]];
         var bestScore = s0, bestX = ox, bestY = oy, bestD = od;
         for (var mi = 0; mi < mags.length; mi++) {
           for (var di = 0; di < dirs.length; di++) {
             o.x = ox + dirs[di][0] * mags[mi]; o.y = oy + dirs[di][1] * mags[mi];
+            if (staticOverlap(o) > sStat0 + 0.25) continue;
             var sc = overlapScore(o);
             if (sc < bestScore - 0.05) { bestScore = sc; bestX = o.x; bestY = o.y; bestD = o.drot || 0; }
           }
@@ -1878,6 +1945,7 @@
           var cands = [od + (target - od) * 0.5, target];
           for (var ci2 = 0; ci2 < cands.length; ci2++) {
             o.x = bestX; o.y = bestY; o.drot = cands[ci2];
+            if (staticOverlap(o) > sStat0 + 0.25) continue;
             var sc2 = overlapScore(o);
             if (sc2 < bestScore - 0.05) { bestScore = sc2; bestD = cands[ci2]; }
           }
@@ -2227,7 +2295,20 @@
             if (Math.abs(d.y - py) > boundRadius(d) + dot.r + 4) continue;
             if (Math.abs(d.x - px) > boundRadius(d) + dot.r + 4) continue;
             var hbProxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
+            // Shove the shape out of the dot — UNLESS the shove
+            // would bury it deeper into something immovable (a
+            // wall, the stage edge, a spike, the cannon, a hub).
+            // A shape pinned in a corner has nowhere to go:
+            // burying it in the wall is what let the next wall
+            // pass fling it back out, glitching it out of the
+            // corner entirely. In that case the shove is undone,
+            // the shape stays exactly where it is — stuck against
+            // the wall — and the dot gives way below instead: it
+            // stops at the shape's border and the player steers
+            // around it.
+            var hbSX = d.x, hbSY = d.y, hbStat = staticOverlap(d);
             resolvePair(hbProxy, d, 0, 1 / bodyMass(d), 0.1, false);
+            if (staticOverlap(d) > hbStat + 0.25) { d.x = hbSX; d.y = hbSY; }
             var hbHit = bodyHit({ x: px, y: py, r: dot.r }, d);
             if (hbHit) {
               dot.x -= hbHit.nx * hbHit.depth;
