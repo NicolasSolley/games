@@ -302,6 +302,37 @@
         return { x: x, y: cy + dy };
       }
 
+      // Slingshot aim, shared by the launch and the dotted guide so they
+      // always agree. The shot flies OPPOSITE the drag vector from the
+      // string's centre: drag down-left to shoot up-right, drag down-right
+      // to shoot up-left, drag straight down to shoot straight up.
+      // The sideways part of the drag is amplified (×1.55) and the angle
+      // is allowed out to 82° from vertical — nearly horizontal — so a
+      // diagonal or mostly-sideways drag fires hard to the side instead
+      // of only ever going up. A shallow side drag (small dy, big dx)
+      // still counts: power comes from the full drag length, not just
+      // how far down the finger went.
+      function getAim() {
+        var cy = stringY();
+        var dx = G.pullX - W / 2;
+        var dy = G.pullY - cy;
+        var len = Math.sqrt(dx * dx + dy * dy);
+        if (len < 1) return { ux: 0, uy: -1, len: 0, t: 0 };
+        var adx = dx * 1.55;
+        var alen = Math.sqrt(adx * adx + dy * dy);
+        var ux = -adx / alen;
+        var uy = -dy / alen;
+        // Clamp to 82° from vertical so even a pure sideways drag keeps
+        // a slight upward tilt and the balls still climb into the field.
+        var maxSin = Math.sin(82 * Math.PI / 180);
+        if (Math.abs(ux) > maxSin) {
+          ux = ux > 0 ? maxSin : -maxSin;
+          uy = -Math.sqrt(1 - ux * ux);
+        }
+        if (uy > -0.05) uy = -0.05;
+        return { ux: ux, uy: uy, len: len, t: Math.min(len / maxPull(), 1) };
+      }
+
       canvas.addEventListener("pointerdown", function (e) {
         e.preventDefault();
         if (AC && AC.resume) AC.resume();
@@ -326,10 +357,11 @@
         G.pulling = false;
         stopCreak();
         if (G.state !== "play") return;
-        var cy = stringY();
-        var pull = G.pullY - cy;
-        if (pull < 26) return; // too weak: string just settles back
-        launchVolley(pull);
+        // Power is the full drag length — a sideways drag fires too,
+        // not only a straight-down one.
+        var aim = getAim();
+        if (aim.len < 30) return; // too weak: string just settles back
+        launchVolley(aim.len);
       }
       canvas.addEventListener("pointerup", endPull);
       canvas.addEventListener("pointercancel", function () { G.pulling = false; stopCreak(); });
@@ -339,14 +371,12 @@
       // instantly resting on the string again — pull, release, repeat,
       // no cooldown, no re-nock.
       function launchVolley(pull) {
-        // Angle from the grab point: pulling at screen center fires straight
-        // up; pulling toward an edge tilts the shot toward the middle, like
-        // a slingshot notch snapping back to rest.
-        var off = (G.pullX - W / 2) / (W / 2); // -1 .. 1
-        var maxSin = Math.sin(62 * Math.PI / 180);
-        var ux = -off * maxSin;
-        var uy = -Math.sqrt(1 - ux * ux);
-        var t = Math.min(pull / maxPull(), 1);
+        // Direction from the slingshot aim (see getAim): opposite the
+        // drag, amplified sideways, up to 82° from vertical.
+        var aim = getAim();
+        var ux = aim.ux;
+        var uy = aim.uy;
+        var t = aim.t;
         var speed = (540 + 460 * t) * Math.max(0.8, Math.min(W, H) / 390);
         var baseAng = Math.atan2(uy, ux);
         var spread = 8 * Math.PI / 180;
@@ -356,9 +386,17 @@
           var k = i - (VOLLEY - 1) / 2; // -1, 0, 1
           var ang = baseAng + k * spread;
           var sp = speed * (1 - Math.abs(k) * 0.03);
+          var bvx = Math.cos(ang) * sp, bvy = Math.sin(ang) * sp;
+          // Fan spread on a near-horizontal shot could leave one ball
+          // perfectly level — it would bounce wall-to-wall forever and
+          // never leave. Keep every ball climbing at least slightly.
+          if (bvy > -0.07 * sp) {
+            bvy = -0.07 * sp;
+            bvx = (bvx < 0 ? -1 : 1) * Math.sqrt(Math.max(sp * sp - bvy * bvy, 0));
+          }
           G.balls.push({
             x: G.pullX + k * r * 1.5, y: G.pullY,
-            vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+            vx: bvx, vy: bvy,
             trail: []
           });
         }
@@ -541,13 +579,10 @@
       }
 
       function drawAimGuide() {
-        var cy = stringY();
-        var pull = G.pullY - cy;
-        if (pull < 26) return;
-        var off = (G.pullX - W / 2) / (W / 2);
-        var maxSin = Math.sin(62 * Math.PI / 180);
-        var ux = -off * maxSin;
-        var uy = -Math.sqrt(1 - ux * ux);
+        var aim = getAim();
+        if (aim.len < 30) return;
+        var ux = aim.ux;
+        var uy = aim.uy;
         var x = G.pullX, y = G.pullY;
         var step = 17, total = 15;
         ctx.fillStyle = "rgba(255,255,255,.8)";
