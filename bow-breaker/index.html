@@ -331,6 +331,8 @@
         pulling: false,
         pullT: 0,              // seconds since the current pull started (snap-in animation)
         pullX: 0, pullY: 0,
+        grabX: 0, grabY: 0,    // where the current grab started (travel is measured from here)
+        fingerX: 0, fingerY: 0, // latest finger position during the current grab
         restCx: 0,             // centre of the staged volley on the string
         powerT: 0,             // seconds left on the triple-ball power-up
         missileT: 0,           // seconds left on the missile power-up
@@ -685,19 +687,25 @@
       }
 
       // ---------- Input ----------
-      // You shoot by dragging the STRING itself. A pull only starts
-      // when the finger lands on (or right next to) the string line,
-      // and the notch is pinned exactly under the finger for the whole
-      // drag: pull down from the middle and the middle of the string
-      // comes down. (The previous build measured the pull as finger
-      // TRAVEL from wherever the touch landed, with the notch starting
-      // from the staged volley spot — grab a little off that spot, or
-      // with the volley staged off to one side, and the string looked
-      // like it was being pulled down from the side even when the
-      // finger was in the middle. Pinning the notch to the finger is
-      // the fix.) A touch that lands away from the string does
-      // nothing — no more grabbing the bow from anywhere on screen.
-      var GRAB_BAND = 58; // px above/below the string line that still counts as grabbing it
+      // You shoot by dragging the STRING. The notch is pinned exactly
+      // under the finger for the whole drag: pull down from the middle
+      // and the middle of the string comes down. (The previous build
+      // measured the pull as finger TRAVEL from wherever the touch
+      // landed, with the notch starting from the staged volley spot —
+      // grab a little off that spot, or with the volley staged off to
+      // one side, and the string looked like it was being pulled down
+      // from the side even when the finger was in the middle. Pinning
+      // the notch to the finger is the fix.)
+      //
+      // The grab zone is deliberately generous BELOW the string: a
+      // touch only has to land in the lower part of the screen — from
+      // a little above the string line all the way down to the bottom
+      // edge — and it counts as grabbing the string. Missing the line
+      // itself by a finger's width (or three) no longer means a dead
+      // touch: the string snaps to the finger and pulls from there,
+      // so it's just grab, pull back, and go. Only touches up in the
+      // playfield, well above the string, do nothing.
+      var GRAB_ABOVE = 72; // px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
       function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
 
       // Notch position for a finger at (px, py): directly under the
@@ -748,11 +756,14 @@
         if (G.state === "over") { startGame(); return; }
         if (G.state !== "play") return;
         var p = pointerPos(e);
-        // The drag has to start ON the string — a touch elsewhere on
-        // the screen is not a grab and starts nothing.
-        if (Math.abs(p.y - stringY()) > GRAB_BAND) return;
+        // The drag has to start in the grab zone: anywhere from just
+        // above the string line down to the bottom of the screen. A
+        // touch up in the playfield is not a grab and starts nothing.
+        if (p.y < stringY() - GRAB_ABOVE) return;
         G.pulling = true;
         G.pullT = 0; // the volley snaps into the notch from here
+        G.grabX = p.x; G.grabY = p.y;
+        G.fingerX = p.x; G.fingerY = p.y;
         // The notch starts exactly where the finger grabbed the
         // string and tracks the finger from there.
         var n = notchFromFinger(p.x, p.y);
@@ -764,6 +775,7 @@
         if (!G.pulling) return;
         e.preventDefault();
         var p = pointerPos(e);
+        G.fingerX = p.x; G.fingerY = p.y;
         var c = notchFromFinger(p.x, p.y);
         G.pullX = c.x; G.pullY = c.y;
       });
@@ -776,14 +788,23 @@
       // appear once the pull is a real one too.
       var MIN_PULL = 56; // total finger travel needed to fire
       var MIN_DROP = 22; // downward string travel needed to fire
+      var MIN_TRAVEL = 30; // the finger itself must move at least this far from where it grabbed
       function pullIsReal() {
         var aim = getAim();
         var drop = G.pullY - stringY();
-        return aim.len >= MIN_PULL && drop >= MIN_DROP;
+        // The travel check is what keeps the wide grab zone honest:
+        // a touch that lands deep below the string already sits at a
+        // big pull depth, so depth alone can't tell a real drag from
+        // a plain tap down there. A tap doesn't move — no travel, no
+        // shot — while any genuine pull-and-release clears it easily.
+        var tdx = G.fingerX - G.grabX, tdy = G.fingerY - G.grabY;
+        var travel = Math.sqrt(tdx * tdx + tdy * tdy);
+        return aim.len >= MIN_PULL && drop >= MIN_DROP && travel >= MIN_TRAVEL;
       }
 
       function endPull(e) {
         if (!G.pulling) return;
+        if (e && e.clientX != null) { G.fingerX = e.clientX; G.fingerY = e.clientY; }
         // Snapshot where the resting balls are BEFORE letting go — by
         // release they've snapped into the notch cluster, so the volley
         // launches from the notch itself.
