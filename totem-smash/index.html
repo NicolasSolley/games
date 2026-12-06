@@ -55,28 +55,19 @@
   .pad:active { transform: translateY(3px); }
   .pad.flash { filter: brightness(1.45); }
 
-  /* ---------- Overlays ---------- */
-  .overlay {
-    position: absolute; inset: 0; z-index: 10;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 24px;
-    background: radial-gradient(ellipse at 50% 38%, rgba(20,40,20,.18), rgba(10,25,15,.55));
+  /* ---------- Death flash ---------- */
+  /* A red haze that washes over the whole screen the moment you die,
+     like the Orb Game's red hit — then the run restarts on its own. */
+  #deathFlash {
+    position: absolute; inset: 0; z-index: 8; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, rgba(255,40,25,.22) 0%, rgba(225,25,12,.55) 68%, rgba(165,5,0,.8) 100%);
+    opacity: 0;
   }
-  .overlay.hidden { display: none; }
-  .bigbtn {
-    pointer-events: auto; cursor: pointer;
-    font-family: inherit; font-size: 30px; font-weight: 900; letter-spacing: 3px; color: #fff;
-    -webkit-text-stroke: 1px #7a2d05; text-shadow: 0 2px 0 rgba(0,0,0,.35);
-    padding: 14px 52px; min-height: 60px;
-    background: linear-gradient(180deg, #ff8a3c, #f06414);
-    border: 3px solid #7a2d05; border-radius: 16px;
-    box-shadow: 0 6px 0 #7a2d05, inset 0 2px 0 rgba(255,255,255,.4);
-  }
-  .bigbtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #7a2d05; }
-  #overTitle {
-    margin: 0; font-size: clamp(40px, 11vw, 62px); font-weight: 900;
-    color: #ff5a2a; -webkit-text-stroke: 2px #4a0f02;
-    text-shadow: 0 5px 0 #4a0f02, 0 10px 20px rgba(0,0,0,.5); transform: rotate(-2deg);
+  #deathFlash.on { animation: deathFlash .6s ease-out; }
+  @keyframes deathFlash {
+    0% { opacity: 0; }
+    14% { opacity: 1; }
+    100% { opacity: 0; }
   }
   @media (prefers-color-scheme: dark) { body { background: #0a1c24; } }
 </style>
@@ -95,10 +86,7 @@
       <button class="pad" id="padR" aria-label="Chop right">TAP ▶</button>
     </div>
 
-    <div class="overlay hidden" id="overScreen">
-      <h2 id="overTitle">GAME OVER</h2>
-      <button class="bigbtn" id="againBtn" style="margin-top:22px">PLAY AGAIN</button>
-    </div>
+    <div id="deathFlash"></div>
   </div>
 </div>
 
@@ -109,7 +97,7 @@
   var ctx = canvas.getContext('2d');
   var stage = document.getElementById('stage');
   var scoreEl = document.getElementById('score');
-  var overScreen = document.getElementById('overScreen');
+  var deathFlash = document.getElementById('deathFlash');
   var padsEl = document.getElementById('pads');
 
   var W = 0, H = 0, DPR = 1;
@@ -194,9 +182,17 @@
   var runCount = 0;
 
   var FACES = 6;
+  // Wings get more common the higher you climb: the chance that a fresh
+  // level carries a wing rises with the score, from about 1 in 3 at the
+  // base up to about 3 in 4 deep into a run. The spacing rule in
+  // newSegment still applies on top of this — a winged level always
+  // forces the next one plain — so however frequent wings get, they
+  // never sit on two levels in a row.
+  function wingChance() {
+    return Math.min(0.75, 0.33 + score * 0.012);
+  }
   function randWing() {
-    var r = Math.random();
-    if (r < 0.42) return 0;
+    if (Math.random() >= wingChance()) return 0;
     return Math.random() < 0.5 ? -1 : 1;
   }
   function newSegment(safe, prevWing) {
@@ -208,6 +204,7 @@
   }
   function reset() {
     segments = [];
+    score = 0; // zeroed before generating so a fresh stack always starts at base wing odds
     for (var i = 0; i < VISIBLE + 3; i++) {
       var prevWing = segments.length ? segments[segments.length - 1].wing : 0;
       segments.push(newSegment(i < 3, prevWing));
@@ -261,8 +258,13 @@
     state = 'dead'; deadT = 0; shake = 14;
     thudSound();
     if (navigator.vibrate) navigator.vibrate([60, 40, 90]);
-    // simple game over, like the other games: no score, no best, just play again
-    setTimeout(function () { overScreen.classList.remove('hidden'); }, 650);
+    // Death feedback, like the Orb Game: a red haze flashes over the
+    // whole screen — then the run just starts over on its own, no
+    // game-over screen and no Play Again tap.
+    deathFlash.classList.remove('on');
+    void deathFlash.offsetWidth; // restart the flash animation even on back-to-back deaths
+    deathFlash.classList.add('on');
+    setTimeout(startGame, 800);
   }
 
   // chunk colors per face (light / base / accent), matching the segment art
@@ -845,7 +847,7 @@
   // tap anywhere on the field: left half chops left, right half chops right
   stage.addEventListener('pointerdown', function (e) {
     if (state !== 'playing') return;
-    if (e.target.closest('button') || e.target.closest('.overlay')) return;
+    if (e.target.closest('button')) return;
     if (!claimPointer(e)) return; // a touch is already active — ignore this finger
     var r = stage.getBoundingClientRect();
     press(e.clientX - r.left < r.width / 2 ? -1 : 1);
@@ -855,7 +857,6 @@
     if (e.repeat) return;
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); press(-1); }
     else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); press(1); }
-    else if ((e.key === ' ' || e.key === 'Enter') && state !== 'playing') { e.preventDefault(); startGame(); }
   });
   // stop pull-to-refresh / scroll on the game surface
   document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
@@ -869,9 +870,7 @@
     reset();
     scoreEl.classList.add('show'); // the score is the one HUD element now — up from the first frame
     state = 'playing';
-    overScreen.classList.add('hidden');
   }
-  document.getElementById('againBtn').addEventListener('click', startGame);
   startGame(); // open straight into the game — the first tap is the first chop
 })();
 </script>
