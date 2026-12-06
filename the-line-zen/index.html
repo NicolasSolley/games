@@ -348,7 +348,7 @@
       var recentTypes = [], lastChamberPattern = "";
 
       var dot = { x: 0, r: 12.5 };
-      var state = "title"; // title | playing | dying
+      var state = "title"; // title | playing | dying | ready
       var score = 0, best = 0, lastMilestone = 0;
       var holding = false, keyDir = 0;
       var dieTimer = 0;
@@ -1491,18 +1491,34 @@
         if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
       }
 
-      // No game-over screen: once the burst settles, a fresh run starts
-      // right away, like Orb Sucker.
+      // No game-over screen — but death no longer restarts the run on
+      // its own either. Once the burst settles, the world resets with
+      // the dot back at the start and then WAITS: nothing scrolls,
+      // nothing moves, and the song stays off until the player begins
+      // holding down again. The drag hint bar stays up the whole wait
+      // as the "hold to go" cue.
       function showGameOver() {
         best = Math.max(best, score);
-        beginRun();
+        resetWorld();
+        dragId = null;
+        holding = false;
+        state = "ready";
+        if (barTimer) { clearTimeout(barTimer); barTimer = null; }
+        dragBar.classList.add("on");
+      }
+
+      // The player has begun holding: the waiting run starts moving.
+      function resumeRun() {
+        state = "playing";
+        dragBar.classList.remove("on");
+        startMusic(true);
       }
 
       // ============================== input ==============================
       var dragId = null, dragStartX = 0, dragDotStart = 0, dragTarget = 0;
 
       stage.addEventListener("pointerdown", function (e) {
-        if (state !== "playing") return;
+        if (state !== "playing" && state !== "ready") return;
         if (e.target.closest("button")) return;
         dragId = e.pointerId;
         dragStartX = e.clientX;
@@ -1510,6 +1526,9 @@
         dragTarget = dot.x;
         holding = true;
         ensureAudio();
+        // After a death the world sits frozen at the start — this
+        // fresh hold is what sets the new run moving.
+        if (state === "ready") resumeRun();
       });
       stage.addEventListener("pointermove", function (e) {
         if (dragId !== e.pointerId || state !== "playing") return;
@@ -1526,7 +1545,10 @@
         else if (e.key === "ArrowRight") { keyDir = 1; ensureAudio(); }
         else if ((e.key === " " || e.key === "Enter")) {
           if (state === "title") startGame();
+          else if (state === "ready") resumeRun();
         }
+        // Holding an arrow after a death starts the waiting run too.
+        if (state === "ready" && keyDir !== 0) resumeRun();
         if (e.key.indexOf("Arrow") === 0) e.preventDefault();
       });
       window.addEventListener("keyup", function (e) {
