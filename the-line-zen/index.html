@@ -177,87 +177,132 @@
       // ============================== audio ==============================
       var audioCtx = null;
       var bgMusic = document.getElementById("bgMusic");
-      // The song is routed through a WebAudio gain node so each run
-      // can fade in gently — element.volume alone is ignored on iOS.
-      // If routing isn't possible, the fade falls back to ramping the
-      // element's own volume.
+      // The song NEVER starts at full volume. It is routed through a
+      // WebAudio gain node (element.volume alone is ignored on iOS),
+      // and the fade is driven from plain JS: the level starts at
+      // true silence, is forced to 0 BEFORE play() is ever called,
+      // and is then stepped up directly on a timer over ~4 seconds
+      // until it reaches full volume and plays normally. No WebAudio
+      // automation curves (setValueCurveAtTime / ramps) — those are
+      // what let the old build blast: the curve could be skipped or
+      // already elapsed by the time the element actually sounded,
+      // and stopping the song snapped the gain straight back to 1,
+      // so the next start (or a tab return mid-fade) came in loud
+      // out of nowhere. Directly assigning the gain value on a
+      // timer cannot be skipped, and stopping now leaves the level
+      // at 0, so nothing can ever sound before a fade raises it.
       var musicGain = null, musicSrcNode = null, musicFadeTimer = null;
+      var musicLevel = 0;      // current output level, 0..1
+      var musicFadeP = 0;      // fade progress, 0..1
+      var musicFadedIn = false;
+      var MUSIC_FADE_MS = 4000; // ~4s slow fade in, then normal volume
+      function applyMusicLevel(v) {
+        musicLevel = v;
+        if (musicGain) {
+          try { musicGain.gain.value = v; } catch (e) {}
+          try { bgMusic.volume = 1; } catch (e) {}
+        } else if (bgMusic) {
+          // No WebAudio routing available: ramp the element itself
+          // (works on desktop/Android; this is only a fallback).
+          try { bgMusic.volume = v; } catch (e) {}
+        }
+      }
       function musicOut() {
-        if (musicGain || !audioCtx || !bgMusic) return musicGain;
-        try {
-          musicSrcNode = audioCtx.createMediaElementSource(bgMusic);
-          musicGain = audioCtx.createGain();
-          // Start quiet — beginFade() ramps up from here, so the
-          // song can never blast before the fade is scheduled.
-          musicGain.gain.value = 0.03;
-          musicSrcNode.connect(musicGain);
-          musicGain.connect(audioCtx.destination);
-        } catch (e) { musicGain = null; }
+        if (!audioCtx || !bgMusic) return musicGain;
+        if (!musicSrcNode) {
+          try { musicSrcNode = audioCtx.createMediaElementSource(bgMusic); }
+          catch (e) { musicSrcNode = null; }
+        }
+        if (musicSrcNode && !musicGain) {
+          try {
+            musicGain = audioCtx.createGain();
+            // Born silent — only the fade timer may raise this.
+            musicGain.gain.value = musicLevel;
+            musicSrcNode.connect(musicGain);
+            musicGain.connect(audioCtx.destination);
+          } catch (e) { musicGain = null; }
+        }
         return musicGain;
       }
-      function beginFade() {
-        var FADE = 4.5; // seconds — quiet start, clearly audible within
-        // the first couple of seconds, full volume by ~4-5s in
-        var START = 0.03; // quiet at the start, but not silent
-        // Shared fade shape: starts at START, rises on a p^1.5 curve —
-        // gentle in the first moment (no blast), ~30% by 2s, ~55% by
-        // 3s, full at FADE.
-        function fadeCurve(p) { return START + (1 - START) * Math.pow(p, 1.5); }
-        if (musicGain && audioCtx) {
-          var t = audioCtx.currentTime;
-          musicGain.gain.cancelScheduledValues(t);
-          musicGain.gain.setValueAtTime(START, t);
-          try {
-            var N = 32, curve = new Float32Array(N);
-            for (var ci = 0; ci < N; ci++) curve[ci] = fadeCurve(ci / (N - 1));
-            musicGain.gain.setValueCurveAtTime(curve, t, FADE);
-          } catch (e) {
-            musicGain.gain.exponentialRampToValueAtTime(1, t + FADE);
-          }
-          return;
-        }
-        if (musicFadeTimer) clearInterval(musicFadeTimer);
-        try { bgMusic.volume = START; } catch (e) {}
-        var steps = 0, total = Math.round(FADE / 0.05);
-        musicFadeTimer = setInterval(function () {
-          steps++;
-          var p = Math.min(1, steps / total);
-          try { bgMusic.volume = fadeCurve(p); } catch (e) {}
-          if (steps >= total) { clearInterval(musicFadeTimer); musicFadeTimer = null; try { bgMusic.volume = 1; } catch (e) {} }
-        }, 50);
-      }
-      function cancelFade() {
+      function stopFadeTimer() {
         if (musicFadeTimer) { clearInterval(musicFadeTimer); musicFadeTimer = null; }
-        if (musicGain && audioCtx) {
-          var t = audioCtx.currentTime;
-          musicGain.gain.cancelScheduledValues(t);
-          musicGain.gain.setValueAtTime(1, t);
-        }
-        if (bgMusic) { try { bgMusic.volume = 1; } catch (e) {} }
+      }
+      function runFadeTimer() {
+        stopFadeTimer();
+        var last = performance.now();
+        musicFadeTimer = setInterval(function () {
+          var now = performance.now();
+          var dt = now - last; last = now;
+          musicFadeP = Math.min(1, musicFadeP + dt / MUSIC_FADE_MS);
+          // Gentle first moment, steady rise, full at the end:
+          // ~10% at 1s, ~30% at 2s, ~60% at 3s, 100% at 4s.
+          applyMusicLevel(Math.pow(musicFadeP, 1.7));
+          if (musicFadeP >= 1) {
+            stopFadeTimer();
+            applyMusicLevel(1);
+            musicFadedIn = true;
+          }
+        }, 40);
+      }
+      function beginFade() {
+        // A fresh fade always starts from silence.
+        musicFadeP = 0;
+        musicFadedIn = false;
+        applyMusicLevel(0);
+        runFadeTimer();
+      }
+      function resumeFade() {
+        // Playback resumed (e.g. back to the tab) before the fade
+        // finished: keep fading from where it left off instead of
+        // jumping straight to full volume.
+        if (musicFadedIn) { applyMusicLevel(1); return; }
+        applyMusicLevel(Math.pow(musicFadeP, 1.7));
+        runFadeTimer();
       }
       function startMusic(fromStart) {
         if (!bgMusic) return;
         ensureAudio();
         musicOut();
         try {
-          // A new run always starts the song from the very beginning —
-          // never resume mid-song — and fades in from quiet over the
-          // first few seconds instead of blasting at full volume.
-          // (Calling with no flag just resumes playback where it left
-          // off, e.g. returning to the tab.)
-          if (fromStart) { bgMusic.currentTime = 0; beginFade(); }
+          if (fromStart) {
+            // A new run always starts the song from the very
+            // beginning — never resume mid-song. Silence is forced
+            // FIRST, while the element is still paused, and only
+            // then does playback begin, so the first audible frame
+            // is already under the fade's control.
+            stopFadeTimer();
+            applyMusicLevel(0);
+            try { bgMusic.pause(); } catch (e) {}
+            bgMusic.currentTime = 0;
+            beginFade();
+          } else {
+            // Plain resume (returning to the tab): continue an
+            // unfinished fade, otherwise stay at full volume.
+            resumeFade();
+          }
           if (bgMusic.paused) { var p = bgMusic.play(); if (p && p.catch) p.catch(function () {}); }
         } catch (e) {}
       }
       function stopMusic() {
         if (!bgMusic) return;
-        cancelFade();
+        stopFadeTimer();
+        musicFadeP = 0;
+        musicFadedIn = false;
         try { bgMusic.pause(); bgMusic.currentTime = 0; } catch (e) {}
+        // Leave the level at silence — never reset it to full.
+        // The next start fades in from 0 like every other start.
+        applyMusicLevel(0);
       }
       function pauseMusic() {
         if (!bgMusic) return;
+        // Freeze the fade where it is; a later resume picks it
+        // back up via resumeFade() instead of blasting.
+        stopFadeTimer();
         try { bgMusic.pause(); } catch (e) {}
       }
+      // Park the element at silence from the moment the page loads,
+      // so there is no state in which it could sound at full volume.
+      try { bgMusic.volume = 0; } catch (e) {}
       function ensureAudio() {
         if (!audioCtx) {
           try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
