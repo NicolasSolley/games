@@ -70,7 +70,12 @@
         radial-gradient(circle at 68% 72%, #ff2fae 0%, #b04dff 55%, #3598ff 100%);
       box-shadow: 0 0 28px rgba(176, 77, 255, 0.45);
     }
-    .game-info { flex: 1 1 auto; min-width: 0; }
+    .game-art.bow {
+      background:
+        radial-gradient(circle at 32% 28%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 26%),
+        radial-gradient(circle at 68% 72%, #ffd23f 0%, #ff7a1a 55%, #ff2fae 100%);
+      box-shadow: 0 0 28px rgba(255, 122, 26, 0.45);
+    }
     .game-info h2 { font-size: 1.15rem; font-weight: 750; letter-spacing: -0.01em; }
     .game-info p { color: var(--ink-dim); margin-top: 2px; line-height: 1.35; font-size: 0.88rem; }
     .game-chev {
@@ -105,6 +110,14 @@
       <div class="game-info">
         <h2>Orb Sucker</h2>
         <p>Hold to pull shiny orbs in and absorb them. Let go to blast them back out.</p>
+      </div>
+      <span class="game-chev" aria-hidden="true">›</span>
+    </a>
+    <a class="game-card" href="bow-breaker/?v=6a28d7b8">
+      <div class="game-art bow" aria-hidden="true"></div>
+      <div class="game-info">
+        <h2>Bow Breaker</h2>
+        <p>Pull the bowstring back and launch balls at the blocks before they reach you.</p>
       </div>
       <span class="game-chev" aria-hidden="true">›</span>
     </a>
