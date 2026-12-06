@@ -680,64 +680,94 @@
         return Math.exp(-SNAP_D * t) *
           (G.snapDY * Math.cos(SNAP_W * t) + c * Math.sin(SNAP_W * t));
       }
-      function stringNotch() {
-        var cy = stringY();
-        if (G.pulling) return { x: G.pullX, y: G.pullY };
-        if (G.snapT < SNAP_LEN) {
-          // The wobble stays anchored where the string was let go — it
-          // does not slide back to the centre while it settles, so
-          // nothing drags the resting balls toward the middle either.
-          return { x: G.snapX, y: cy + snapDisp(G.snapT) };
-        }
-        return { x: W / 2, y: cy };
+      // The bounce SHAPE: displacement is spread along the whole band
+      // as one smooth standing wave — zero at the anchor pegs, swelling
+      // to full at the release point with a rounded crest (the shape's
+      // slope flattens to zero at the peak), so the band curves over
+      // the top of each swing instead of kinking into a pointed tent.
+      // The wave stays centred where the string was let go — it does
+      // not slide back to the middle while it settles.
+      function stringShape(x, cx) {
+        var u;
+        if (x <= cx) u = cx > 1 ? x / cx : 1;
+        else u = (W - cx) > 1 ? (W - x) / (W - cx) : 1;
+        var s = Math.sin(u * Math.PI / 2);
+        return Math.pow(s, 1.4);
+      }
+      // Displacement of the band at one point and moment: the spring's
+      // swing scaled by the wave shape, with points farther from the
+      // release point running a few frames behind it — so the crest
+      // rolls outward along the band like a real wave travelling
+      // through elastic, instead of the whole line flipping rigidly.
+      function bounceDisp(x, t) {
+        var lag = Math.abs(x - G.snapX) / Math.max(W, 1) * 0.09;
+        return snapDisp(t - lag) * stringShape(x, G.snapX);
       }
 
-      // Stroke the string at a given moment of the bounce. While the
-      // band is wobbling, points along its length follow the notch with
-      // a small lag that grows toward the anchors (which never move),
-      // so the snap travels outward as a ripple and the line curves
-      // like elastic instead of hinging as two rigid straight segments.
-      function strokeStringAt(time, notchX) {
-        var cy = stringY();
-        var N = 14, i, f, x, y;
+      // Stroke a sampled curve, joining the samples with quadratic arcs
+      // through their midpoints so the line itself is one continuous
+      // smooth curve — no corners anywhere along it.
+      function strokeCurve(pts) {
         ctx.beginPath();
-        // Left half: anchor (fixed) to notch.
-        for (i = 0; i <= N; i++) {
-          f = i / N;
-          x = f * notchX;
-          y = cy + snapDisp(time - (1 - f) * 0.045) * f;
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (var i = 1; i < pts.length - 1; i++) {
+          var mx = (pts[i].x + pts[i + 1].x) / 2;
+          var my = (pts[i].y + pts[i + 1].y) / 2;
+          ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
         }
-        // Right half: notch to anchor (fixed).
-        for (i = 1; i <= N; i++) {
-          f = i / N;
-          x = notchX + f * (W - notchX);
-          y = cy + snapDisp(time - f * 0.045) * (1 - f);
-          ctx.lineTo(x, y);
-        }
+        ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
         ctx.stroke();
+      }
+
+      // Sample the string's shape at a given moment of the bounce.
+      function strokeStringAt(time) {
+        var cy = stringY();
+        var N = 30, pts = [];
+        for (var i = 0; i <= N; i++) {
+          var x = (i / N) * W;
+          pts.push({ x: x, y: cy + bounceDisp(x, time) });
+        }
+        strokeCurve(pts);
       }
 
       function drawString() {
         var cy = stringY();
-        var notch = stringNotch();
         ctx.lineCap = "round";
+        ctx.lineJoin = "round";
         ctx.lineWidth = 3;
         // Trailing echoes: while the band bounces, two faint copies of
         // the string a few frames behind it sell the springy motion.
         if (!G.pulling && G.snapT < 0.6) {
           ctx.strokeStyle = "rgba(245,240,230,.10)";
-          strokeStringAt(G.snapT - 0.09, notch.x);
+          strokeStringAt(G.snapT - 0.09);
           ctx.strokeStyle = "rgba(245,240,230,.18)";
-          strokeStringAt(G.snapT - 0.045, notch.x);
+          strokeStringAt(G.snapT - 0.045);
         }
         ctx.strokeStyle = "#f5f0e6";
-        if (!G.pulling && G.snapT < SNAP_LEN) {
-          strokeStringAt(G.snapT, notch.x);
+        if (G.pulling) {
+          // Pulled: sample the V running to the grab point, then relax
+          // the samples with a couple of light smoothing passes — a
+          // straight ramp is untouched by the averaging, so only the
+          // notch corner rounds over and the band bends around the
+          // balls instead of creasing into a sharp point.
+          var N = 30, pts = [], i, x, y;
+          for (i = 0; i <= N; i++) {
+            x = (i / N) * W;
+            if (x <= G.pullX) y = G.pullX > 0 ? cy + (G.pullY - cy) * (x / G.pullX) : cy;
+            else y = (W - G.pullX) > 0 ? cy + (G.pullY - cy) * ((W - x) / (W - G.pullX)) : cy;
+            pts.push({ x: x, y: y });
+          }
+          for (var pass = 0; pass < 2; pass++) {
+            for (i = 1; i < pts.length - 1; i++) {
+              pts[i].y = (pts[i - 1].y + pts[i].y * 2 + pts[i + 1].y) / 4;
+            }
+          }
+          strokeCurve(pts);
+        } else if (G.snapT < SNAP_LEN) {
+          strokeStringAt(G.snapT);
         } else {
           ctx.beginPath();
           ctx.moveTo(0, cy);
-          ctx.lineTo(notch.x, notch.y);
           ctx.lineTo(W, cy);
           ctx.stroke();
         }
