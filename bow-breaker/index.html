@@ -24,22 +24,54 @@
       }
       #hud {
         position: fixed; top: 0; left: 0; right: 0;
+        height: 78px;
         display: none;
-        justify-content: space-between; align-items: center;
         padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 0 16px;
         pointer-events: none;
-        color: rgba(255,255,255,.88);
-        font-size: 13px; font-weight: 700;
-        letter-spacing: .14em;
+        color: rgba(255,255,255,.92);
         text-transform: uppercase;
+        z-index: 5;
+      }
+      #hudCenter {
+        position: absolute;
+        left: 50%;
+        top: calc(env(safe-area-inset-top, 0px) + 8px);
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        text-align: center;
+      }
+      #hudBlocks {
+        font-size: 34px;
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: .02em;
+        white-space: nowrap;
+        color: #fff;
+        text-shadow: 0 2px 14px rgba(0,0,0,.38);
       }
       #hudBest {
-        opacity: .72;
+        opacity: .78;
         font-size: 11px;
-        letter-spacing: .12em;
+        font-weight: 700;
+        letter-spacing: .16em;
         white-space: nowrap;
       }
-      #hudTime, #hudBlocks { white-space: nowrap; }
+      #hudTime {
+        position: absolute;
+        left: 16px;
+        top: calc(env(safe-area-inset-top, 0px) + 12px);
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: .12em;
+        white-space: nowrap;
+        opacity: .92;
+        background: rgba(18,8,38,.48);
+        padding: 6px 10px;
+        border-radius: 999px;
+      }
       #startScreen {
         position: fixed; inset: 0;
         display: flex; align-items: center; justify-content: center;
@@ -71,8 +103,10 @@
 
     <div id="hud">
       <span id="hudTime">0:00</span>
-      <span id="hudBest">BEST 0</span>
-      <span id="hudBlocks">0 destroyed</span>
+      <div id="hudCenter">
+        <span id="hudBlocks">0</span>
+        <span id="hudBest">BEST 0</span>
+      </div>
     </div>
 
     <div id="startScreen">
@@ -204,6 +238,13 @@
         noiseHit(0.06, 0.045, 900);
       }
       function sfxThwack(){ tone(170, 55, 0.14, "sine", 0.30); noiseHit(0.08, 0.16, 700); }
+      function sfxStringSnap() {
+        // The string snapping from spam: one sharp crack — a loud
+        // high noise burst with a fast sawtooth drop, over in ~0.15s.
+        if (!AC) return;
+        noiseHit(0.12, 0.35, 3200);
+        tone(880, 110, 0.14, "sawtooth", 0.16);
+      }
       function sfxSnap(power) {
         // Release: a big, bouncy elastic BOING — the sound of the
         // string itself springing back, pushed further this time so
@@ -368,7 +409,12 @@
         patGap: 0,             // unused now: structure sections stack directly, no filler rows
         shotTimes: [],         // timestamps (global clock T) of recent shots, for spam tracking
         spamMult: 1,           // current descent multiplier from spam punishment (1 = normal)
-        spamTarget: 1          // target multiplier the current fire rate is asking for
+        spamTarget: 1,         // target multiplier the current fire rate is asking for
+        lastShotAt: -99,       // global time of the last fired volley; string reset runs from here
+        heat: 0,               // 0..1 string heat; 1 = the string snaps
+        overheatedUntil: -99,  // global time the snap/restring lockout ends
+        snapAt: -99,           // global time the string snapped (restring progress runs from here)
+        steamT: 0              // timer for smoke puffs from the string
       };
 
       // ---------- Spam punishment: match the spam ----------
@@ -405,6 +451,75 @@
         } else if (G.spamMult > G.spamTarget) {
           G.spamMult = Math.max(G.spamTarget, G.spamMult - SPAM_FALL_RATE * dt);
         }
+        // While the string is snapped the descent multiplier is pinned at
+        // max, so the lockout is genuinely deadly. Heat only sheds while
+        // the string is whole; the moment a restring finishes, the fresh
+        // string starts at zero heat.
+        if (isOverheated()) {
+          G.spamMult = SPAM_MAX_MULT; G.spamTarget = SPAM_MAX_MULT;
+        } else {
+          G.heat = Math.max(0, G.heat - HEAT_DECAY * dt);
+          if (G.snapAt > -99) { G.heat = 0; G.snapAt = -99; }
+        }
+      }
+
+      // ---------- String cooldown + snap: the anti-spam bite ----------
+      // The old punishment only sped up the descent, and spamming still won.
+      // Now the string itself needs a short reset after every volley (0.3s at
+      // normal play, stretching to 0.7s at full spam), and sustained rapid fire
+      // builds heat: a swallowed release is proof of spamming, so each one
+      // adds a big chunk of heat, and fired volleys add a little while the
+      // spam multiplier is up. As heat climbs the string smokes, denser and
+      // denser — the warning. At max heat the STRING SNAPS in two: no firing
+      // at all while the broken ends slowly draw back together and the string
+      // reforms over 3 seconds, and the blocks keep descending at max speed
+      // the whole time. Measured play (~1 shot/sec) never notices any of
+      // this: no swallowed releases, no heat, no smoke, no snap.
+      var STRING_CD_BASE = 0.3;   // reset after a normal-pace volley
+      var STRING_CD_EXTRA = 0.4;  // extra reset at full spam (0.7s total)
+      var HEAT_SWALLOW = 0.34;    // heat per real release swallowed mid-reset
+      var HEAT_SHOT = 0.10;       // heat per fired volley at full spam (scaled by spamMult)
+      var HEAT_DECAY = 0.18;      // heat per second shed when not firing rapidly
+      var SNAP_LOCK = 3.0;        // seconds the snapped string takes to restring
+      function stringCooldown() {
+        return STRING_CD_BASE + ((G.spamMult - 1) / 1.5) * STRING_CD_EXTRA;
+      }
+      function isOverheated() { return T < G.overheatedUntil; }
+      // 1 just after a shot, easing to 0 the moment the string is ready again.
+      // Drives the sag + dim in drawString.
+      function stringCoolFrac() {
+        var cd = stringCooldown();
+        var left = cd - (T - G.lastShotAt);
+        if (left <= 0) return 0;
+        return Math.max(0, Math.min(1, left / cd));
+      }
+      function addHeat(amount) {
+        if (isOverheated()) return;
+        G.heat = Math.min(1, G.heat + amount);
+        if (G.heat >= 1) {
+          G.overheatedUntil = T + SNAP_LOCK;
+          G.snapAt = T;
+          sfxStringSnap();
+        }
+      }
+      // Snap geometry: while the string is snapped, the break sits at
+      // mid-string and the two ends recoil apart, then draw back together
+      // over the 3s restringing. Returns null when the string is whole.
+      // f runs 0 at the snap → 1 when restrung.
+      function snapEnds() {
+        if (!isOverheated()) return null;
+        var f = Math.max(0, Math.min(1, (T - G.snapAt) / SNAP_LOCK));
+        var gap = (1 - f) * W * 0.16; // ends up to 16% of width apart each side
+        var whip = (1 - f) * 26;      // ends kick upward, settling as they rejoin
+        return { lx: W / 2 - gap, rx: W / 2 + gap, y: stringY() - whip, f: f };
+      }
+      // While the string is cooling it hangs slack: a shallow sag, deepest at
+      // mid-string, flattening as the reset finishes; fully slack while hot.
+      function stringSag(x) {
+        var f = isOverheated() ? 1 : stringCoolFrac();
+        if (f <= 0) return 0;
+        var u = x / W;
+        return f * 16 * 4 * u * (1 - u);
       }
 
       function rand(a, b) { return a + Math.random() * (b - a); }
@@ -412,7 +527,7 @@
 
       function rowH() { return Math.max(24, Math.min(36, H * 0.046)); }
       function rowGap() { return 0; }
-      function topY() { return Math.max(52, H * 0.075); }
+      function topY() { return Math.max(82, H * 0.115); }
 
       // No lives, no numbers: every block breaks the first time a ball
       // touches it. Every regular block wears the one colour.
@@ -722,6 +837,11 @@
         G.shotTimes.length = 0;
         G.spamMult = 1;
         G.spamTarget = 1;
+        G.lastShotAt = -99;
+        G.heat = 0;
+        G.overheatedUntil = -99;
+        G.snapAt = -99;
+        G.steamT = 0;
         G.patRows = null;
         G.patGap = 0;
         G.topMask = null;
@@ -776,7 +896,7 @@
         }
         hudTime.textContent = fmtTime(G.elapsed);
         if (hudBestEl) hudBestEl.textContent = "BEST " + bestBlocks;
-        hudBlocks.textContent = G.destroyed + " destroyed";
+        hudBlocks.textContent = String(G.destroyed);
       }
 
       // ---------- Input ----------
@@ -913,6 +1033,13 @@
         // not only a straight-down one — but it has to be a pull.
         var aim = getAim();
         if (!pullIsReal()) return; // a click or a nudge: string just settles back
+        // String reset + snap: a release inside the reset window or while
+        // the string is snapped is swallowed whole — no volley, no
+        // spam-tracker entry, no sound; the string just settles back.
+        // A swallowed release is proof of spamming, so it heats the
+        // string toward the snap.
+        if (isOverheated()) return;
+        if (T - G.lastShotAt < stringCooldown()) { addHeat(HEAT_SWALLOW); return; }
         launchVolley(aim.len, spots);
       }
       canvas.addEventListener("pointerup", endPull);
@@ -920,12 +1047,17 @@
 
       // One release fires the WHOLE volley: every ball resting on the
       // string launches at once in a tight fan, and a fresh set is
-      // instantly resting on the string again — pull, release, repeat,
-      // no cooldown, no re-nock.
+      // instantly resting on the string again — pull, release, repeat.
+      // But the string itself needs a short reset before it can fire
+      // again, and spamming it smokes, then snaps the string in two —
+      // 3 seconds to restring before it can fire again (see the
+      // cooldown gate in endPull).
       function launchVolley(pull, spots) {
         // Record this shot for spam tracking — one release counts as
         // one shot, whether it launched one ball or a triple volley.
         G.shotTimes.push(T);
+        G.lastShotAt = T;
+        addHeat(HEAT_SHOT * ((G.spamMult - 1) / 1.5));
         // Direction from the slingshot aim (see getAim): opposite the
         // drag, amplified sideways, up to 82° from vertical.
         var aim = getAim();
@@ -1228,6 +1360,19 @@
         }
         if (G.snapT < 99) G.snapT += dt;
         if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
+        // Smoking string: as heat builds the string smokes, denser as it
+        // climbs — the warning before the snap. While snapped, the broken
+        // ends keep smoking until the string is restrung.
+        if (G.state === "play" && (G.heat > 0.12 || isOverheated())) {
+          G.steamT -= dt;
+          if (G.steamT <= 0) {
+            G.steamT = isOverheated() ? 0.08 : 0.38 - 0.30 * G.heat;
+            var ends = snapEnds();
+            var sx = ends ? (Math.random() < 0.5 ? ends.lx : ends.rx) + rand(-8, 8) : rand(20, W - 20);
+            var sy = ends ? ends.y - 4 : stringY() - 6;
+            G.particles.push({ x: sx, y: sy, vx: rand(-8, 8), vy: -130, life: rand(0.5, 0.8), t: 0, size: rand(6, 11), color: "rgba(200,200,210,0.55)", round: true });
+          }
+        }
         for (var j = G.particles.length - 1; j >= 0; j--) {
           var p = G.particles[j];
           p.t += dt;
@@ -1542,7 +1687,7 @@
         var N = 30, pts = [];
         for (var i = 0; i <= N; i++) {
           var x = (i / N) * W;
-          pts.push({ x: x, y: cy + bounceDisp(x, time) });
+          pts.push({ x: x, y: cy + bounceDisp(x, time) + stringSag(x) });
         }
         strokeCurve(pts);
       }
@@ -1552,16 +1697,42 @@
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         ctx.lineWidth = 3;
+        var ends = snapEnds();
         // Trailing echoes: while the band bounces, two faint copies of
         // the string a few frames behind it sell the springy motion.
-        if (!G.pulling && G.snapT < 0.6) {
+        if (!ends && !G.pulling && G.snapT < 0.6) {
           ctx.strokeStyle = "rgba(245,240,230,.10)";
           strokeStringAt(G.snapT - 0.09);
           ctx.strokeStyle = "rgba(245,240,230,.18)";
           strokeStringAt(G.snapT - 0.045);
         }
-        ctx.strokeStyle = "#f5f0e6";
-        if (G.pulling) {
+        // Cooling down: the string goes slack and dim; ready again it is
+        // full taut and bright.
+        var cool = stringCoolFrac();
+        if (cool > 0) ctx.strokeStyle = "rgba(245,240,230," + (1 - 0.55 * cool).toFixed(3) + ")";
+        else ctx.strokeStyle = "#f5f0e6";
+        if (ends) {
+          // Snapped: the string hangs in two singed halves, ends kicked
+          // up and apart, slowly drawing back together as it restrings.
+          // Ember dots glow at the broken ends until they rejoin.
+          ctx.strokeStyle = "rgba(150,140,135,.92)";
+          var half = function (x0, x1) {
+            var N = 10, pts = [];
+            for (var i = 0; i <= N; i++) {
+              var u = i / N;
+              var x = x0 + (x1 - x0) * u;
+              var y = cy + (ends.y - cy) * u + Math.sin(u * Math.PI) * 4;
+              pts.push({ x: x, y: y });
+            }
+            strokeCurve(pts);
+          };
+          half(0, ends.lx);
+          half(ends.rx, W);
+          var flick = 0.55 + 0.45 * Math.abs(Math.sin(T * 25));
+          ctx.fillStyle = "rgba(255,120,40," + flick.toFixed(3) + ")";
+          ctx.beginPath(); ctx.arc(ends.lx, ends.y, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(ends.rx, ends.y, 4, 0, Math.PI * 2); ctx.fill();
+        } else if (G.pulling) {
           // Pulled: sample the V running to the grab point, then relax
           // the samples with a couple of light smoothing passes — a
           // straight ramp is untouched by the averaging, so only the
@@ -1583,10 +1754,24 @@
         } else if (G.snapT < SNAP_LEN) {
           strokeStringAt(G.snapT);
         } else {
-          ctx.beginPath();
-          ctx.moveTo(0, cy);
-          ctx.lineTo(W, cy);
-          ctx.stroke();
+          // At rest while cooling or overheated: the slack string sags
+          // instead of lying flat. (The snap bounce normally outlasts the
+          // short reset, so this is the tail end of a long-spam cooldown —
+          // or a string hanging slack through a lockout.)
+          var sf = isOverheated() ? 1 : stringCoolFrac();
+          if (sf > 0) {
+            var N2 = 30, pts2 = [];
+            for (var i2 = 0; i2 <= N2; i2++) {
+              var x2 = (i2 / N2) * W;
+              pts2.push({ x: x2, y: cy + stringSag(x2) });
+            }
+            strokeCurve(pts2);
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(0, cy);
+            ctx.lineTo(W, cy);
+            ctx.stroke();
+          }
         }
         // Anchor pegs where the string meets each edge.
         ctx.fillStyle = "#ffd166";
@@ -1813,7 +1998,7 @@
           // Triple-ball countdown pill, top centre: shows the power-up
           // is active and exactly how long is left before it drops
           // back to one ball. The bar drains with the timer.
-          var pw2 = 132, ph2 = 26, px2 = W / 2 - pw2 / 2, py2 = Math.max(46, H * 0.065);
+          var pw2 = 132, ph2 = 26, px2 = W / 2 - pw2 / 2, py2 = Math.max(84, H * 0.12);
           ctx.fillStyle = "rgba(18,8,38,.72)";
           rr(px2, py2, pw2, ph2, 13); ctx.fill();
           ctx.fillStyle = "#ffd166";
@@ -1830,7 +2015,7 @@
           // stacked just below it when both happen to be running.
           var bw3 = 132, bh3 = 26;
           var bx3 = W / 2 - bw3 / 2;
-          var by3 = Math.max(46, H * 0.065) + (G.powerT > 0 ? bh3 + 8 : 0);
+          var by3 = Math.max(84, H * 0.12) + (G.powerT > 0 ? bh3 + 8 : 0);
           ctx.fillStyle = "rgba(18,8,38,.72)";
           rr(bx3, by3, bw3, bh3, 13); ctx.fill();
           ctx.fillStyle = "#ff9f43";
@@ -1850,7 +2035,7 @@
           var sw = 148, sh = 26;
           var sx2 = W / 2 - sw / 2;
           var stackOff = (G.powerT > 0 ? 34 : 0) + (G.missileT > 0 ? 34 : 0);
-          var sy2 = Math.max(46, H * 0.065) + stackOff;
+          var sy2 = Math.max(84, H * 0.12) + stackOff;
           // Subtle warm edge glow that grows with the multiplier —
           // readable pressure without flashing the whole screen.
           var heat = (G.spamMult - 1) / (SPAM_MAX_MULT - 1); // 0..1
@@ -1860,12 +2045,29 @@
           ctx.fillStyle = "rgba(38,8,18,.78)";
           rr(sx2, sy2, sw, sh, 13); ctx.fill();
           ctx.restore();
-          ctx.fillStyle = "#ff7a6b";
-          ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.font = "800 12px ui-rounded, system-ui, sans-serif";
-          ctx.fillText("RAPID FIRE  ×" + G.spamMult.toFixed(1) + " SPEED", W / 2, sy2 + 10);
-          ctx.fillStyle = "rgba(255,122,107,.92)";
-          rr(sx2 + 10, sy2 + sh - 6, (sw - 20) * Math.max(0, Math.min(heat, 1)), 3, 2); ctx.fill();
+          if (isOverheated()) {
+            // Snapped: the pill reads SNAPPED right after the break, then
+            // RESTRINGING with a bar that fills as the ends draw together.
+            var ends = snapEnds();
+            var label = (T - G.snapAt < 0.8) ? "SNAPPED" : "RESTRINGING";
+            ctx.fillStyle = "rgba(120,10,10,.85)";
+            rr(sx2, sy2, sw, sh, 13); ctx.fill();
+            ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(T * 10));
+            ctx.fillStyle = "#ffffff";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.font = "800 12px ui-rounded, system-ui, sans-serif";
+            ctx.fillText(label, W / 2, sy2 + 10);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = "rgba(255,64,48,.95)";
+            rr(sx2 + 10, sy2 + sh - 6, (sw - 20) * (ends ? ends.f : 0), 3, 2); ctx.fill();
+          } else {
+            ctx.fillStyle = "#ff7a6b";
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.font = "800 12px ui-rounded, system-ui, sans-serif";
+            ctx.fillText("RAPID FIRE  ×" + G.spamMult.toFixed(1) + " SPEED", W / 2, sy2 + 10);
+            ctx.fillStyle = "rgba(255,122,107,.92)";
+            rr(sx2 + 10, sy2 + sh - 6, (sw - 20) * Math.max(0, Math.min(heat, 1)), 3, 2); ctx.fill();
+          }
           ctx.textBaseline = "alphabetic";
         }
 
@@ -1908,7 +2110,7 @@
         initAudio();
         sfxThwack();
         document.getElementById("startScreen").style.display = "none";
-        hudEl.style.display = "flex";
+        hudEl.style.display = "block";
         startGame();
       });
       window.addEventListener("resize", resize);
