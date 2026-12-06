@@ -63,19 +63,6 @@
     background: radial-gradient(ellipse at 50% 38%, rgba(20,40,20,.18), rgba(10,25,15,.55));
   }
   .overlay.hidden { display: none; }
-  h1.logo {
-    margin: 0 0 6px; font-size: clamp(46px, 13vw, 78px); font-weight: 900; line-height: .95;
-    color: #ffb400; -webkit-text-stroke: 2px #4a2405;
-    text-shadow: 0 5px 0 #4a2405, 0 10px 22px rgba(0,0,0,.45);
-    transform: rotate(-2deg);
-  }
-  h1.logo span { color: #ff5a2a; display: block; }
-  .tagline { font-size: clamp(15px, 4.4vw, 19px); font-weight: 700; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6); max-width: 340px; margin: 8px 0 4px; }
-  .howto {
-    margin: 14px 0 22px; font-size: 15px; line-height: 1.55; font-weight: 600; color: #fff;
-    text-shadow: 0 1px 4px rgba(0,0,0,.65); max-width: 330px;
-  }
-  .howto b { color: #ffd34d; }
   .bigbtn {
     pointer-events: auto; cursor: pointer;
     font-family: inherit; font-size: 30px; font-weight: 900; letter-spacing: 3px; color: #fff;
@@ -108,17 +95,6 @@
       <button class="pad" id="padR" aria-label="Chop right">TAP ▶</button>
     </div>
 
-    <div class="overlay" id="startScreen">
-      <h1 class="logo">TOTEM<span>SMASH!</span></h1>
-      <p class="tagline">Chop the totem down — fast. Just don't get crushed.</p>
-      <p class="howto">
-        <b>Tap the left or right half</b> of the screen, or use <b>← →</b> keys, to swing your axe
-        and flip sides. If a <b>wing</b> is sticking out on your side when the totem
-        drops — you're flattened. How high can you score?
-      </p>
-      <button class="bigbtn" id="startBtn">START</button>
-    </div>
-
     <div class="overlay hidden" id="overScreen">
       <h2 id="overTitle">GAME OVER</h2>
       <button class="bigbtn" id="againBtn" style="margin-top:22px">PLAY AGAIN</button>
@@ -133,7 +109,6 @@
   var ctx = canvas.getContext('2d');
   var stage = document.getElementById('stage');
   var scoreEl = document.getElementById('score');
-  var startScreen = document.getElementById('startScreen');
   var overScreen = document.getElementById('overScreen');
   var padsEl = document.getElementById('pads');
 
@@ -199,7 +174,7 @@
     o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.42);
   }
   // ---------- Game state ----------
-  var state = 'menu'; // menu | playing | dead
+  var state = 'playing'; // playing | dead — no start screen: the game is live the moment it opens
   var segments = [];  // bottom -> top; each { wing: -1|0|1, face: int, hue: int }
   var playerSide = 1; // -1 left, 1 right
   var score = 0;
@@ -915,12 +890,10 @@
     reset();
     scoreEl.classList.add('show'); // the score is the one HUD element now — up from the first frame
     state = 'playing';
-    startScreen.classList.add('hidden');
     overScreen.classList.add('hidden');
   }
-  document.getElementById('startBtn').addEventListener('click', startGame);
   document.getElementById('againBtn').addEventListener('click', startGame);
-  reset();
+  startGame(); // open straight into the game — the first tap is the first chop
 })();
 </script>
 </body>
