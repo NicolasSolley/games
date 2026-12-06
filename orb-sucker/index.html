@@ -1553,17 +1553,24 @@
         // from where the player actually released
         var lx = (vortexPos.x + vortexTarget.x) * 0.5, lz = (vortexPos.z + vortexTarget.z) * 0.5;
         var launched = 0;
+        // THE CIRCLE'S OWN RADIUS — the visible ring, nothing more.
+        // Only an orb actually inside the circle when you let go
+        // gets shot back. The old test also launched anything the
+        // wind had merely touched during the hold (inWind stayed
+        // set even after you dragged the circle away from it) and
+        // anything within effR * 1.15 — and effR, the wind's reach,
+        // swells to ~13.5, far past the circle itself. That's why
+        // orbs and reds nowhere near the circle were flying off on
+        // release. The wind can still pull from far away while you
+        // hold; the blast back is strictly the circle's radius.
+        var circleR = Math.max(0.55, vortexScale * breathF) + 0.45; // + orb overlap, so one touching the ring counts as in
         for(var i=0;i<orbs.length;i++){
           var orb = orbs[i];
           if(orb.dead) continue;
           var pos = orb.group.position;
           var dx = pos.x - lx, dz = pos.z - lz;
           var dNow = Math.hypot(dx, dz);
-          // caught in the wind? Either it was tracked inside the wind
-          // during this hold, or it is inside the wind right now
-          // (generous radius so moving the circle and letting go works)
-          var caught = orb.inWind || dNow < effR * 1.15;
-          if(!caught) continue;
+          if(dNow > circleR) continue; // outside the circle — not shot back, ever
           if(dNow < 0.05){ var a = Math.random()*Math.PI*2; dx = Math.cos(a); dz = Math.sin(a); dNow = 1; }
           // EVERY caught orb launches with the exact same strength —
           // good and red alike, no matter how deep the wind dragged
@@ -1795,9 +1802,11 @@
 
           if(playing && state === 'playing'){
             if(inSuction){
-              // record the catch: closest approach this hold and how
-              // deep into the wind/circle it has been dragged — the
-              // release launch reads exactly this (see exhalePop)
+              // track how deep into the wind this orb has been
+              // dragged during the hold (display/audio bookkeeping —
+              // the release launch no longer reads this: exhalePop
+              // only blasts orbs inside the circle's own radius at
+              // the moment of release)
               orb.inWind = true;
               if(dist < orb.windMinDist) orb.windMinDist = dist;
               var depthNow = Math.max(0, 1 - orb.windMinDist / 7);
