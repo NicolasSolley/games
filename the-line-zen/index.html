@@ -51,7 +51,7 @@
       #hud.on { opacity: 1; visibility: visible; transition: opacity 0.25s ease; }
       #hudTop {
         position: absolute; top: max(14px, env(safe-area-inset-top)); left: 14px;
-        display: flex; align-items: center; gap: 8px;
+        display: flex; flex-direction: row; align-items: center; gap: 8px;
       }
       .pill {
         min-width: 68px; height: 46px;
@@ -1362,6 +1362,7 @@
       // mass, with a small bounce in the impulse: things shove,
       // pile and glance off each other, but never clip through.
       var prevDotX = 0;
+      var shoveStepId = 0;
       function isPushable(d) { return (d.kind === "tri" || d.kind === "tealdot") && !d.falling; }
       function bodyMass(o) {
         if (o.kind === "tri") return Math.max(1, o.w * o.h * 0.5);
@@ -2054,12 +2055,84 @@
         var fromX = prevDotX, fromY = py - dotVY * dtS;
         prevDotX = dot.x;
         var damp = Math.exp(-3.4 * dtS); // drift a little, then settle — soft and loose, not rigid
+        shoveStepId++;
+        // ---- Shove response (angle-sensitive) ----
+        // SET (never add) the velocity components the dot controls,
+        // at most once per shape per step. Normal: 1.45x closing so
+        // the shape outruns the dot instead of riding it. Lateral:
+        // deflection away from the side the dot approached on,
+        // SCALED by how off-centre the contact is — dead-centre
+        // goes straight, increasingly off-centre veers increasingly
+        // sideways — plus 0.6x the dot's tangential velocity and a
+        // spin-coupled drift, so a triangle that starts turning
+        // while still being pushed veers off the dot's path: you
+        // cannot bulldoze it in a straight line across the map
+        // unless you keep hitting it square.
+        function applyDotShove(d, hit, dotCx, dotCy) {
+          if (!hit || d._shoveStep === shoveStepId) return;
+          d._shoveStep = shoveStepId;
+          var nx = hit.nx, ny = hit.ny;
+          var tx = -ny, ty = nx;
+          var closing = dotVX * nx + dotVY * ny;
+          var relC = (dotVX - (d.vx || 0)) * nx + (dotVY - (d.vy || 0)) * ny;
+          if (relC > closing) closing = relC;
+          if (closing < 0) closing = 0;
+          var closingEff = Math.max(closing, 30 * SY);
+          var br = Math.max(boundRadius(d), 10);
+          // Contact point on the dot's surface toward the shape.
+          var cpx = dotCx + nx * dot.r, cpy = dotCy + ny * dot.r;
+          var leverX = cpx - d.x, leverY = cpy - d.y;
+          var offT = leverX * tx + leverY * ty;
+          var offNorm = clamp(offT / br, -1, 1);
+          var dotTan = dotVX * tx + dotVY * ty;
+          var spin = 0;
+          if (d.kind === "tri") {
+            var cross = leverX * dotVY - leverY * dotVX;
+            var spinLever = cross / (br * br) * 1.9;
+            var spinOff = -offNorm * closingEff / br * 1.15;
+            var baseSpin = dotTan * 0.006;
+            spin = clamp(spinLever + spinOff + baseSpin, -6.5, 6.5);
+            // Strong, visible turn DURING the push: a clearly
+            // off-centre hit must already be spinning hard while
+            // contact lasts, not only after it breaks free.
+            if (Math.abs(offNorm) > 0.32 && Math.abs(spin) < 1.9) spin = (spinOff !== 0 ? Math.sign(spinOff) : Math.sign(spin || 1)) * 1.9;
+            d.vr = spin;
+          }
+          var vnT = 1.45 * closingEff;
+          var vtT = -offNorm * 1.35 * closingEff + 0.6 * dotTan + spin * br * 0.22;
+          d.vx = nx * vnT + tx * vtT;
+          d.vy = ny * vnT + ty * vtT;
+          d._shoveT = 0.4;
+        }
+        // Shape->shape spin: only when the pair is really sliding
+        // relative to each other, impart spin from the off-centre
+        // lever crossed with the relative velocity, so clusters
+        // burst and tumble instead of sliding as a rigid column.
+        function impartPairSpin(a, b, hit) {
+          if (!hit) return;
+          var rvx = (b.vx || 0) - (a.vx || 0), rvy = (b.vy || 0) - (a.vy || 0);
+          var rel = Math.sqrt(rvx * rvx + rvy * rvy);
+          if (rel < 25) return;
+          var midX = (a.x + b.x) / 2, midY = (a.y + b.y) / 2;
+          if (a.kind === "tri") {
+            var brA = Math.max(boundRadius(a), 10);
+            var crA = (midX - a.x) * rvy - (midY - a.y) * rvx;
+            a.vr = clamp((a.vr || 0) + clamp(crA / (brA * brA) * 1.6, -3.5, 3.5), -6.5, 6.5);
+          }
+          if (b.kind === "tri") {
+            var brB = Math.max(boundRadius(b), 10);
+            var crB = (midX - b.x) * (-rvy) - (midY - b.y) * (-rvx);
+            b.vr = clamp((b.vr || 0) + clamp(crB / (brB * brB) * 1.6, -3.5, 3.5), -6.5, 6.5);
+          }
+        }
 
         // 1. Integrate: anything with velocity keeps travelling.
         var i, j, k, d, h;
         for (i = 0; i < decors.length; i++) {
           d = decors[i];
           if (!isPushable(d)) continue;
+          if (d._shoveT > 0) d._shoveT -= dtS;
+          var inGrace = d._shoveT > 0;
           if (d.vx || d.vy) {
             // Hard speed cap: no body may ever travel faster than
             // this, so a bad shove can never turn into a body
@@ -2069,19 +2142,23 @@
             if (dsp > dmax) { d.vx *= dmax / dsp; d.vy *= dmax / dsp; }
             d.x += (d.vx || 0) * dtS;
             d.y += (d.vy || 0) * dtS;
-            d.vx *= damp; d.vy *= damp;
+            var dmp = inGrace ? Math.exp(-1.5 * dtS) : damp;
+            d.vx *= dmp; d.vy *= dmp;
             if (Math.abs(d.vx) < 4) d.vx = 0;
             if (Math.abs(d.vy) < 4) d.vy = 0;
           }
           if (d.vr) {
-            if (d._touch && d.kind === "tri") { d.vr = 0; } // wedged/resting: rotation is frozen until it is clear again
-            else {
-              d.drot = (d.drot || 0) + d.vr * dtS;
-              d.vr *= Math.exp(-3.2 * dtS);
-              if (Math.abs(d.vr) < 0.05) d.vr = 0;
-            }
+            // Touching something no longer freezes rotation: damp
+            // it hard so a spin survives contact, the triangle
+            // keeps tumbling while pushed, and it settles at
+            // whatever angle it lands. (tryUnwedge still freezes
+            // genuinely pinned bodies, and the narrow-stretch snap
+            // below still straightens a broadside triangle.)
+            d.drot = (d.drot || 0) + d.vr * dtS;
+            d.vr *= Math.exp((d._touch ? -7.5 : -3.2) * dtS);
+            if (Math.abs(d.vr) < 0.05) d.vr = 0;
           }
-          if (d._touch) { d.vx *= 0.55; d.vy *= 0.55; } // resting contact: bleed off leftover drift instead of buzzing against the blocker
+          if (d._touch && !inGrace) { d.vx *= 0.55; d.vy *= 0.55; } // resting contact bleed — skipped during shove grace so the escape velocity carries the shape away
         }
         for (i = 0; i < hazards.length; i++) {
           h = hazards[i];
@@ -2118,7 +2195,8 @@
             if (Math.abs(d.y - spy) > boundRadius(d) + dot.r + 30 * SY) continue;
             if (Math.abs(d.x - spx) > boundRadius(d) + dot.r + 30 * SX) continue;
             var sProxy = { x: spx, y: spy, r: dot.r, vx: dotVX, vy: dotVY };
-            resolvePair(sProxy, d, 0, 1 / bodyMass(d), 0.1, true);
+            var sHit = resolvePair(sProxy, d, 0, 1 / bodyMass(d), 0.1, true);
+            if (sHit) applyDotShove(d, sHit, spx, spy);
           }
         }
 
@@ -2136,17 +2214,7 @@
             if (Math.abs(d.y - py) > boundRadius(d) + dot.r + 60 * SY) continue;
             var proxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
             var hit = resolvePair(proxy, d, 0, 1 / bodyMass(d), 0.1, it === 0);
-            if (hit && it === 0) {
-              // Small kick so the shape leaves ahead of the dot
-              // instead of clinging to it, and a glancing hit
-              // spins a triangle as it goes.
-              d.vx = (d.vx || 0) + hit.nx * 16 * SY;
-              d.vy = (d.vy || 0) + hit.ny * 16 * SY;
-              if (d.kind === "tri") {
-                var vtDot = dotVX * (-hit.ny) + dotVY * hit.nx;
-                d.vr = d._touch ? 0 : clamp(vtDot * 0.007, -3.2, 3.2); // a triangle already touching a wall/body must not start spinning — its corners would sweep through whatever it rests against and the solver would pop it back out every frame (the visible glitch)
-              }
-            }
+            if (hit && it === 0) applyDotShove(d, hit, px, py);
           }
           // Shape -> shape: chains carry the shove onward, and
           // resting shapes pile instead of sinking into each other.
@@ -2158,7 +2226,8 @@
               if (!isPushable(b)) continue;
               if (Math.abs(b.y - a.y) > boundRadius(a) + boundRadius(b)) continue;
               if (Math.abs(b.x - a.x) > boundRadius(a) + boundRadius(b)) continue;
-              resolvePair(a, b, 1 / bodyMass(a), 1 / bodyMass(b), 0.1, it === 0);
+              var ssHit = resolvePair(a, b, 1 / bodyMass(a), 1 / bodyMass(b), 0.1, it === 0);
+              if (ssHit && it === 0) impartPairSpin(a, b, ssHit);
             }
           }
           // Shape -> red circle: the circle takes the shape's
@@ -2354,7 +2423,7 @@
           if (!isPushable(d)) continue;
           if (Math.abs(d.y - py) > H * 0.75) { d._touch = false; continue; }
           tryUnwedge(d);
-          if (d._touch && d.kind !== "tri") { d.vx = (d.vx || 0) * 0.3; d.vy = (d.vy || 0) * 0.3; }
+          if (d._touch && d.kind !== "tri" && !(d._shoveT > 0)) { d.vx = (d.vx || 0) * 0.3; d.vy = (d.vy || 0) * 0.3; }
         }
 
         // 5. HARD BLOCK — the actual solidity guarantee. Every
