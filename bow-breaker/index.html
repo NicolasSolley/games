@@ -64,6 +64,15 @@
         letter-spacing: .16em;
         white-space: nowrap;
       }
+      #hudHot {
+        display: none;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: .14em;
+        white-space: nowrap;
+        color: #ff7a5c;
+        text-shadow: 0 1px 8px rgba(0,0,0,.55);
+      }
       #hudTime {
         position: absolute;
         left: 16px;
@@ -113,6 +122,7 @@
       <div id="hudCenter">
         <span id="hudBlocks">0</span>
         <span id="hudBest">BEST 0</span>
+        <span id="hudHot">HOT — EASE OFF</span>
       </div>
     </div>
 
@@ -827,6 +837,16 @@
       var hudTime = document.getElementById("hudTime");
       var hudBestEl = document.getElementById("hudBest");
       var hudBlocks = document.getElementById("hudBlocks");
+      var hudHotEl = document.getElementById("hudHot");
+      // High-heat HUD warning: small plain text in the top HUD
+      // only, shown solely when heat is above 0.72 and the string
+      // has not snapped. No pill, no bar, no background.
+      function syncHotHud() {
+        if (!hudHotEl) return;
+        var show = G.state === "play" && G.restringT <= 0 && (G.heat || 0) > 0.72;
+        hudHotEl.style.display = show ? "block" : "none";
+        if (show) hudHotEl.style.opacity = String(0.75 + 0.25 * (0.5 + 0.5 * Math.sin(T * 11)));
+      }
       // High score: most blocks destroyed in a single run, saved in
       // localStorage so it survives reloads.
       var BEST_KEY = "bow-breaker-best";
@@ -1442,122 +1462,49 @@
         return 1 + (c + 1) * u * u * u + c * u * u;
       }
 
-      // ---------- Heat meter colour ----------
-      // Gold at cool, orange in the middle, red at the snap.
-      function heatColor(h) {
-        h = Math.max(0, Math.min(1, h));
-        var r = 255, g, b;
-        if (h < 0.5) {
-          var t1 = h / 0.5;
-          g = Math.round(209 + (140 - 209) * t1);
-          b = Math.round(102 + (66 - 102) * t1);
-        } else {
-          var t2 = (h - 0.5) / 0.5;
-          g = Math.round(140 + (59 - 140) * t2);
-          b = Math.round(66 + (48 - 66) * t2);
-        }
-        return "rgb(" + r + "," + g + "," + b + ")";
-      }
-
-      // ---------- Heat meter ----------
-      // The early warning for the snap. Sits directly above the
-      // string, where the player's eyes already are while pulling,
-      // so it can be read at a glance without looking away.
-      // Fill is exactly G.heat: 0 = cool / empty, 1 = full / snap
-      // threshold. It drains at the same 0.18/s the heat sheds, so
-      // easing off visibly cools it. Colour shifts gold -> orange
-      // -> red as it fills, and it pulses hard at high heat.
-      function drawHeatMeter() {
-        if (G.state !== "play") return;
-        var snapped = G.restringT > 0;
-        var heat = snapped ? 1 : Math.max(0, Math.min(1, G.heat || 0));
-        var ww = Math.min(W * 0.86, 360);
-        var wh = 46;
-        var wx = W / 2 - ww / 2;
-        var wy = stringY() - 74;
-        if (wy < 118) wy = 118;
-        var barX = wx + 10;
-        var barW = ww - 20;
-        var barY = wy + 25;
-        var barH = 13;
-        var high = heat > 0.72;
-        var pulse = high ? (0.5 + 0.5 * Math.sin(T * 11)) : 0;
-        var flashOn = snapped && Math.floor(T * 7) % 2 === 0;
-
-        // Widget backing — dark, high-contrast, with a glowing
-        // border that intensifies as heat climbs.
-        ctx.save();
-        if (heat > 0.35) {
-          ctx.shadowColor = heatColor(heat);
-          ctx.shadowBlur = 8 + 16 * heat + pulse * 12;
-        }
-        ctx.fillStyle = flashOn ? "rgba(84,14,20,.94)" : "rgba(12,5,28,.90)";
-        rr(wx, wy, ww, wh, 12);
-        ctx.fill();
-        ctx.restore();
-        ctx.save();
-        rr(wx, wy, ww, wh, 12);
-        ctx.strokeStyle = high || snapped ? heatColor(heat) : "rgba(255,255,255,.28)";
-        ctx.globalAlpha = high ? (0.65 + 0.35 * pulse) : 1;
-        ctx.lineWidth = high || snapped ? 2.5 : 1.5;
-        ctx.stroke();
-        ctx.restore();
-
-        // Labels: name on the left, plain-language status on the
-        // right so the required action is obvious.
-        ctx.save();
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#ffffff";
-        ctx.textAlign = "left";
-        ctx.font = "800 11px ui-rounded, system-ui, sans-serif";
-        ctx.fillText("STRING HEAT", barX + 1, wy + 13);
-        var status = snapped ? "SNAPPED!" : (heat >= 0.85 ? "LET IT COOL!" : (heat >= 0.55 ? "HOT — EASE OFF" : (heat >= 0.22 ? "WARMING" : "COOL")));
-        ctx.textAlign = "right";
-        ctx.font = "800 11px ui-rounded, system-ui, sans-serif";
-        ctx.fillStyle = snapped || heat >= 0.55 ? heatColor(Math.max(heat, 0.85)) : "rgba(255,255,255,.82)";
-        if (high && !snapped) ctx.globalAlpha = 0.72 + 0.28 * pulse;
-        ctx.fillText(status, barX + barW - 1, wy + 13);
-        ctx.restore();
-
-        // Track
-        ctx.save();
-        rr(barX, barY, barW, barH, 7);
-        ctx.fillStyle = "rgba(255,255,255,.16)";
-        ctx.fill();
-        ctx.strokeStyle = "rgba(255,255,255,.22)";
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        ctx.restore();
-
-        // Fill — width is heat itself, in step every frame.
-        if (heat > 0.005) {
-          ctx.save();
-          if (heat > 0.45) {
-            ctx.shadowColor = heatColor(heat);
-            ctx.shadowBlur = 10 + 14 * heat + pulse * 10;
+      // ---------- String heat colour ----------
+      // The string itself is the heat meter now — there is no
+      // separate bar anywhere in the play area. Its base colour
+      // tracks G.heat exactly: cool is the normal warm off-white,
+      // warming shifts to gold, hot to orange, critical to red.
+      // Cooling reverses the same path, so easing off visibly
+      // returns the string to its normal colour. Stops are
+      // interpolated so the shift is a smooth gradient, never a
+      // jump between named colours.
+      var STRING_HEAT_STOPS = [
+        [0.00, 245, 240, 230],
+        [0.30, 255, 209, 102],
+        [0.62, 255, 140, 66],
+        [1.00, 255, 59, 48]
+      ];
+      function stringHeatRGB(h) {
+        h = Math.max(0, Math.min(1, h || 0));
+        for (var si2 = 1; si2 < STRING_HEAT_STOPS.length; si2++) {
+          if (h <= STRING_HEAT_STOPS[si2][0]) {
+            var a = STRING_HEAT_STOPS[si2 - 1], b = STRING_HEAT_STOPS[si2];
+            var f = (h - a[0]) / Math.max(b[0] - a[0], 0.0001);
+            return [
+              Math.round(a[1] + (b[1] - a[1]) * f),
+              Math.round(a[2] + (b[2] - a[2]) * f),
+              Math.round(a[3] + (b[3] - a[3]) * f)
+            ];
           }
-          var fw = Math.max(barH, barW * heat);
-          if (heat >= 0.995) fw = barW;
-          rr(barX, barY, fw, barH, 7);
-          ctx.fillStyle = heatColor(heat);
-          ctx.globalAlpha = high && !snapped ? (0.82 + 0.18 * pulse) : 1;
-          ctx.fill();
-          ctx.restore();
-          // Bright cap at the leading edge so the level reads
-          // even in peripheral vision.
-          ctx.save();
-          ctx.fillStyle = "rgba(255,255,255,.88)";
-          var capX = barX + Math.min(barW * heat, barW - 3);
-          rr(capX - 2, barY + 1.5, 4, barH - 3, 2);
-          ctx.fill();
-          ctx.restore();
         }
-
-        // Snap threshold tick at the far right end of the track.
-        ctx.save();
-        ctx.fillStyle = "rgba(255,90,80,.95)";
-        ctx.fillRect(barX + barW - 2, barY - 3, 2, barH + 6);
-        ctx.restore();
+        var last = STRING_HEAT_STOPS[STRING_HEAT_STOPS.length - 1];
+        return [last[1], last[2], last[3]];
+      }
+      function stringHeatColor(h, alpha) {
+        var c = stringHeatRGB(h);
+        if (alpha == null) return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")";
+        return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + alpha + ")";
+      }
+      // Back-compat alias: anything still asking for the heat
+      // colour gets the string's heat colour.
+      function heatColor(h) { return stringHeatColor(h); }
+      // Pulse factor 0..1 at high heat only (above 0.72); 0 below.
+      function heatPulse(h) {
+        if (!(h > 0.72)) return 0;
+        return 0.5 + 0.5 * Math.sin(T * 11);
       }
 
       function drawBlock(b) {
@@ -1853,7 +1800,7 @@
         var kick = 26 * (1 - prog);
         var lx = W / 2 - gap / 2, rx = W / 2 + gap / 2;
         var ey = cy - kick;
-        ctx.strokeStyle = "#f5f0e6";
+        ctx.strokeStyle = stringHeatColor(Math.max(G.heat || 0, 0.85));
         ctx.beginPath();
         ctx.moveTo(0, cy);
         ctx.quadraticCurveTo(lx * 0.55, cy + 7 * (1 - prog), lx, ey);
@@ -1877,29 +1824,32 @@
         var cy = stringY();
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-        ctx.lineWidth = 3;
+        // Heat tint: the string's BASE colour is the meter.
+        var heat = Math.max(0, Math.min(1, G.heat || 0));
+        if (G.restringT > 0) heat = Math.max(heat, 1);
+        var pulse = heatPulse(heat);
+        var high = heat > 0.72;
+        var baseColor = stringHeatColor(heat);
+        ctx.lineWidth = high && G.restringT <= 0 ? 3 + pulse * 1.1 : 3;
         // Cooldown look: while the string resets it sags (up to
         // 16px at the middle) and dims toward 0.45 alpha, recovering
         // as the reset runs out. No sag while pulled or snapped.
         var coolFrac = G.cooldownDur > 0 ? Math.max(0, Math.min(G.cooldownT / G.cooldownDur, 1)) : 0;
         G.coolSag = (G.pulling || G.restringT > 0) ? 0 : 16 * coolFrac;
-        // Trailing echoes: while the band bounces, two faint copies of
-        // the string a few frames behind it sell the springy motion.
+        // Trailing echoes tinted with the same heat colour.
         if (!G.pulling && G.restringT <= 0 && G.snapT < 0.6) {
-          ctx.strokeStyle = "rgba(245,240,230,.10)";
+          ctx.save();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = stringHeatColor(heat, 0.10);
           strokeStringAt(G.snapT - 0.09);
-          ctx.strokeStyle = "rgba(245,240,230,.18)";
+          ctx.strokeStyle = stringHeatColor(heat, 0.18);
           strokeStringAt(G.snapT - 0.045);
+          ctx.restore();
         }
-        ctx.strokeStyle = "#f5f0e6";
+        ctx.strokeStyle = baseColor;
         if (G.restringT > 0) {
           drawBrokenString(cy);
         } else if (G.pulling) {
-          // Pulled: sample the V running to the grab point, then relax
-          // the samples with a couple of light smoothing passes — a
-          // straight ramp is untouched by the averaging, so only the
-          // notch corner rounds over and the band bends around the
-          // balls instead of creasing into a sharp point.
           var N = 30, pts = [], i, x, y;
           for (i = 0; i <= N; i++) {
             x = (i / N) * W;
@@ -1912,26 +1862,39 @@
               pts[i].y = (pts[i - 1].y + pts[i].y * 2 + pts[i + 1].y) / 4;
             }
           }
-          // Charge glow: the string turns golden as the charge
-          // builds — pale gold while it climbs, full gold with a
-          // halo once the piercing shot is ready.
+          // Charge vs heat, kept distinguishable: heat owns the
+          // string's base colour above; the charge is ONLY the
+          // golden halo (shadow) around it while pulling. A cool
+          // string charging reads off-white with a gold halo; a
+          // hot string charging reads orange/red with the same
+          // gold halo — the two signals never share a channel.
           var cf = Math.min(G.chargeT / CHARGE_TIME, 1);
+          ctx.save();
           if (cf > 0) {
-            ctx.strokeStyle = cf >= 1 ? "#ffd166" : "#f6e7b2";
             ctx.shadowColor = "rgba(255,209,102,.9)";
             ctx.shadowBlur = 16 * cf;
+          } else if (high) {
+            ctx.shadowColor = baseColor;
+            ctx.shadowBlur = 8 + 14 * pulse;
           }
           strokeCurve(pts);
-          ctx.shadowBlur = 0;
+          ctx.restore();
         } else if (G.snapT < SNAP_LEN || G.coolSag > 0) {
+          ctx.save();
+          if (high) { ctx.shadowColor = baseColor; ctx.shadowBlur = 8 + 14 * pulse; }
           ctx.globalAlpha = 1 - 0.55 * coolFrac;
+          // strokeStringAt uses the current strokeStyle (heat colour).
           strokeStringAt(G.snapT);
+          ctx.restore();
           ctx.globalAlpha = 1;
         } else {
+          ctx.save();
+          if (high) { ctx.shadowColor = baseColor; ctx.shadowBlur = 8 + 14 * pulse; }
           ctx.beginPath();
           ctx.moveTo(0, cy);
           ctx.lineTo(W, cy);
           ctx.stroke();
+          ctx.restore();
         }
         // Anchor pegs where the string meets each edge.
         ctx.fillStyle = "#ffd166";
@@ -2279,9 +2242,7 @@
 
         ctx.restore();
 
-        // Heat meter — drawn outside the shake transform so it
-        // stays steady and readable while everything else shakes.
-        drawHeatMeter();
+        // No heat overlay in the play area: heat is read off the string colour + HUD warning.
 
         if (G.state === "over") {
           // The game-over screen fades in instead of snapping on.
@@ -2312,6 +2273,7 @@
         T += dt;
         if (G.state !== "start") update(dt);
         draw();
+        syncHotHud();
         requestAnimationFrame(frame);
       }
 
