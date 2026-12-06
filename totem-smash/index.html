@@ -686,15 +686,21 @@
     }
     if (state === 'dead') deadT += dt;
     // The falling: after the break the whole stack SLIDES down one
-    // segment height (~0.22s per segment, easing out as it lands) —
-    // a deliberate, visible fall rather than a snap, so the player
-    // gets a beat to see the next segment dropping into place.
-    // Fast chops queue up: the slide just keeps travelling the extra
-    // distance at the same per-segment pace until it catches up.
+    // segment height, fast (~0.07s per segment at full pace, easing
+    // out only slightly as it lands) and starting the instant the
+    // chop lands — no pause. It has to settle before the next tap's
+    // hit lands (~0.128s later), otherwise the player reads the
+    // piece still in the air as the one being cut.
+    // Spam tapping queues extra distance into dropOffset: the slide
+    // speeds up in proportion to how far behind it is (catchUp), so
+    // a burst of rapid chops still settles in about the same time
+    // as a single one and never lags behind the tapping.
     if (dropOffset > 0) {
       var frac = Math.min(1, dropOffset / SEG_H);
-      var slideSpeed = (SEG_H / 0.22) * (0.3 + 0.7 * frac);
+      var catchUp = Math.max(1, dropOffset / SEG_H);
+      var slideSpeed = (SEG_H / 0.07) * (0.45 + 0.55 * frac) * catchUp;
       dropOffset = Math.max(0, dropOffset - slideSpeed * dt);
+      if (dropOffset < 0.75) dropOffset = 0; // snap the last sliver — fully settled, ready for the next tap
     }
     if (shake > 0) shake = Math.max(0, shake - dt * 30);
 
