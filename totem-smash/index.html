@@ -187,7 +187,10 @@
   renderBest();
   var dropOffset = 0;       // animation: stack sliding down after a chop
   var swingP = -1;          // axe swing progress 0..1 (-1 = idle)
-  var pendingHits = [];     // strike times queued by taps — the cut lands mid-swing
+  var pendingHits = [];     // queued strikes — each { at, side }: the cut lands
+                            // mid-swing, and the wing-death check uses the side
+                            // the chop was made from, not the viking's side
+                            // when the hit lands (no flipping to safety mid-swing)
   var burstT = 0;           // impact starburst decay
   var sidePos = 1;          // viking's rendered side, eases toward playerSide
   var sideFrom = 1, sideAnim = 1; // side-switch glide animation
@@ -248,10 +251,10 @@
     if (side !== playerSide) { sideFrom = sidePos; sideAnim = 0; }
     playerSide = side;
     if (swingP < 0 || swingP > 0.53) swingP = 0; // restart the swing unless it is mid-strike
-    pendingHits.push(time + HIT_AT);
+    pendingHits.push({ at: time + HIT_AT, side: side });
   }
 
-  function applyHit() {
+  function applyHit(hit) {
     if (state !== 'playing') return;
     var chopped = segments.shift();
     // no whole segment flies off across the screen — the chopped piece
@@ -270,8 +273,10 @@
     chopSound();
     if (navigator.vibrate) navigator.vibrate(12);
     spawnDebris(playerSide);
-    // death check: the segment now at the bottom — is its wing on the player's side?
-    if (segments[0].wing === playerSide) die();
+    // death check: the segment now at the bottom — is its wing on the side
+    // THIS chop was made from? (hit.side, not the live playerSide: a tap to
+    // the other side during the swing cannot dodge the wing.)
+    if (segments[0].wing === hit.side) die();
   }
 
   function die() {
@@ -704,7 +709,7 @@
     lastTs = ts; time += dt;
 
     // queued axe strikes land: the segment shatters at the hit moment
-    while (pendingHits.length && pendingHits[0] <= time) { pendingHits.shift(); applyHit(); }
+    while (pendingHits.length && pendingHits[0].at <= time) { applyHit(pendingHits.shift()); }
     if (swingP >= 0) { swingP += dt / SWING_DUR; if (swingP >= 1) swingP = -1; }
     if (burstT > 0) burstT = Math.max(0, burstT - dt * 3.2);
     if (sideAnim < 1) {
