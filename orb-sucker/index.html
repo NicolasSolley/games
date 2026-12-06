@@ -196,6 +196,42 @@
         position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0;
         background:radial-gradient(ellipse at center, rgba(255,60,80,.28) 0%, rgba(255,20,50,.55) 100%);
       }
+      /* red haze — on a red hit the whole screen floods red and
+         the haze lingers, draining away slowly after the flash */
+      #haze{
+        position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0;
+        background:radial-gradient(ellipse at center, rgba(255,30,60,.20) 0%, rgba(205,10,42,.36) 68%, rgba(150,0,28,.52) 100%);
+      }
+
+      /* heart break — a big red heart fills the middle of the
+         screen on a red hit, cracks down a jagged middle, and the
+         two halves split, tilt, and drop apart as it fades. The
+         halves are one heart SVG clipped by complementary jagged
+         polygons, so the crack edges line up exactly at rest. */
+      #heartbreak{
+        position:absolute; inset:0; z-index:8; pointer-events:none; opacity:0;
+        display:flex; align-items:center; justify-content:center;
+      }
+      #heartbreak .hb-heart{
+        position:relative; width:min(60vmin,340px); height:min(60vmin,340px);
+        filter:drop-shadow(0 0 34px rgba(255,40,70,.8)) drop-shadow(0 10px 22px rgba(0,0,0,.5));
+      }
+      .hb-half{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+      .hb-left{ clip-path:polygon(0 0, 57% 0, 47% 20%, 57% 38%, 45% 56%, 55% 76%, 49% 100%, 0 100%); }
+      .hb-right{ clip-path:polygon(57% 0, 100% 0, 100% 100%, 49% 100%, 55% 76%, 45% 56%, 57% 38%, 47% 20%); }
+      #heartbreak.show{ animation:hbFade 1.05s ease-out forwards; }
+      #heartbreak.show .hb-heart{ animation:hbImpact 1.05s ease-out forwards; }
+      #heartbreak.show .hb-left{ animation:hbLeft 1.05s cubic-bezier(.25,.7,.35,1) forwards; }
+      #heartbreak.show .hb-right{ animation:hbRight 1.05s cubic-bezier(.25,.7,.35,1) forwards; }
+      @keyframes hbFade{ 0%{opacity:0} 7%{opacity:1} 58%{opacity:1} 100%{opacity:0} }
+      @keyframes hbImpact{ 0%{transform:scale(.72)} 14%{transform:scale(1.06)} 26%{transform:scale(1)} 100%{transform:scale(1.04)} }
+      @keyframes hbLeft{ 0%,24%{transform:translate(0,0) rotate(0deg)} 48%{transform:translate(-3.5%,1.5%) rotate(-6deg)} 100%{transform:translate(-17%,15%) rotate(-21deg)} }
+      @keyframes hbRight{ 0%,24%{transform:translate(0,0) rotate(0deg)} 48%{transform:translate(3.5%,1.5%) rotate(6deg)} 100%{transform:translate(17%,15%) rotate(21deg)} }
+      @media (prefers-reduced-motion: reduce){
+        #heartbreak.show .hb-left{ animation-name:hbFade; }
+        #heartbreak.show .hb-right{ animation-name:hbFade; }
+        #heartbreak.show .hb-heart{ animation-name:hbFade; }
+      }
 
       /* floating score text */
       #floaters{ position:absolute; inset:0; pointer-events:none; z-index:6; overflow:hidden; }
@@ -284,6 +320,16 @@
       <canvas id="scene"></canvas>
       <div id="danger"></div>
       <div id="flash"></div>
+      <div id="haze"></div>
+
+      <!-- HEART BREAK — hidden until a red hit: a big red heart
+           cracks in two over the whole screen (see showHeartBreak) -->
+      <div id="heartbreak" aria-hidden="true">
+        <div class="hb-heart">
+          <svg class="hb-half hb-left" viewBox="0 0 24 24"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.3.9 4.4 2.4C13.1 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="#ff3355"/></svg>
+          <svg class="hb-half hb-right" viewBox="0 0 24 24"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.3.9 4.4 2.4C13.1 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="#ff3355"/></svg>
+        </div>
+      </div>
 
       <div id="hud">
         <div id="hud-left">
@@ -1278,6 +1324,11 @@
       var state = 'start'; // start | playing | gameOver — 'start' is the one-time START screen on first load
       var level = 1, totalPopped = 0;
       var hearts = 3, goodLeft = 0, levelTime = 0, totalTime = 0;
+      // levelCleared flips the INSTANT the last good orb is collected:
+      // from that moment the level is won, so nothing in it — above
+      // all a red sucked in during the brief celebration before the
+      // next level deals — can hurt or kill the player anymore.
+      var levelCleared = false;
       var combo = 0, comboTimer = 0;
       var holdStreak = 0; // good orbs sucked up in the CURRENT hold — drives the multiplier
       var holding = false, lockout = 0, invulnFlash = 0;
@@ -1293,6 +1344,27 @@
       var multEl = document.getElementById('mult');
       var dangerEl = document.getElementById('danger');
       var flashEl = document.getElementById('flash');
+      var hazeEl = document.getElementById('haze');
+      var heartbreakEl = document.getElementById('heartbreak');
+      var heartbreakTimer = null;
+      // A red hit, shown not told: the big heart cracks in two over
+      // the whole screen while a red haze floods in and drains away
+      // slowly. Restart-safe: re-adding the class after a reflow
+      // replays the crack from the top if hits ever chain.
+      function showHeartBreak(){
+        heartbreakEl.classList.remove('show');
+        void heartbreakEl.offsetWidth; // restart the CSS animation
+        heartbreakEl.classList.add('show');
+        if(heartbreakTimer) clearTimeout(heartbreakTimer);
+        heartbreakTimer = setTimeout(function(){ heartbreakEl.classList.remove('show'); }, 1100);
+        hazeEl.style.transition = 'none'; hazeEl.style.opacity = '1';
+        requestAnimationFrame(function(){
+          requestAnimationFrame(function(){
+            hazeEl.style.transition = 'opacity ' + (REDUCED ? 0.5 : 1.5) + 's ease-out';
+            hazeEl.style.opacity = '0';
+          });
+        });
+      }
       var floatersEl = document.getElementById('floaters');
 
       var HEART_SVG = '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.9-10-9.3C.4 8.6 2.3 5 5.7 5c2 0 3.4 1.1 4.3 2.4h4C15 6.1 16.4 5 18.4 5c3.4 0 5.3 3.6 3.6 6.7C19.5 16.1 12 21 12 21z" fill="#ff3355" transform="scale(0.92) translate(1,0.4)"/></svg>';
@@ -1393,6 +1465,7 @@
         clearOrbs();
         combo = 0; comboTimer = 0;
         levelTime = 0; lockout = 0;
+        levelCleared = false; // a fresh level can hurt you again
         goodLeft = goodCountForLevel(n);
         // Reds are on the field from the very first second — the level's
         // full set, each in its own spread-out cell. They never trickle
@@ -1624,6 +1697,12 @@
         vibrate(12);
         if(!REDUCED) shake = Math.min(0.16, shake + 0.035);
         if(goodLeft <= 0){
+          // WIN LOCK-IN — set before anything else in this branch:
+          // the level is beaten right now, not when the celebration
+          // timer below fires, so a red dragged in during that
+          // window is already harmless (see absorbRed / the suction
+          // and absorption checks in the main loop).
+          levelCleared = true;
           if(!REDUCED){ timeScale = 0.3; slowmo = 0.55; }
           burst(vortexPos, 0xffffff, 50, 5, 0.9, 1, 1.5);
           setTimeout(function(){ if(state==='playing') levelComplete(); }, REDUCED ? 60 : 480);
@@ -1633,6 +1712,15 @@
       function absorbRed(orb){
         removeOrb(orb);
         redAlive = Math.max(0, redAlive-1);
+        if(levelCleared){
+          // The level was already won when this red got sucked in:
+          // it fizzles out harmlessly — no heart lost, no pop, no
+          // game over. The player beat the level; a late red can't
+          // take that back.
+          burst(orb.group.position, 0xff5b74, 18, 3.2, 0.5, 1.2, 0.6);
+          updateHUD();
+          return;
+        }
         hearts--;
         renderHearts();
         combo = 0;
@@ -1655,7 +1743,9 @@
         vibrate([90,40,90]);
         holding = false;
         lockout = 0.85;
-        spawnFloater(orb.group.position, 'POPPED! -1 HEART', '#ff8296');
+        // no more "POPPED! -1 HEART" text: the lost heart is shown
+        // breaking across the whole screen, under a red haze
+        showHeartBreak();
         if(hearts <= 0){
           burst(vortexPos, 0xff2233, 90, 7, 1.2, 2, 1);
           gameOver();
@@ -1798,7 +1888,9 @@
 
           tmpV.copy(vortexPos).sub(pos); tmpV.y = 0;
           var dist = tmpV.length();
-          var inSuction = suckActive && dist < effR && orb.spawnT >= 0.6;
+          // once the level is cleared, the wind stops dragging reds
+          // in at all — they just drift while the next level deals
+          var inSuction = suckActive && dist < effR && orb.spawnT >= 0.6 && !(levelCleared && orb.kind === 'red');
 
           if(orb.kind === 'red' && wantVortex && dist < nearestRedDist) nearestRedDist = dist;
 
@@ -1849,8 +1941,10 @@
                 else if(orb.scatterT <= 0) orb.scatterT = 0; // settled
                 if(orb.kind === 'red' && orb.group.userData.shell) orb.group.userData.shell.rotation.y += rawDt*1.8;
               } else if(orb.kind === 'red' && playing){
-                // reds hunt the vortex while it's up; drift when it's not
-                if(wantVortex){
+                // reds hunt the vortex while it's up; drift when it's not —
+                // and once the level is cleared they stop hunting too:
+                // the level is won, nothing in it is a threat anymore
+                if(wantVortex && !levelCleared){
                   tmpV.normalize();
                   orb.vel.addScaledVector(tmpV, redSpeed()*1.9*dt);
                   var spd = orb.vel.length(), maxSpd = redSpeed();
@@ -1902,7 +1996,11 @@
             if(suckActive && orb.spawnT >= 0.6){
               var dFull = pos.distanceTo(vortex.position);
               if(dFull < 0.9 * breathF){
-                if(orb.kind === 'good') absorbGood(orb); else absorbRed(orb);
+                // a red reaching the circle after the last good orb
+                // is collected is never absorbed as a hit — the win
+                // already locked in the moment goodLeft hit zero
+                if(orb.kind === 'good') absorbGood(orb);
+                else if(!levelCleared) absorbRed(orb);
                 continue;
               }
             }
@@ -1940,7 +2038,7 @@
 
         // danger vignette when a red is closing in on an active vortex
         var danger = 0;
-        if(wantVortex && nearestRedDist < 3.4) danger = (1 - nearestRedDist/3.4) * (0.55 + 0.3*Math.sin(elapsed*9));
+        if(wantVortex && !levelCleared && nearestRedDist < 3.4) danger = (1 - nearestRedDist/3.4) * (0.55 + 0.3*Math.sin(elapsed*9));
         dangerEl.style.opacity = Math.max(0, Math.min(0.9, danger)).toFixed(2);
 
         updateParticles(dt);
