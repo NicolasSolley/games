@@ -167,6 +167,7 @@
         canvas.style.height = H + "px";
         SX = W / 400; SY = H / 720;
         dot.x = clamp(dot.x, 0, W);
+        dragTarget = clamp(dragTarget, 0, W);
       }
 
       function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -1316,12 +1317,20 @@
         if (o.kind === "tri") return Math.sqrt(o.w * o.w + o.h * o.h) * 0.5;
         return o.r || 9 * SX;
       }
-      // The triangle's real vertices, in world space. Render rotates
-      // by drot in screen space (y down), which is rotation by
-      // -drot in world space (y up).
+      // The triangle's real vertices, in world space. The render
+      // draws the triangle in SCREEN space (y down): apex at
+      // (0, -h/2), base corners at (±w/2, +h/2), rotated by drot.
+      // World space is y UP, so each local vertex must be
+      // y-FLIPPED — apex (0, +h/2), base (±w/2, -h/2) — and the
+      // rotation becomes -drot. The old code skipped the flip, so
+      // the collision triangle pointed DOWN while the drawn one
+      // points UP: the dot blocked on empty air above a triangle
+      // and passed straight through its drawn body — the phasing
+      // Nick kept hitting. What collides is now exactly what's
+      // drawn.
       function triVerts(o) {
         var rot = -(o.drot || 0), c = Math.cos(rot), s = Math.sin(rot);
-        var lx = [0, o.w / 2, -o.w / 2], ly = [-o.h / 2, o.h / 2, o.h / 2];
+        var lx = [0, o.w / 2, -o.w / 2], ly = [o.h / 2, -o.h / 2, -o.h / 2];
         var v = [];
         for (var i = 0; i < 3; i++) v.push({ x: o.x + lx[i] * c - ly[i] * s, y: o.y + lx[i] * s + ly[i] * c });
         return v;
@@ -2193,6 +2202,43 @@
           tryUnwedge(d);
           if (d._touch && d.kind !== "tri") { d.vx = (d.vx || 0) * 0.3; d.vy = (d.vy || 0) * 0.3; }
         }
+
+        // 5. HARD BLOCK — the actual solidity guarantee. Every
+        // pass above moves the SHAPE out of the dot, but a shape
+        // pinned between the dot and something immovable (a wall,
+        // a spike, a red circle, another shape) has nowhere to
+        // go: the wall pass shoves it straight back into the dot,
+        // and since the scroll never stops, over the next frames
+        // the dot ploughed clean through it — the phasing Nick
+        // keeps hitting. So as the very last step: any pushable
+        // still touching the dot is moved out along the contact
+        // normal, and if it STILL touches (genuinely pinned),
+        // the DOT gives way instead — it stops exactly at the
+        // shape's border, sideways and in scroll, so contact is
+        // a shove that stalls at the surface, never a
+        // pass-through. The shape is solid: the dot can push it,
+        // slide it along, or steer around it, but can never be
+        // inside it in a rendered frame.
+        for (var hbp = 0; hbp < 3; hbp++) {
+          var blocked = false;
+          for (i = 0; i < decors.length; i++) {
+            d = decors[i];
+            if (!isPushable(d)) continue;
+            if (Math.abs(d.y - py) > boundRadius(d) + dot.r + 4) continue;
+            if (Math.abs(d.x - px) > boundRadius(d) + dot.r + 4) continue;
+            var hbProxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
+            resolvePair(hbProxy, d, 0, 1 / bodyMass(d), 0.1, false);
+            var hbHit = bodyHit({ x: px, y: py, r: dot.r }, d);
+            if (hbHit) {
+              dot.x -= hbHit.nx * hbHit.depth;
+              camY -= hbHit.ny * hbHit.depth;
+              px = dot.x; py = camY;
+              blocked = true;
+            }
+          }
+          if (!blocked) break;
+        }
+        prevDotX = dot.x;
       }
 
       // Launched balls are bodies too: they fly in small substeps
@@ -2249,7 +2295,16 @@
           killInwardVel(b, sh.nx, sh.ny, 0.55);
         }
         if (launcher) {
-          hit = bodyHit(proxy, { x: launcher.x, y: launcher.y, r: 20 * SX });
+          // A ball is born at the cannon's own centre, so while
+          // its centre is still inside the cannon's radius it
+          // must not collide with the cannon that fired it — the
+          // old code teleported every fresh ball a full diameter
+          // sideways on its very first step. (A ball returning
+          // from outside can never jump the gap in one substep:
+          // substeps are capped below the ball's own radius, so
+          // first contact is always resolved normally.)
+          var lgx = b.x - launcher.x, lgy = b.y - launcher.y;
+          hit = (lgx * lgx + lgy * lgy < 400 * SX * SX) ? null : bodyHit(proxy, { x: launcher.x, y: launcher.y, r: 20 * SX });
           if (hit) {
             b.x -= hit.nx * hit.depth; b.y -= hit.ny * hit.depth;
             var vn3 = b.vx * hit.nx + b.vy * hit.ny;
@@ -2382,7 +2437,28 @@
           var ph = hazards[pi];
           if (!ph.patrol || ph.falling) continue;
           if (ph.dynamic || ph.vx || ph.vy) { ph.patrol = null; continue; }
-          ph.x = ph.patrol.baseX + Math.sin(runTime * ph.patrol.speed + ph.patrol.phase) * ph.patrol.range;
+          var pnx = ph.patrol.baseX + Math.sin(runTime * ph.patrol.speed + ph.patrol.phase) * ph.patrol.range;
+          // A patroller must never sweep INTO the dot or THROUGH
+          // a resting pushable shape: its position is set from a
+          // formula every frame, so gliding into a dot that is
+          // holding still beside its lane killed the player with
+          // no possible dodge, and sweeping through a shape
+          // teleported it back over the shape every frame —
+          // visible jitter and phasing. If the next patrol spot
+          // would touch either, the patrol gives up on the spot
+          // and the circle becomes a normal free body where it
+          // currently sits (a position already known clear).
+          var pgdx = pnx - dot.x, pgdy = ph.y - camY, pgrr = ph.r + dot.r;
+          var pBlocked = pgdx * pgdx + pgdy * pgdy < pgrr * pgrr;
+          for (var pbi = 0; pbi < decors.length && !pBlocked; pbi++) {
+            var pbd = decors[pbi];
+            if (!isPushable(pbd)) continue;
+            if (Math.abs(pbd.y - ph.y) > boundRadius(pbd) + ph.r + 2) continue;
+            if (Math.abs(pbd.x - pnx) > boundRadius(pbd) + ph.r + 2) continue;
+            if (bodyHit({ x: pnx, y: ph.y, r: ph.r }, pbd)) pBlocked = true;
+          }
+          if (pBlocked) { ph.patrol = null; continue; }
+          ph.x = pnx;
         }
         if (!launcher) {
           nextEventIn -= dt;
@@ -2774,6 +2850,7 @@
 
       function beginRun() {
         resetWorld();
+        keyDir = 0;
         titleScreen.classList.add("hidden");
         hud.classList.add("on");
         // After START the dot sits still: the run only begins when
@@ -2808,7 +2885,7 @@
         });
         decors.forEach(function (d) {
           if ((d.kind === "tri" || d.kind === "tealdot") && Math.abs(w2sY(d.y) - cy) < H * 0.75) {
-            d.falling = true; d.vy = rand(-20, 40); d.vx = rand(-60, 60) * SX; d.vr = rand(-2.4, 2.4); d.dx = 0; d.dy = 0; d.drot = 0;
+            d.falling = true; d.vy = rand(-20, 40); d.vx = rand(-60, 60) * SX; d.vr = rand(-2.4, 2.4); d.dx = 0; d.dy = 0;
           }
         });
         if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
@@ -2825,6 +2902,7 @@
         resetWorld();
         dragId = null;
         holding = false;
+        keyDir = 0;
         state = "ready";
         if (barTimer) { clearTimeout(barTimer); barTimer = null; }
         dragBar.classList.add("on");
@@ -2933,7 +3011,7 @@
           // each step, so it can only die at a spot it actually
           // travelled through.
           var disp = Math.max(speed() * dt, Math.abs(dragTarget - dot.x) * Math.min(1, dt * 26), Math.abs(keyDir) * 360 * SX * dt);
-          var nSub = clamp(Math.ceil(disp / (dot.r * 0.6)), 1, 4);
+          var nSub = clamp(Math.ceil(disp / (dot.r * 0.5)), 1, 10);
           for (var sub = 0; sub < nSub && state === "playing"; sub++) stepWorld(dt / nSub);
         } else if (state === "dying") {
           dieTimer -= dt;
