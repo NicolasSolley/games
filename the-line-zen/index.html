@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>The Line Zen</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --red: #ff224c;
+        --cream: #ffe6a4;
+        --blue: #1784f3;
+        --teal: #00c999;
+        --ink-red: #e8113f;
+        --icon-red: rgba(160, 8, 44, 0.45);
+      }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: #0b0b0e;
+        font-family: "Baloo 2", "Arial Rounded MT Bold", ui-rounded, system-ui, sans-serif;
+        overflow: hidden;
+      }
+      #stage {
+        position: relative;
+        width: min(100vw, 480px);
+        height: 100dvh;
+        margin: 0 auto;
+        background: var(--red);
+        overflow: hidden;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      canvas { position: absolute; inset: 0; display: block; }
+
+      /* ---------- HUD ---------- */
+      #hud {
+        position: absolute; inset: 0;
+        pointer-events: none;
+        opacity: 0; visibility: hidden;
+        transition: opacity 0.25s ease, visibility 0s linear 0.25s;
+        z-index: 5;
+      }
+      #hud.on { opacity: 1; visibility: visible; transition: opacity 0.25s ease; }
+      .pill {
+        position: absolute; top: max(14px, env(safe-area-inset-top));
+        min-width: 68px; height: 46px;
+        padding: 0 14px;
+        background: var(--cream);
+        border-radius: 9px;
+        display: flex; align-items: center; justify-content: center;
+        color: var(--ink-red);
+        font-weight: 700; font-size: 26px; line-height: 1;
+      }
+      #scorePill { left: 14px; }
+      #pauseBtn {
+        right: 14px; pointer-events: auto;
+        border: 0; cursor: pointer; font-family: inherit;
+        min-width: 68px;
+      }
+      #pauseBtn .bars { display: flex; gap: 6px; }
+      #pauseBtn .bars i { width: 6px; height: 22px; background: var(--ink-red); border-radius: 2px; display: block; }
+
+      /* ---------- Drag hint bar ---------- */
+      #dragBar {
+        position: absolute; left: 0; right: 0;
+        height: 74px;
+        background: var(--teal);
+        color: var(--cream);
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 0 20px;
+        font-weight: 600; font-size: 19px; letter-spacing: 0.14em;
+        text-align: center; line-height: 1.25;
+        opacity: 0; pointer-events: none;
+        transition: opacity 0.7s ease;
+        z-index: 4;
+      }
+      #dragBar.on { opacity: 1; }
+      #dragBar .arrow { font-size: 30px; line-height: 1; flex: 0 0 auto; }
+
+      /* ---------- Screens ---------- */
+      .screen {
+        position: absolute; inset: 0;
+        background: var(--red);
+        display: flex; flex-direction: column; align-items: center;
+        z-index: 10;
+        transition: opacity 0.3s ease;
+      }
+      .screen.hidden {
+        opacity: 0; visibility: hidden; pointer-events: none;
+        transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+      }
+      .topIcons {
+        width: 100%;
+        display: flex; justify-content: space-between; align-items: center;
+        padding: max(16px, env(safe-area-inset-top)) 20px 0;
+      }
+      .iconBtn {
+        background: none; border: 0; padding: 6px; cursor: pointer;
+        color: var(--icon-red); min-width: 44px; min-height: 44px;
+        display: flex; align-items: center; justify-content: center;
+      }
+      .iconBtn svg { width: 30px; height: 30px; fill: currentColor; display: block; }
+      .iconBtn.off { opacity: 0.35; }
+      .iconSpacer { width: 44px; }
+      h1.title {
+        margin: 11vh 0 0;
+        color: var(--cream);
+        font-size: clamp(40px, 12.5vw, 58px);
+        font-weight: 800; letter-spacing: 0.02em;
+        text-align: center; line-height: 1.05;
+      }
+      .titleArt { margin-top: 4.5vh; }
+      .bigBtn {
+        margin-top: 5vh;
+        background: var(--cream); color: var(--ink-red);
+        border: 0; border-radius: 10px; cursor: pointer;
+        font-family: inherit; font-weight: 700;
+        font-size: 27px; letter-spacing: 0.06em;
+        min-width: 240px; min-height: 62px; padding: 10px 34px;
+      }
+      .bigBtn:active { transform: scale(0.97); }
+      #helpLine {
+        margin-top: 22px; padding: 0 34px;
+        color: var(--cream); font-size: 17px; font-weight: 600;
+        text-align: center; line-height: 1.45; max-width: 340px;
+        opacity: 0; transition: opacity 0.25s ease;
+      }
+      #helpLine.on { opacity: 0.92; }
+
+      h1.overTitle {
+        margin: 9vh 0 0;
+        color: var(--cream);
+        font-size: clamp(40px, 12.5vw, 58px);
+        font-weight: 800; letter-spacing: 0.02em; line-height: 1.05;
+      }
+      .scoreBox {
+        margin-top: 3.5vh;
+        background: var(--cream); border-radius: 10px;
+        min-width: 264px; padding: 16px 30px 13px;
+        color: var(--ink-red);
+      }
+      .scoreBox .row {
+        display: flex; justify-content: space-between; align-items: baseline; gap: 44px;
+      }
+      .scoreBox .lbl { font-weight: 800; font-size: 27px; letter-spacing: 0.05em; }
+      .scoreBox .val { font-weight: 700; font-size: 30px; }
+      .scoreBox .row.best .lbl, .scoreBox .row.best .val { font-size: 22px; }
+      .scoreBox .row.best .lbl { font-weight: 700; }
+      #shareBtn { margin-top: 18px; min-width: 264px; min-height: 58px; font-size: 24px; }
+      .skinLabel {
+        margin-top: 26px; color: var(--cream); opacity: 0.75;
+        font-size: 18px; font-weight: 500;
+      }
+      .skinBand {
+        margin-top: 8px; width: 100%; height: 58px;
+        background: var(--cream);
+        display: flex; align-items: center; justify-content: center; gap: 16px;
+      }
+      .skinDot { width: 34px; height: 34px; border-radius: 50%; background: var(--blue); }
+      .skinLock {
+        width: 34px; height: 34px; border-radius: 50%; background: #8d8d93;
+        color: #f2f2f2; display: flex; align-items: center; justify-content: center;
+        font-weight: 700; font-size: 18px;
+      }
+      #againBtn { margin-top: 5.5vh; }
+
+      /* ---------- Pause ---------- */
+      #pauseScreen { justify-content: center; background: rgba(255, 34, 76, 0.96); }
+      #pauseScreen h1 { margin: 0 0 8px; }
+      #pauseScreen .bigBtn { margin-top: 16px; }
+    </style>
+  </head>
+  <body>
+    <main id="stage">
+      <canvas id="game"></canvas>
+
+      <div id="dragBar" aria-hidden="true">
+        <span class="arrow">&#9664;</span>
+        <span>TOUCH &amp; DRAG HERE<br />TO MOVE THE DOT</span>
+        <span class="arrow">&#9654;</span>
+      </div>
+
+      <div id="hud">
+        <div class="pill" id="scorePill">0</div>
+        <button class="pill" id="pauseBtn" type="button" aria-label="Pause">
+          <span class="bars"><i></i><i></i></span>
+        </button>
+      </div>
+
+      <!-- Title screen -->
+      <section class="screen" id="titleScreen">
+        <div class="topIcons">
+          <button class="iconBtn" id="soundBtn" type="button" aria-label="Toggle sound">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+          </button>
+          <span class="iconSpacer"></span>
+          <button class="iconBtn" id="infoBtn" type="button" aria-label="How to play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+          </button>
+        </div>
+        <h1 class="title">THE LINE ZEN</h1>
+        <svg class="titleArt" width="120" height="215" viewBox="0 0 120 215" aria-hidden="true">
+          <path d="M45 205 L45 128 L82 128 L82 78 L45 78 L45 10"
+                fill="none" stroke="#ffe6a4" stroke-width="34" stroke-linejoin="miter" stroke-linecap="butt"/>
+          <circle cx="45" cy="36" r="13" fill="#1784f3"/>
+        </svg>
+        <button class="bigBtn" id="startBtn" type="button">START</button>
+        <p id="helpLine">Hold and drag to steer the blue dot up the cream path. Stay on the cream, glide over green &mdash; and never touch red.</p>
+      </section>
+
+      <!-- Game over screen -->
+      <section class="screen hidden" id="overScreen">
+        <div class="topIcons">
+          <button class="iconBtn" id="soundBtn2" type="button" aria-label="Toggle sound">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+          </button>
+          <span class="iconSpacer"></span>
+          <span class="iconSpacer"></span>
+        </div>
+        <h1 class="overTitle">GAME OVER</h1>
+        <div class="scoreBox">
+          <div class="row"><span class="lbl">SCORE</span><span class="val" id="finalScore">0</span></div>
+          <div class="row best"><span class="lbl">BEST</span><span class="val" id="finalBest">0</span></div>
+        </div>
+        <button class="bigBtn" id="shareBtn" type="button">SHARE</button>
+        <div class="skinLabel">Circle</div>
+        <div class="skinBand" aria-hidden="true">
+          <span class="skinDot"></span>
+          <span class="skinLock">?</span>
+          <span class="skinLock">?</span>
+          <span class="skinLock">?</span>
+          <span class="skinLock">?</span>
+        </div>
+        <button class="bigBtn" id="againBtn" type="button">TRY AGAIN</button>
+      </section>
+
+      <!-- Pause screen -->
+      <section class="screen hidden" id="pauseScreen">
+        <h1 class="overTitle">PAUSED</h1>
+        <button class="bigBtn" id="resumeBtn" type="button">RESUME</button>
+        <button class="bigBtn" id="restartBtn" type="button">RESTART</button>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+      // ============================== setup ==============================
+      var stage = document.getElementById("stage");
+      var canvas = document.getElementById("game");
+      var ctx = canvas.getContext("2d");
+      var scorePill = document.getElementById("scorePill");
+      var hud = document.getElementById("hud");
+      var dragBar = document.getElementById("dragBar");
+
+      var RED = "#ff224c", CREAM = "#ffe6a4", BLUE = "#1784f3", TEAL = "#00c999";
+
+      var W = 0, H = 0, DPR = 1, SX = 1, SY = 1;
+
+      function resize() {
+        var r = stage.getBoundingClientRect();
+        W = r.width; H = r.height;
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(W * DPR);
+        canvas.height = Math.round(H * DPR);
+        canvas.style.width = W + "px";
+        canvas.style.height = H + "px";
+        SX = W / 400; SY = H / 720;
+        dragBar.style.top = (H * 0.64 + 36 * SY) + "px";
+        dot.x = clamp(dot.x, 0, W);
+      }
+
+      function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+      function rand(a, b) { return a + Math.random() * (b - a); }
+      function randi(a, b) { return Math.floor(rand(a, b + 1)); }
+      function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+      // ============================== audio ==============================
+      var audioCtx = null, soundOn = true;
+      function ensureAudio() {
+        if (!audioCtx) {
+          try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+        }
+        if (audioCtx && audioCtx.state === "suspended") { audioCtx.resume(); }
+      }
+      function tone(freq, dur, type, vol, slideTo) {
+        if (!audioCtx || !soundOn) return;
+        var t = audioCtx.currentTime;
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, t);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t); o.stop(t + dur + 0.02);
+      }
+      function sndClick() { tone(660, 0.07, "triangle", 0.18); }
+      function sndMilestone() { tone(880, 0.09, "sine", 0.12, 1318); }
+      function sndDie() {
+        if (!audioCtx || !soundOn) return;
+        tone(320, 0.35, "sawtooth", 0.10, 60);
+        var len = Math.floor(audioCtx.sampleRate * 0.25);
+        var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        var d = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        var src = audioCtx.createBufferSource(); src.buffer = buf;
+        var g = audioCtx.createGain(); g.gain.value = 0.22;
+        src.connect(g); g.connect(audioCtx.destination); src.start();
+      }
+
+      // ============================== world ==============================
+      // Path: nodes {x, y, w} — y is world height (grows upward), w is path width.
+      var nodes = [], hazards = [], decors = [], particles = [];
+      var camY = 0, genY = 0, distSinceChamber = 0, lastNodeX = 0;
+
+      var dot = { x: 0, r: 12.5 };
+      var state = "title"; // title | playing | dying | over | paused
+      var score = 0, best = 0, lastMilestone = 0;
+      var holding = false, keyDir = 0;
+      var dieTimer = 0;
+
+      function baseWidth() {
+        return clamp(152 - score * 0.85, 88, 152) * SX;
+      }
+      function speed() {
+        return Math.min(0.46, 0.235 + score * 0.0022) * H;
+      }
+      function dotScreenY() { return H * 0.64; }
+      function w2sY(wy) { return dotScreenY() - (wy - camY); }
+
+      function addNode(x, y, w) {
+        x = clamp(x, w / 2 + 10, W - w / 2 - 10);
+        nodes.push({ x: x, y: y, w: w });
+        lastNodeX = x; genY = y;
+        return nodes[nodes.length - 1];
+      }
+
+      function addConfettiForNodes(slice, density) {
+        for (var s = 0; s < slice.length - 1; s++) {
+          var a = slice[s], b = slice[s + 1];
+          var len = Math.abs(b.y - a.y);
+          var steps = Math.floor(len / (24 * SY));
+          for (var i = 0; i < steps; i++) {
+            if (Math.random() > density) continue;
+            var t = (i + Math.random()) / Math.max(steps, 1);
+            var cx = lerp(a.x, b.x, t), cy = lerp(a.y, b.y, t), cw = lerp(a.w, b.w, t);
+            var side = Math.random() < 0.5 ? -1 : 1;
+            var off = rand(46 * SX, Math.max(48 * SX, cw / 2 - 9 * SX));
+            decors.push({ kind: "confetti", x: cx + side * off, y: cy, rot: rand(0, Math.PI), size: rand(9, 13) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+          }
+        }
+      }
+
+      function genRun() {
+        var startIdx = nodes.length - 1;
+        var w = baseWidth();
+        var type = pick(["run", "run", "zig", "steps", "zig", "steps"]);
+        var x = lastNodeX, y = genY;
+        if (type === "run") {
+          var n = randi(2, 3);
+          for (var i = 0; i < n; i++) {
+            var dy = rand(110, 190) * SY;
+            var dx = pick([0, 0, rand(-70, 70) * SX]);
+            x = clamp(x + dx, w / 2 + 12, W - w / 2 - 12);
+            y += dy; addNode(x, y, w);
+          }
+        } else if (type === "zig") {
+          var dir = Math.random() < 0.5 ? -1 : 1;
+          if (x + dir * 120 * SX < w / 2 + 12 || x + dir * 120 * SX > W - w / 2 - 12) dir = -dir;
+          var m = randi(2, 4);
+          for (var j = 0; j < m; j++) {
+            var ddy = rand(105, 165) * SY;
+            var ddx = dir * ddy * 0.82 * (SX / SY); // ~40 degree diagonal
+            var nx = x + ddx;
+            if (nx < w / 2 + 12 || nx > W - w / 2 - 12) { dir = -dir; nx = x - ddx; }
+            x = clamp(nx, w / 2 + 12, W - w / 2 - 12);
+            y += ddy; addNode(x, y, w);
+            dir = -dir;
+          }
+          y += rand(60, 110) * SY; addNode(x, y, w);
+        } else { // steps
+          var k = randi(2, 3);
+          for (var q = 0; q < k; q++) {
+            y += rand(95, 160) * SY; addNode(x, y, w);
+            var sdir = Math.random() < 0.5 ? -1 : 1;
+            var sx2 = x + sdir * rand(80, 175) * SX;
+            if (sx2 < w / 2 + 12 || sx2 > W - w / 2 - 12) sx2 = x - sdir * rand(80, 175) * SX;
+            x = clamp(sx2, w / 2 + 12, W - w / 2 - 12);
+            addNode(x, y, w); // true horizontal segment (the ledge)
+          }
+          y += rand(80, 130) * SY; addNode(x, y, w);
+        }
+        distSinceChamber += (genY - (nodes[startIdx] ? nodes[startIdx].y : genY));
+        if (w > 118 * SX && Math.random() < 0.30) {
+          addConfettiForNodes(nodes.slice(startIdx), 0.85);
+        }
+      }
+
+      function genChamber() {
+        var neckW = baseWidth();
+        var chW = W * 0.94;
+        var cx = W / 2;
+        var y0 = genY;
+        var chH = rand(430, 560) * SY;
+        addNode(cx, y0 + 95 * SY, chW);
+        addNode(cx, y0 + 95 * SY + chH, chW);
+        var exitX = clamp(cx + rand(-95, 95) * SX, neckW / 2 + 12, W - neckW / 2 - 12);
+        addNode(exitX, y0 + 95 * SY + chH + 95 * SY, neckW);
+
+        var innerL = cx - chW / 2 + 16 * SX, innerR = cx + chW / 2 - 16 * SX;
+        var botY = y0 + 95 * SY, topY = botY + chH;
+        var r = 30 * SX;
+
+        // teal triangle row along the chamber floor — safe to glide over
+        var tw = 56 * SX, th = 52 * SY;
+        for (var tx = innerL + tw * 0.32; tx + tw / 2 <= innerR + 1; tx += tw * 1.08) {
+          decors.push({ kind: "tri", x: tx + tw / 2, y: botY + 66 * SY, w: tw, h: th, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
+        }
+
+        var pattern = pick(["rows", "field", "eight", "confetti", "tealdots"]);
+        var hz = function (hx, hy, hr) { hazards.push({ x: hx, y: hy, r: hr || r, vy: 0, vx: 0, falling: false }); };
+        if (pattern === "rows") {
+          var rows = 3, gapC = cx + rand(-70, 70) * SX;
+          for (var ri = 0; ri < rows; ri++) {
+            var ry = botY + chH * (0.34 + ri * 0.21);
+            gapC = clamp(gapC + rand(-65, 65) * SX, innerL + 80 * SX, innerR - 80 * SX);
+            for (var hx = innerL + r; hx <= innerR - r + 1; hx += r * 2 + 5 * SX) {
+              if (Math.abs(hx - gapC) < 62 * SX) continue;
+              hz(hx, ry);
+            }
+          }
+        } else if (pattern === "field") {
+          var sp = r * 2 + 7 * SX;
+          for (var gy = botY + chH * 0.30; gy < topY - 30 * SY; gy += sp) {
+            var chan = cx + Math.sin((gy - botY) / (150 * SY)) * 95 * SX;
+            for (var gx = innerL + r; gx <= innerR - r + 1; gx += sp) {
+              if (Math.abs(gx - chan) < 58 * SX) continue;
+              hz(gx, gy);
+            }
+          }
+        } else if (pattern === "eight") {
+          var ex = cx - chW * 0.21, ey = botY + chH * 0.58, s = r * 0.94;
+          var offs = [[0, -2], [-1, -2], [1, -2], [0, -1], [0, 0], [-1, 0], [1, 0]];
+          // "8": top ring of 3, middle 1, bottom ring of 3 (stacked downward from ey)
+          var eightPts = [[0, 0], [-1, 0], [1, 0], [0, 1], [0, 2], [-1, 2], [1, 2]];
+          for (var e = 0; e < eightPts.length; e++) hz(ex + eightPts[e][0] * 2 * s, ey + eightPts[e][1] * 2 * s, r);
+          var colX = cx + chW * 0.33;
+          for (var c = 0; c < 3; c++) hz(colX, ey - 2 * s + c * 2 * s, r);
+        } else if (pattern === "confetti") {
+          for (var fy = botY + 90 * SY; fy < topY - 30 * SY; fy += 25 * SY) {
+            for (var fx = innerL + 10 * SX; fx < innerR - 6 * SX; fx += 25 * SX) {
+              if (Math.random() < 0.28) continue;
+              var jx = fx + rand(-6, 6) * SX, jy = fy + rand(-6, 6) * SY;
+              if (Math.abs(jx - cx) < 42 * SX) continue;
+              decors.push({ kind: "confetti", x: jx, y: jy, rot: rand(0, Math.PI), size: rand(9, 13) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+            }
+          }
+        } else { // tealdots — safe teal dots everywhere, a few red circles to dodge
+          for (var dy2 = botY + 80 * SY; dy2 < topY - 24 * SY; dy2 += 27 * SY) {
+            for (var dx2 = innerL + 12 * SX; dx2 < innerR - 8 * SX; dx2 += 27 * SX) {
+              if (Math.random() < 0.35) continue;
+              decors.push({ kind: "tealdot", x: dx2 + rand(-5, 5) * SX, y: dy2 + rand(-5, 5) * SY, r: rand(7.5, 10) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+            }
+          }
+          hz(cx - chW * 0.28, botY + chH * 0.55);
+          hz(cx + chW * 0.05, botY + chH * 0.72);
+          hz(cx + chW * 0.30, botY + chH * 0.45);
+        }
+        distSinceChamber = 0;
+      }
+
+      function generate() {
+        while (genY < camY + H * 2.1) {
+          if (distSinceChamber > rand(1150, 1900) * SY && genY > H * 1.2) genChamber();
+          else genRun();
+        }
+      }
+
+      function prune() {
+        var cut = camY - H * 0.9;
+        var keepFrom = 0;
+        while (keepFrom < nodes.length - 2 && nodes[keepFrom + 1].y < cut) keepFrom++;
+        if (keepFrom > 0) nodes.splice(0, keepFrom);
+        hazards = hazards.filter(function (h) { return h.y > cut - 120; });
+        decors = decors.filter(function (d) { return d.y > cut - 120; });
+      }
+
+      function resetWorld() {
+        nodes = []; hazards = []; decors = []; particles = [];
+        camY = 0; score = 0; lastMilestone = 0;
+        dot.x = W / 2; dot.r = 12.5 * SX;
+        dragTarget = dot.x;
+        addNode(W / 2, -H * 0.5, baseWidth());
+        addNode(W / 2, H * 0.35, baseWidth());
+        genY = H * 0.35; distSinceChamber = 0;
+        generate();
+        scorePill.textContent = "0";
+      }
+
+      // ============================== collision ==============================
+      function distToSeg(px, py, a, b) {
+        var dx = b.x - a.x, dy = b.y - a.y;
+        var l2 = dx * dx + dy * dy;
+        var t = l2 ? ((px - a.x) * dx + (py - a.y) * dy) / l2 : 0;
+        t = clamp(t, 0, 1);
+        var qx = a.x + dx * t, qy = a.y + dy * t;
+        var ddx = px - qx, ddy = py - qy;
+        return { d: Math.sqrt(ddx * ddx + ddy * ddy), w: lerp(a.w, b.w, t) };
+      }
+
+      function checkDeath() {
+        var py = camY, px = dot.x, effR = dot.r - 2.5 * SX;
+        var onPath = false;
+        for (var i = 0; i < nodes.length - 1; i++) {
+          var a = nodes[i], b = nodes[i + 1];
+          if (Math.max(a.y, b.y) < py - 130 * SY || Math.min(a.y, b.y) > py + 130 * SY) continue;
+          var res = distToSeg(px, py, a, b);
+          if (res.d + effR <= res.w / 2) { onPath = true; break; }
+        }
+        if (!onPath) return true;
+        for (var j = 0; j < hazards.length; j++) {
+          var h = hazards[j];
+          if (Math.abs(h.y - py) > 160 * SY) continue;
+          var ddx = px - h.x, ddy = py - h.y;
+          if (Math.sqrt(ddx * ddx + ddy * ddy) < h.r + dot.r * 0.82) return true;
+        }
+        return false;
+      }
+
+      // ============================== render ==============================
+      function pathPolygon() {
+        var n = nodes.length;
+        if (n < 2) return null;
+        var left = [], right = [];
+        var normals = [];
+        for (var i = 0; i < n - 1; i++) {
+          var dx = nodes[i + 1].x - nodes[i].x, dy = nodes[i + 1].y - nodes[i].y;
+          var len = Math.sqrt(dx * dx + dy * dy) || 1;
+          normals.push({ x: -dy / len, y: dx / len });
+        }
+        for (var k = 0; k < n; k++) {
+          var p = nodes[k], mx, my, scale;
+          if (k === 0) { mx = normals[0].x; my = normals[0].y; scale = 1; }
+          else if (k === n - 1) { mx = normals[n - 2].x; my = normals[n - 2].y; scale = 1; }
+          else {
+            var n0 = normals[k - 1], n1 = normals[k];
+            mx = n0.x + n1.x; my = n0.y + n1.y;
+            var ml = Math.sqrt(mx * mx + my * my);
+            if (ml < 0.001) { mx = n0.x; my = n0.y; scale = 1; }
+            else {
+              mx /= ml; my /= ml;
+              var dotN = mx * n0.x + my * n0.y;
+              scale = 1 / Math.max(dotN, 0.42);
+              if (scale > 2.4) scale = 2.4;
+            }
+          }
+          var hw = (p.w / 2) * scale;
+          left.push({ x: p.x + mx * hw, y: p.y + my * hw });
+          right.push({ x: p.x - mx * hw, y: p.y - my * hw });
+        }
+        return { left: left, right: right };
+      }
+
+      function render() {
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        ctx.fillStyle = RED;
+        ctx.fillRect(0, 0, W, H);
+
+        // cream path
+        var poly = pathPolygon();
+        if (poly) {
+          ctx.beginPath();
+          var i, p;
+          for (i = 0; i < poly.left.length; i++) {
+            p = poly.left[i];
+            var sy = w2sY(p.y);
+            if (i === 0) ctx.moveTo(p.x, sy); else ctx.lineTo(p.x, sy);
+          }
+          for (i = poly.right.length - 1; i >= 0; i--) {
+            p = poly.right[i];
+            ctx.lineTo(p.x, w2sY(p.y));
+          }
+          ctx.closePath();
+          ctx.fillStyle = CREAM;
+          ctx.fill();
+        }
+
+        // decor: confetti, teal dots, triangles (all safe)
+        for (var d = 0; d < decors.length; d++) {
+          var dc = decors[d];
+          var dcy = w2sY(dc.y) + (dc.dy || 0);
+          if (dcy < -80 || dcy > H + 80) continue;
+          var dxp = dc.x + (dc.dx || 0);
+          if (dc.kind === "confetti") {
+            ctx.save();
+            ctx.translate(dxp, dcy); ctx.rotate(dc.rot + (dc.drot || 0));
+            ctx.fillStyle = RED;
+            var s = dc.size;
+            ctx.fillRect(-s / 2, -s / 2, s, s);
+            ctx.restore();
+          } else if (dc.kind === "tealdot") {
+            ctx.beginPath();
+            ctx.fillStyle = TEAL;
+            ctx.arc(dxp, dcy, dc.r, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (dc.kind === "tri") {
+            ctx.save();
+            ctx.translate(dxp, dcy); ctx.rotate(dc.drot || 0);
+            ctx.beginPath();
+            ctx.fillStyle = TEAL;
+            ctx.moveTo(0, -dc.h / 2);
+            ctx.lineTo(dc.w / 2, dc.h / 2);
+            ctx.lineTo(-dc.w / 2, dc.h / 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // red circle hazards (deadly)
+        for (var h = 0; h < hazards.length; h++) {
+          var hz = hazards[h];
+          var hy = w2sY(hz.y) + (hz.dy || 0);
+          if (hy < -90 || hy > H + 90) continue;
+          ctx.beginPath();
+          ctx.fillStyle = RED;
+          ctx.arc(hz.x + (hz.dx || 0), hy, hz.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // the dot
+        if (state !== "dying" && state !== "over") {
+          ctx.beginPath();
+          ctx.fillStyle = BLUE;
+          ctx.arc(dot.x, dotScreenY(), dot.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // death particles
+        for (var q = 0; q < particles.length; q++) {
+          var pt = particles[q];
+          ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+          ctx.beginPath();
+          ctx.fillStyle = pt.color;
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // ============================== game flow ==============================
+      var titleScreen = document.getElementById("titleScreen");
+      var overScreen = document.getElementById("overScreen");
+      var pauseScreen = document.getElementById("pauseScreen");
+      var barTimer = null;
+
+      function showDragBar() {
+        dragBar.classList.add("on");
+        if (barTimer) clearTimeout(barTimer);
+        barTimer = setTimeout(function () { dragBar.classList.remove("on"); }, 3600);
+      }
+
+      function startGame() {
+        ensureAudio(); sndClick();
+        resetWorld();
+        titleScreen.classList.add("hidden");
+        overScreen.classList.add("hidden");
+        pauseScreen.classList.add("hidden");
+        hud.classList.add("on");
+        state = "playing";
+        showDragBar();
+      }
+
+      function die() {
+        state = "dying";
+        dieTimer = 0.95;
+        sndDie();
+        var cy = dotScreenY();
+        var colors = ["#1784f3", "#4da3ff", "#0b6cd6", "#6db3ff"];
+        for (var i = 0; i < 46; i++) {
+          var ang = rand(0, Math.PI * 2), sp = rand(40, 330) * SX;
+          particles.push({
+            x: dot.x, y: cy,
+            vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 40,
+            r: rand(1.6, 4.2) * SX, life: rand(0.5, 1.0), maxLife: 1,
+            color: pick(colors)
+          });
+        }
+        particles.forEach(function (p) { p.maxLife = p.life; });
+        hazards.forEach(function (h) {
+          if (Math.abs(w2sY(h.y) - cy) < H * 0.75) { h.falling = true; h.vy = rand(-30, 30); h.vx = rand(-70, 70) * SX; h.dx = 0; h.dy = 0; }
+        });
+        decors.forEach(function (d) {
+          if (d.kind === "tri" && Math.abs(w2sY(d.y) - cy) < H * 0.75) {
+            d.falling = true; d.vy = rand(-20, 40); d.vx = rand(-60, 60) * SX; d.vr = rand(-2.4, 2.4); d.dx = 0; d.dy = 0; d.drot = 0;
+          }
+        });
+        if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+      }
+
+      function showGameOver() {
+        state = "over";
+        best = Math.max(best, score);
+        document.getElementById("finalScore").textContent = score;
+        document.getElementById("finalBest").textContent = best;
+        hud.classList.remove("on");
+        dragBar.classList.remove("on");
+        overScreen.classList.remove("hidden");
+      }
+
+      function pauseGame() {
+        if (state !== "playing") return;
+        state = "paused";
+        pauseScreen.classList.remove("hidden");
+      }
+      function resumeGame() {
+        if (state !== "paused") return;
+        ensureAudio(); sndClick();
+        state = "playing";
+        pauseScreen.classList.add("hidden");
+      }
+
+      // ============================== input ==============================
+      var dragId = null, dragStartX = 0, dragDotStart = 0, dragTarget = 0;
+
+      stage.addEventListener("pointerdown", function (e) {
+        if (state !== "playing") return;
+        if (e.target.closest("button")) return;
+        dragId = e.pointerId;
+        dragStartX = e.clientX;
+        dragDotStart = dot.x;
+        dragTarget = dot.x;
+        holding = true;
+        ensureAudio();
+      });
+      stage.addEventListener("pointermove", function (e) {
+        if (dragId !== e.pointerId || state !== "playing") return;
+        dragTarget = clamp(dragDotStart + (e.clientX - dragStartX) * 1.2, dot.r * 0.4, W - dot.r * 0.4);
+      });
+      function endDrag(e) {
+        if (dragId === e.pointerId) { dragId = null; holding = false; }
+      }
+      stage.addEventListener("pointerup", endDrag);
+      stage.addEventListener("pointercancel", endDrag);
+
+      window.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowLeft") { keyDir = -1; ensureAudio(); }
+        else if (e.key === "ArrowRight") { keyDir = 1; ensureAudio(); }
+        else if ((e.key === " " || e.key === "Enter")) {
+          if (state === "title") startGame();
+          else if (state === "over") startGame();
+          else if (state === "paused") resumeGame();
+        }
+        if (e.key.indexOf("Arrow") === 0) e.preventDefault();
+      });
+      window.addEventListener("keyup", function (e) {
+        if (e.key === "ArrowLeft" && keyDir === -1) keyDir = 0;
+        if (e.key === "ArrowRight" && keyDir === 1) keyDir = 0;
+      });
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden && state === "playing") pauseGame();
+      });
+
+      document.getElementById("startBtn").addEventListener("click", startGame);
+      document.getElementById("againBtn").addEventListener("click", startGame);
+      document.getElementById("pauseBtn").addEventListener("click", function () { ensureAudio(); pauseGame(); });
+      document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+      document.getElementById("restartBtn").addEventListener("click", startGame);
+      document.getElementById("infoBtn").addEventListener("click", function () {
+        document.getElementById("helpLine").classList.toggle("on");
+      });
+
+      function syncSoundBtns() {
+        document.getElementById("soundBtn").classList.toggle("off", !soundOn);
+        document.getElementById("soundBtn2").classList.toggle("off", !soundOn);
+      }
+      function toggleSound() {
+        ensureAudio();
+        soundOn = !soundOn;
+        syncSoundBtns();
+        if (soundOn) sndClick();
+      }
+      document.getElementById("soundBtn").addEventListener("click", toggleSound);
+      document.getElementById("soundBtn2").addEventListener("click", toggleSound);
+
+      var shareBtn = document.getElementById("shareBtn");
+      shareBtn.addEventListener("click", function () {
+        ensureAudio(); sndClick();
+        var text = "I scored " + score + " in The Line Zen!";
+        function done() {
+          shareBtn.textContent = "COPIED!";
+          setTimeout(function () { shareBtn.textContent = "SHARE"; }, 1600);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, done);
+        } else { done(); }
+      });
+
+      // ============================== loop ==============================
+      var lastT = 0;
+      function frame(ts) {
+        requestAnimationFrame(frame);
+        var dt = Math.min((ts - lastT) / 1000 || 0, 0.05);
+        lastT = ts;
+
+        if (state === "playing") {
+          var active = holding || keyDir !== 0;
+          if (keyDir !== 0) {
+            dragTarget = clamp(dot.x + keyDir * 360 * SX * dt, dot.r * 0.4, W - dot.r * 0.4);
+            if (dragId === null) dragDotStart = dragTarget;
+          }
+          dot.x += (dragTarget - dot.x) * Math.min(1, dt * 26);
+          if (active) {
+            camY += speed() * dt;
+            var ns = Math.floor(camY / (80 * SY));
+            if (ns !== score) {
+              score = ns;
+              scorePill.textContent = score;
+              if (score >= lastMilestone + 10) { lastMilestone = score; sndMilestone(); }
+            }
+            generate();
+            prune();
+            if (checkDeath()) die();
+          }
+        } else if (state === "dying") {
+          dieTimer -= dt;
+          for (var i = 0; i < particles.length; i++) {
+            var p = particles[i];
+            p.vy += 500 * SY * dt;
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            p.life -= dt;
+          }
+          particles = particles.filter(function (p) { return p.life > 0; });
+          hazards.forEach(function (h) {
+            if (!h.falling) return;
+            h.vy += 620 * SY * dt;
+            h.dx = (h.dx || 0) + h.vx * dt;
+            h.dy = (h.dy || 0) + h.vy * dt;
+          });
+          decors.forEach(function (d) {
+            if (!d.falling) return;
+            d.vy += 620 * SY * dt;
+            d.dx = (d.dx || 0) + d.vx * dt;
+            d.dy = (d.dy || 0) + d.vy * dt;
+            d.drot = (d.drot || 0) + d.vr * dt;
+          });
+          if (dieTimer <= 0) showGameOver();
+        }
+        render();
+      }
+
+      window.addEventListener("resize", resize);
+      resize();
+      resetWorld();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
