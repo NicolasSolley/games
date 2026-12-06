@@ -648,9 +648,14 @@
           var pn = nodes[nodes.length - 1];
           if (pn) {
             if (Math.random() < 0.5) {
-              decors.push({ kind: "tealdot", x: clamp(pn.x + rand(-30, 30) * SX, 28 * SX, W - 28 * SX), y: pn.y + rand(15, 70) * SY, r: rand(21, 26) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+              // Sized against the path it lands on, so the shape
+              // always fits the corridor it has to live in — a body
+              // wider than its stretch of path could never sit
+              // anywhere without its edges crossing a wall.
+              decors.push({ kind: "tealdot", x: clamp(pn.x + rand(-30, 30) * SX, 28 * SX, W - 28 * SX), y: pn.y + rand(15, 70) * SY, r: Math.min(rand(21, 26) * SX, pn.w * 0.3), vy: 0, vx: 0, vr: 0, falling: false });
             } else {
-              decors.push({ kind: "tri", x: clamp(pn.x + rand(-26, 26) * SX, 48 * SX, W - 48 * SX), y: pn.y + rand(15, 70) * SY, w: 88 * SX, h: 80 * SY, rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
+              var triW = Math.min(88 * SX, pn.w * 0.8);
+              decors.push({ kind: "tri", x: clamp(pn.x + rand(-26, 26) * SX, 48 * SX, W - 48 * SX), y: pn.y + rand(15, 70) * SY, w: triW, h: triW * (80 / 88), rot: 0, vy: 0, vx: 0, vr: 0, falling: false });
             }
           }
         }
@@ -916,16 +921,27 @@
         var onPath = false;
         if (poly && poly.left.length > 1) {
           var pts = poly.left.concat(poly.right.slice().reverse());
-          var inside = false, minD = Infinity;
+          // Inside test by winding number — the SAME rule the
+          // canvas uses to fill the path (nonzero winding). The
+          // old even-odd ray cast disagrees with the fill wherever
+          // the mitered polygon folds back over itself at a sharp
+          // corner (steps ledges, hairpins, chamber necks): there
+          // the dot could be standing on visibly cream path while
+          // the parity test called it "outside" — a death with no
+          // visible cause. Winding number can't disagree with
+          // what's drawn.
+          var wn = 0, minD = Infinity;
           for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
             var a = pts[j], b = pts[i];
-            if ((a.y > py) !== (b.y > py) && px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x) inside = !inside;
+            var isLeft = (b.x - a.x) * (py - a.y) - (px - a.x) * (b.y - a.y);
+            if (a.y <= py) { if (b.y > py && isLeft > 0) wn++; }
+            else if (b.y <= py && isLeft < 0) wn--;
             if (Math.max(a.y, b.y) > py - 170 * SY && Math.min(a.y, b.y) < py + 170 * SY) {
               var d = distToSeg(px, py, a, b).d;
               if (d < minD) minD = d;
             }
           }
-          onPath = inside && minD >= dot.r;
+          onPath = wn !== 0 && minD >= dot.r;
         }
         if (!onPath) return true;
         for (var k = 0; k < hazards.length; k++) {
@@ -976,48 +992,164 @@
       }
 
       // EVERY blue/teal shape is pushable — triangles and teal dots
-      // alike — and pushes carry REAL momentum. Shapes and shoved red
-      // circles have velocities: the dot's speed transfers into them
-      // on contact (plus a kick, so they shoot ahead instead of
-      // clinging to the dot), they glide on their own, friction
-      // settles them, and a moving shape rams red circles — and other
-      // shapes — onward with its momentum. Red is the only thing you
-      // can't touch directly; anything blue/teal moves.
+      // alike — and pushes carry momentum. Collision is a full
+      // rework built on one rule: NOTHING overlaps anything else.
+      // Bodies carry their REAL geometry — teal dots are circles,
+      // triangles are true rotated polygons tested with
+      // closest-point / SAT maths (the old bounding-circle fudge,
+      // r = w*0.42 for a triangle whose corners reach ~0.68*w, is
+      // exactly why triangle corners used to poke through walls,
+      // red circles and each other). Every frame an iterative
+      // solver separates every touching pair — dot vs shapes,
+      // shapes vs shapes, shapes vs red circles, moving red
+      // circles vs each other — and also resolves every body
+      // against the wall spikes, the spinner arms and hub, the
+      // cannon, the stage edges, and the path walls themselves
+      // (the real drawn polygon edges, not a centre-line guess).
+      // Pairs separate along the true contact normal, split by
+      // mass, with a small bounce in the impulse: things shove,
+      // pile and glance off each other, but never clip through.
       var prevDotX = 0;
-      function shapeRadius(d) { return d.kind === "tri" ? d.w * 0.42 : (d.r || 9 * SX); }
       function isPushable(d) { return (d.kind === "tri" || d.kind === "tealdot") && !d.falling; }
-
-      // Map bounds: pushables — and any red circle they shove — must
-      // stay fully inside the stage. Hitting a side wall bounces them
-      // back in with most of their speed instead of letting them
-      // shoot out of the map or end up half outside it. (The old
-      // clamps allowed the centre to within 0.4x / 0.2x of a radius
-      // of the edge, so most of the shape could leave the map, and
-      // they zeroed the velocity instead of bouncing.)
-      var WALL_BOUNCE = 0.45;
-      function xExtent(o) {
-        if (o.kind === "tri") return o.w / 2;
-        if (o.kind === "tealdot") return o.r || 9 * SX;
-        return o.r || shapeRadius(o); // hazards carry no kind
+      function bodyMass(o) {
+        if (o.kind === "tri") return Math.max(1, o.w * o.h * 0.5);
+        var r = o.r || 9 * SX;
+        return Math.PI * r * r;
       }
-      function keepInBounds(o) {
-        var e = xExtent(o);
-        if (o.x < e) {
-          o.x = e;
-          if ((o.vx || 0) < 0) o.vx = -o.vx * WALL_BOUNCE;
-          if (Math.abs(o.vx || 0) < 6) o.vx = 0;
-        } else if (o.x > W - e) {
-          o.x = W - e;
-          if ((o.vx || 0) > 0) o.vx = -o.vx * WALL_BOUNCE;
-          if (Math.abs(o.vx || 0) < 6) o.vx = 0;
+      // Broadphase radius only — used to reject far pairs cheaply,
+      // never as the collision shape itself.
+      function boundRadius(o) {
+        if (o.kind === "tri") return Math.sqrt(o.w * o.w + o.h * o.h) * 0.5;
+        return o.r || 9 * SX;
+      }
+      // The triangle's real vertices, in world space. Render rotates
+      // by drot in screen space (y down), which is rotation by
+      // -drot in world space (y up).
+      function triVerts(o) {
+        var rot = -(o.drot || 0), c = Math.cos(rot), s = Math.sin(rot);
+        var lx = [0, o.w / 2, -o.w / 2], ly = [-o.h / 2, o.h / 2, o.h / 2];
+        var v = [];
+        for (var i = 0; i < 3; i++) v.push({ x: o.x + lx[i] * c - ly[i] * s, y: o.y + lx[i] * s + ly[i] * c });
+        return v;
+      }
+      function spikeVerts(sp) {
+        return [{ x: sp.x1, y: sp.y1 }, { x: sp.x2, y: sp.y2 }, { x: sp.x3, y: sp.y3 }];
+      }
+      function pointInVerts(px, py, verts) {
+        var inside = false;
+        for (var i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+          var a = verts[j], b = verts[i];
+          if ((a.y > py) !== (b.y > py) && px < (b.x - a.x) * (py - a.y) / (b.y - a.y) + a.x) inside = !inside;
         }
+        return inside;
+      }
+      function closestOnSeg(px, py, ax, ay, bx, by) {
+        var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+        var t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+        t = clamp(t, 0, 1);
+        var qx = ax + dx * t, qy = ay + dy * t;
+        var ox = px - qx, oy = py - qy;
+        return { x: qx, y: qy, d: Math.sqrt(ox * ox + oy * oy) };
+      }
+      // Circle vs convex polygon. Returns null, or {nx, ny, depth}
+      // with the normal pointing from the polygon toward the
+      // circle: moving the circle by n*depth (or the polygon by
+      // -n*depth) exactly separates them.
+      function circlePolyHit(cx, cy, cr, verts) {
+        var gx = 0, gy = 0, i;
+        for (i = 0; i < verts.length; i++) { gx += verts[i].x; gy += verts[i].y; }
+        gx /= verts.length; gy /= verts.length;
+        var inside = pointInVerts(cx, cy, verts);
+        var bestD = Infinity, bx = 0, by = 0, enx = 0, eny = 0;
+        for (i = 0; i < verts.length; i++) {
+          var a = verts[i], b = verts[(i + 1) % verts.length];
+          var q = closestOnSeg(cx, cy, a.x, a.y, b.x, b.y);
+          if (q.d < bestD) {
+            bestD = q.d; bx = q.x; by = q.y;
+            var ex = b.x - a.x, ey = b.y - a.y, el = Math.sqrt(ex * ex + ey * ey) || 1;
+            enx = ey / el; eny = -ex / el;
+            if ((gx - a.x) * enx + (gy - a.y) * eny > 0) { enx = -enx; eny = -eny; }
+          }
+        }
+        if (inside) return { nx: enx, ny: eny, depth: cr + bestD };
+        if (bestD >= cr) return null;
+        if (bestD < 0.001) return { nx: enx, ny: eny, depth: cr };
+        var dx = cx - bx, dy = cy - by;
+        return { nx: dx / bestD, ny: dy / bestD, depth: cr - bestD };
+      }
+      // Polygon vs polygon (both convex) via SAT: the minimum
+      // translation axis, oriented from a's centroid to b's.
+      function polyPolyHit(va, vb) {
+        var minOverlap = Infinity, bestNx = 0, bestNy = 0, p, i, j;
+        var polys = [va, vb];
+        for (p = 0; p < 2; p++) {
+          var poly = polys[p];
+          for (i = 0; i < poly.length; i++) {
+            var a = poly[i], b = poly[(i + 1) % poly.length];
+            var ex = b.x - a.x, ey = b.y - a.y, el = Math.sqrt(ex * ex + ey * ey) || 1;
+            var nx = ey / el, ny = -ex / el;
+            var minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity, pr;
+            for (j = 0; j < va.length; j++) { pr = va[j].x * nx + va[j].y * ny; if (pr < minA) minA = pr; if (pr > maxA) maxA = pr; }
+            for (j = 0; j < vb.length; j++) { pr = vb[j].x * nx + vb[j].y * ny; if (pr < minB) minB = pr; if (pr > maxB) maxB = pr; }
+            var overlap = Math.min(maxA, maxB) - Math.max(minA, minB);
+            if (overlap < 0) return null;
+            if (overlap < minOverlap) { minOverlap = overlap; bestNx = nx; bestNy = ny; }
+          }
+        }
+        var cax = 0, cay = 0, cbx = 0, cby = 0;
+        for (i = 0; i < va.length; i++) { cax += va[i].x; cay += va[i].y; }
+        for (i = 0; i < vb.length; i++) { cbx += vb[i].x; cby += vb[i].y; }
+        cax /= va.length; cay /= va.length; cbx /= vb.length; cby /= vb.length;
+        if ((cbx - cax) * bestNx + (cby - cay) * bestNy < 0) { bestNx = -bestNx; bestNy = -bestNy; }
+        return { nx: bestNx, ny: bestNy, depth: minOverlap };
+      }
+      // Contact between any two bodies (circle or triangle), with
+      // the normal pointing from a to b.
+      function bodyHit(a, b) {
+        var aTri = a.kind === "tri", bTri = b.kind === "tri";
+        if (!aTri && !bTri) {
+          var dx = b.x - a.x, dy = b.y - a.y;
+          var rr = (a.r || 0) + (b.r || 0), d2 = dx * dx + dy * dy;
+          if (d2 >= rr * rr) return null;
+          var d = Math.sqrt(d2);
+          if (d < 0.001) return { nx: 0, ny: 1, depth: rr };
+          return { nx: dx / d, ny: dy / d, depth: rr - d };
+        }
+        if (aTri && bTri) return polyPolyHit(triVerts(a), triVerts(b));
+        if (aTri) return circlePolyHit(b.x, b.y, b.r || 9 * SX, triVerts(a));
+        var h = circlePolyHit(a.x, a.y, a.r || 9 * SX, triVerts(b));
+        if (!h) return null;
+        return { nx: -h.nx, ny: -h.ny, depth: h.depth };
+      }
+      // Separate a pair positionally (inverse-mass weighted) and,
+      // if they're closing, exchange momentum along the normal
+      // with a small restitution — a soft bounce, never a pass-through.
+      function resolvePair(a, b, invA, invB, e) {
+        var hit = bodyHit(a, b);
+        if (!hit) return null;
+        var total = invA + invB;
+        if (total <= 0) return null;
+        var corr = hit.depth / total;
+        if (invA > 0) { a.x -= hit.nx * corr * invA; a.y -= hit.ny * corr * invA; }
+        if (invB > 0) { b.x += hit.nx * corr * invB; b.y += hit.ny * corr * invB; }
+        a.vx = a.vx || 0; a.vy = a.vy || 0; b.vx = b.vx || 0; b.vy = b.vy || 0;
+        var vn = (b.vx - a.vx) * hit.nx + (b.vy - a.vy) * hit.ny;
+        if (vn < 0) {
+          var jimp = -(1 + e) * vn / total;
+          if (invA > 0) { a.vx -= jimp * invA * hit.nx; a.vy -= jimp * invA * hit.ny; }
+          if (invB > 0) { b.vx += jimp * invB * hit.nx; b.vy += jimp * invB * hit.ny; }
+        }
+        return hit;
+      }
+      // Kill (or reflect, with restitution e) the part of o's
+      // velocity that points AGAINST the unit normal n — i.e. the
+      // part driving it into whatever n points away from.
+      function killInwardVel(o, nx, ny, e) {
+        o.vx = o.vx || 0; o.vy = o.vy || 0;
+        var vn = o.vx * nx + o.vy * ny;
+        if (vn < 0) { o.vx -= (1 + e) * vn * nx; o.vy -= (1 + e) * vn * ny; }
       }
 
-      // Pushables also stay on the cream: the path's own edges are
-      // walls to them, so a shoved dot/triangle slides along the
-      // path, piles into corners and pockets, and never ends up out
-      // on the red. (Hazards are exempt — edge hazards bulge onto
-      // the path by design; they keep just the stage bounds above.)
       function pathAtY(y) {
         if (!nodes.length) return null;
         if (y <= nodes[0].y) return nodes[0];
@@ -1030,23 +1162,209 @@
         }
         return nodes[nodes.length - 1];
       }
-      function keepPushableInBounds(o) {
-        keepInBounds(o);
-        var pa = pathAtY(o.y);
-        if (!pa) return;
-        var e = xExtent(o);
-        var half = pa.w / 2 - e;
-        if (half < 0) half = 0;
-        var lo = pa.x - half, hi = pa.x + half;
-        if (o.x < lo) {
-          o.x = lo;
-          if ((o.vx || 0) < 0) o.vx = -o.vx * WALL_BOUNCE;
-          if (Math.abs(o.vx || 0) < 6) o.vx = 0;
-        } else if (o.x > hi) {
-          o.x = hi;
-          if ((o.vx || 0) > 0) o.vx = -o.vx * WALL_BOUNCE;
-          if (Math.abs(o.vx || 0) < 6) o.vx = 0;
+
+      // Which side of a path edge is "inside" flips with the
+      // polygon's winding; compute the sign once per frame.
+      var wallSignCache = 1, wallSignStamp = -1;
+      function wallSign() {
+        if (wallSignStamp === frameCount) return wallSignCache;
+        var poly = getPoly(), s = 1;
+        if (poly && poly.left.length > 1) {
+          var pts = poly.left.concat(poly.right.slice().reverse());
+          var A = 0;
+          for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) A += pts[j].x * pts[i].y - pts[i].x * pts[j].y;
+          s = A >= 0 ? 1 : -1;
         }
+        wallSignCache = s; wallSignStamp = frameCount;
+        return s;
+      }
+      // If point (px, py) sits closer than `target` to any edge of
+      // the drawn path polygon (or outside it), return the push
+      // that puts it back inside at exactly `target` from the
+      // nearest edge — otherwise null.
+      function pathPushForPoint(px, py, target) {
+        var poly = getPoly();
+        if (!poly || poly.left.length < 2) return null;
+        var sgn = wallSign(), best = null, ci, i;
+        for (ci = 0; ci < 2; ci++) {
+          var chain = ci === 0 ? poly.left : poly.right;
+          var from = ci === 0 ? 0 : chain.length - 1;
+          var to = ci === 0 ? chain.length - 1 : 0;
+          var step = ci === 0 ? 1 : -1;
+          for (i = from; i !== to; i += step) {
+            var a = chain[i], b = chain[i + step];
+            if (py < Math.min(a.y, b.y) - target - 6 || py > Math.max(a.y, b.y) + target + 6) continue;
+            var q = closestOnSeg(px, py, a.x, a.y, b.x, b.y);
+            var ex = b.x - a.x, ey = b.y - a.y, el = Math.sqrt(ex * ex + ey * ey) || 1;
+            var nx = sgn * (-ey / el), ny = sgn * (ex / el);
+            var sd = (px - q.x) * nx + (py - q.y) * ny;
+            if (sd < target) {
+              var depth = target - sd;
+              if (!best || depth > best.depth) best = { x: nx * depth, y: ny * depth, depth: depth, nx: nx, ny: ny };
+            }
+          }
+        }
+        return best;
+      }
+      // Keep a whole body out of the path walls. Pushables must sit
+      // fully on the cream (every triangle vertex included); a red
+      // circle may keep the bulge it spawns with — its centre stays
+      // at least 0.3r inside the edge, so it never sinks deeper
+      // into the wall than that, and never crosses the path.
+      function resolvePathBody(o, isHazard) {
+        if (o.kind === "tri") {
+          var verts = triVerts(o), worst = null, i;
+          for (i = 0; i < verts.length; i++) {
+            var p = pathPushForPoint(verts[i].x, verts[i].y, 1.5 * SX);
+            if (p && (!worst || p.depth > worst.depth)) worst = p;
+          }
+          // A sharp path corner poking into the triangle: push the
+          // triangle off the corner point.
+          var poly = getPoly();
+          if (poly) {
+            var br = boundRadius(o), chains = [poly.left, poly.right];
+            for (var ci = 0; ci < 2; ci++) {
+              for (i = 0; i < chains[ci].length; i++) {
+                var pt = chains[ci][i];
+                if (Math.abs(pt.y - o.y) > br + 20 || Math.abs(pt.x - o.x) > br + 20) continue;
+                if (!pointInVerts(pt.x, pt.y, verts)) continue;
+                var minD = Infinity;
+                for (var ei = 0; ei < 3; ei++) {
+                  var ea = verts[ei], eb = verts[(ei + 1) % 3];
+                  var qq = closestOnSeg(pt.x, pt.y, ea.x, ea.y, eb.x, eb.y);
+                  if (qq.d < minD) minD = qq.d;
+                }
+                var cdx = o.x - pt.x, cdy = o.y - pt.y, cl = Math.sqrt(cdx * cdx + cdy * cdy) || 1;
+                var cdepth = minD + 1.5 * SX;
+                if (!worst || cdepth > worst.depth) worst = { x: cdx / cl * cdepth, y: cdy / cl * cdepth, depth: cdepth, nx: cdx / cl, ny: cdy / cl };
+              }
+            }
+          }
+          if (worst) {
+            o.x += worst.x; o.y += worst.y;
+            killInwardVel(o, worst.nx, worst.ny, 0.25);
+          }
+        } else {
+          var target = isHazard ? (o.r || 9 * SX) * 0.3 : (o.r || 9 * SX);
+          var pc = pathPushForPoint(o.x, o.y, target);
+          if (pc) {
+            o.x += pc.x; o.y += pc.y;
+            killInwardVel(o, pc.nx, pc.ny, 0.25);
+          }
+        }
+      }
+      var WALL_BOUNCE = 0.45;
+      function resolveStageBody(o, isHazard) {
+        if (o.kind === "tri") {
+          var verts = triVerts(o), minX = Infinity, maxX = -Infinity, i;
+          for (i = 0; i < verts.length; i++) {
+            if (verts[i].x < minX) minX = verts[i].x;
+            if (verts[i].x > maxX) maxX = verts[i].x;
+          }
+          if (minX < 0) { o.x -= minX; if ((o.vx || 0) < 0) o.vx = -o.vx * WALL_BOUNCE; }
+          if (maxX > W) { o.x -= (maxX - W); if ((o.vx || 0) > 0) o.vx = -o.vx * WALL_BOUNCE; }
+        } else {
+          var e = isHazard ? (o.r || 9 * SX) * 0.3 : (o.r || 9 * SX);
+          if (o.x < e) { o.x = e; if ((o.vx || 0) < 0) o.vx = -o.vx * WALL_BOUNCE; }
+          else if (o.x > W - e) { o.x = W - e; if ((o.vx || 0) > 0) o.vx = -o.vx * WALL_BOUNCE; }
+        }
+      }
+      // Body vs an immovable triangle (a wall spike).
+      function resolveStaticPoly(o, verts) {
+        var hit;
+        if (o.kind === "tri") {
+          hit = polyPolyHit(triVerts(o), verts);
+          if (!hit) return;
+          o.x -= hit.nx * hit.depth; o.y -= hit.ny * hit.depth;
+          killInwardVel(o, -hit.nx, -hit.ny, 0.25);
+        } else {
+          hit = circlePolyHit(o.x, o.y, o.r || 9 * SX, verts);
+          if (!hit) return;
+          o.x += hit.nx * hit.depth; o.y += hit.ny * hit.depth;
+          killInwardVel(o, hit.nx, hit.ny, 0.25);
+        }
+      }
+      // Body vs an immovable circle (the cannon, a spinner hub).
+      function resolveStaticCircle(o, cx, cy, cr) {
+        if (o.kind === "tri") {
+          var hit = circlePolyHit(cx, cy, cr, triVerts(o));
+          if (!hit) return;
+          o.x -= hit.nx * hit.depth; o.y -= hit.ny * hit.depth;
+          killInwardVel(o, -hit.nx, -hit.ny, 0.25);
+        } else {
+          var dx = o.x - cx, dy = o.y - cy, rr = (o.r || 9 * SX) + cr;
+          var d2 = dx * dx + dy * dy;
+          if (d2 >= rr * rr) return;
+          var d = Math.sqrt(d2);
+          if (d < 0.001) { dx = 0; dy = 1; d = 1; }
+          var nx = dx / d, ny = dy / d;
+          o.x += nx * (rr - d); o.y += ny * (rr - d);
+          killInwardVel(o, nx, ny, 0.25);
+        }
+      }
+      // Body vs a capsule (a spinner arm): a segment with radius.
+      function resolveCapsule(o, ax, ay, bx, by, capR) {
+        if (o.kind === "tri") {
+          var verts = triVerts(o), worst = null, i;
+          for (i = 0; i < 3; i++) {
+            var q = closestOnSeg(verts[i].x, verts[i].y, ax, ay, bx, by);
+            if (q.d < capR) {
+              var nx, ny;
+              if (q.d < 0.001) { nx = 0; ny = 1; } else { nx = (verts[i].x - q.x) / q.d; ny = (verts[i].y - q.y) / q.d; }
+              var depth = capR - q.d;
+              if (!worst || depth > worst.depth) worst = { x: nx * depth, y: ny * depth, depth: depth, nx: nx, ny: ny };
+            }
+          }
+          var ends = [{ x: ax, y: ay }, { x: bx, y: by }];
+          for (i = 0; i < 2; i++) {
+            if (!pointInVerts(ends[i].x, ends[i].y, verts)) continue;
+            var minD = Infinity;
+            for (var ei = 0; ei < 3; ei++) {
+              var qq = closestOnSeg(ends[i].x, ends[i].y, verts[ei].x, verts[ei].y, verts[(ei + 1) % 3].x, verts[(ei + 1) % 3].y);
+              if (qq.d < minD) minD = qq.d;
+            }
+            var cdx = o.x - ends[i].x, cdy = o.y - ends[i].y, cl = Math.sqrt(cdx * cdx + cdy * cdy) || 1;
+            var cdepth = minD + capR;
+            if (!worst || cdepth > worst.depth) worst = { x: cdx / cl * cdepth, y: cdy / cl * cdepth, depth: cdepth, nx: cdx / cl, ny: cdy / cl };
+          }
+          if (worst) {
+            o.x += worst.x; o.y += worst.y;
+            killInwardVel(o, worst.nx, worst.ny, 0.25);
+          }
+        } else {
+          var qc = closestOnSeg(o.x, o.y, ax, ay, bx, by);
+          var need = (o.r || 9 * SX) + capR;
+          if (qc.d >= need) return;
+          var cnx, cny;
+          if (qc.d < 0.001) { cnx = 0; cny = 1; } else { cnx = (o.x - qc.x) / qc.d; cny = (o.y - qc.y) / qc.d; }
+          o.x += cnx * (need - qc.d); o.y += cny * (need - qc.d);
+          killInwardVel(o, cnx, cny, 0.25);
+        }
+      }
+      // Everything immovable a body must never overlap: wall
+      // spikes, the cannon, spinner hubs and arms — then the path
+      // walls and the stage edges.
+      function resolveStaticsAndWalls(o, isHazard) {
+        var i;
+        for (i = 0; i < spikes.length; i++) {
+          var sp = spikes[i];
+          if (Math.abs(sp.y - o.y) > boundRadius(o) + 130 * SY) continue;
+          resolveStaticPoly(o, spikeVerts(sp));
+        }
+        if (launcher && Math.abs(launcher.y - o.y) < boundRadius(o) + 60 * SY) {
+          resolveStaticCircle(o, launcher.x, launcher.y, 20 * SX);
+        }
+        for (i = 0; i < spinners.length; i++) {
+          var spn = spinners[i];
+          if (Math.abs(spn.y - o.y) > spn.armR + boundRadius(o) + 30 * SY) continue;
+          resolveStaticCircle(o, spn.x, spn.y, spn.hubR);
+          for (var ai = 0; ai < spn.arms; ai++) {
+            var ang = spn.phase + runTime * spn.speed * spn.dir + ai * (Math.PI * 2 / spn.arms);
+            resolveCapsule(o, spn.x, spn.y, spn.x + Math.cos(ang) * spn.armR, spn.y + Math.sin(ang) * spn.armR, 11 * SX);
+          }
+        }
+        resolvePathBody(o, isHazard);
+        resolveStageBody(o, isHazard);
       }
 
       function pushShapes(dt) {
@@ -1060,7 +1378,7 @@
         var damp = Math.exp(-3.4 * dtS); // drift a little, then settle — soft and loose, not rigid
 
         // 1. Integrate: anything with velocity keeps travelling.
-        var i, d, h;
+        var i, j, k, d, h;
         for (i = 0; i < decors.length; i++) {
           d = decors[i];
           if (!isPushable(d)) continue;
@@ -1070,7 +1388,6 @@
             d.vx *= damp; d.vy *= damp;
             if (Math.abs(d.vx) < 4) d.vx = 0;
             if (Math.abs(d.vy) < 4) d.vy = 0;
-            keepPushableInBounds(d);
           }
           if (d.vr) {
             d.drot = (d.drot || 0) + d.vr * dtS;
@@ -1081,115 +1398,190 @@
         for (i = 0; i < hazards.length; i++) {
           h = hazards[i];
           if (h.falling || (!h.vx && !h.vy)) continue;
+          h.dynamic = true;
           h.x += (h.vx || 0) * dtS;
           h.y += (h.vy || 0) * dtS;
           h.vx *= damp; h.vy *= damp;
           if (Math.abs(h.vx) < 4) h.vx = 0;
           if (Math.abs(h.vy) < 4) h.vy = 0;
-          keepInBounds(h);
         }
 
-        // 2. Dot -> shape: separate, then hand over the dot's
-        // momentum with a kick so the shape leaves ahead of the dot.
-        for (i = 0; i < decors.length; i++) {
-          d = decors[i];
-          if (!isPushable(d)) continue;
-          if (Math.abs(d.y - py) > 220 * SY) continue;
-          var tr = shapeRadius(d);
-          var dx = d.x - px, dy = d.y - py;
-          var dist = Math.sqrt(dx * dx + dy * dy);
-          var minD = tr + dot.r;
-          if (dist >= minD) continue;
-          if (dist < 0.001) { dx = 0; dy = 1; dist = 1; }
-          var nx = dx / dist, ny = dy / dist;
-          var push = minD - dist;
-          d.x += nx * push;
-          d.y += ny * push;
-          keepPushableInBounds(d);
-          d.vx = d.vx || 0; d.vy = d.vy || 0;
-          var vnDot = dotVX * nx + dotVY * ny;
-          var vnShape = d.vx * nx + d.vy * ny;
-          if (vnDot > vnShape - 1) {
-            // Soft, loose shove: just over the dot's closing speed
-            // plus a small nudge — the shape drifts ahead and
-            // settles instead of being launched.
-            var target = vnDot * 1.15 + 45 * SY;
-            d.vx += (target - vnShape) * nx;
-            d.vy += (target - vnShape) * ny;
-            // A glancing hit also feeds some sideways motion in,
-            // and spins a triangle as it goes.
-            var txv = -ny, tyv = nx;
-            var vtDot = dotVX * txv + dotVY * tyv;
-            var vtShape = d.vx * txv + d.vy * tyv;
-            d.vx += (vtDot - vtShape) * 0.3 * txv;
-            d.vy += (vtDot - vtShape) * 0.3 * tyv;
-            if (d.kind === "tri") d.vr = clamp(vtDot * 0.012, -7, 7);
-          }
-        }
-
-        // 3. Shape -> shape: chains carry the shove onward.
-        for (i = 0; i < decors.length; i++) {
-          var a = decors[i];
-          if (!isPushable(a)) continue;
-          for (var j = i + 1; j < decors.length; j++) {
-            var b = decors[j];
-            if (!isPushable(b)) continue;
-            if (Math.abs(b.y - a.y) > 200 * SY) continue;
-            var sx = b.x - a.x, sy2 = b.y - a.y;
-            var sd = Math.sqrt(sx * sx + sy2 * sy2);
-            var sMin = shapeRadius(a) + shapeRadius(b);
-            if (sd >= sMin || sd < 0.001) continue;
-            var snx = sx / sd, sny = sy2 / sd, sPush = (sMin - sd) / 2;
-            a.x -= snx * sPush; a.y -= sny * sPush;
-            b.x += snx * sPush; b.y += sny * sPush;
-            a.vx = a.vx || 0; a.vy = a.vy || 0; b.vx = b.vx || 0; b.vy = b.vy || 0;
-            var rel = (a.vx - b.vx) * snx + (a.vy - b.vy) * sny;
-            if (rel > 0) {
-              var imp = rel * 0.55; // soft, loose transfer — shapes nudge and pile, not ricochet
-              a.vx -= imp * snx; a.vy -= imp * sny;
-              b.vx += imp * snx; b.vy += imp * sny;
+        // 2. Solve: several relaxation passes per frame, so a shove
+        // that wedges a shape between the dot, another shape and a
+        // wall still settles with everything separated by the end
+        // of the frame — no pair is left interpenetrating.
+        var ITER = 4;
+        for (var it = 0; it < ITER; it++) {
+          // Dot -> shape: the dot is the immovable mover; the shape
+          // takes the full separation plus the dot's momentum.
+          for (i = 0; i < decors.length; i++) {
+            d = decors[i];
+            if (!isPushable(d)) continue;
+            if (Math.abs(d.y - py) > boundRadius(d) + dot.r + 60 * SY) continue;
+            var proxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
+            var hit = resolvePair(proxy, d, 0, 1 / bodyMass(d), 0.3);
+            if (hit && it === 0) {
+              // Small kick so the shape leaves ahead of the dot
+              // instead of clinging to it, and a glancing hit
+              // spins a triangle as it goes.
+              d.vx = (d.vx || 0) + hit.nx * 16 * SY;
+              d.vy = (d.vy || 0) + hit.ny * 16 * SY;
+              if (d.kind === "tri") {
+                var vtDot = dotVX * (-hit.ny) + dotVY * hit.nx;
+                d.vr = clamp(vtDot * 0.012, -7, 7);
+              }
             }
-            keepPushableInBounds(a); keepPushableInBounds(b);
           }
-        }
-
-        // 4. Shape -> red circle: the circle takes the shape's
-        // momentum and slides away with it.
-        for (i = 0; i < decors.length; i++) {
-          d = decors[i];
-          if (!isPushable(d)) continue;
-          var tr2 = shapeRadius(d);
-          for (var k = 0; k < hazards.length; k++) {
-            h = hazards[k];
-            if (h.falling) continue;
-            if (Math.abs(h.y - d.y) > 220 * SY) continue;
-            var hx = h.x - d.x, hy = h.y - d.y;
-            var hd = Math.sqrt(hx * hx + hy * hy);
-            var hMin = tr2 + h.r;
-            if (hd >= hMin) continue;
-            if (hd < 0.001) { hx = 1; hy = 0; hd = 1; }
-            var hnx = hx / hd, hny = hy / hd;
-            h.x += hnx * (hMin - hd);
-            h.y += hny * (hMin - hd);
-            keepInBounds(h);
-            h.vx = h.vx || 0; h.vy = h.vy || 0;
-            var vnS = (d.vx || 0) * hnx + (d.vy || 0) * hny;
-            var vnH = h.vx * hnx + h.vy * hny;
-            if (vnS > vnH - 1) {
-              var hTarget = vnS * 1.3 + 48 * SY;
-              h.vx += (hTarget - vnH) * hnx;
-              h.vy += (hTarget - vnH) * hny;
+          // Shape -> shape: chains carry the shove onward, and
+          // resting shapes pile instead of sinking into each other.
+          for (i = 0; i < decors.length; i++) {
+            var a = decors[i];
+            if (!isPushable(a)) continue;
+            for (j = i + 1; j < decors.length; j++) {
+              var b = decors[j];
+              if (!isPushable(b)) continue;
+              if (Math.abs(b.y - a.y) > boundRadius(a) + boundRadius(b)) continue;
+              if (Math.abs(b.x - a.x) > boundRadius(a) + boundRadius(b)) continue;
+              resolvePair(a, b, 1 / bodyMass(a), 1 / bodyMass(b), 0.3);
             }
-            keepInBounds(h);
+          }
+          // Shape -> red circle: the circle takes the shape's
+          // momentum and slides away; from this hit on, the circle
+          // is a free body too and obeys every wall itself.
+          for (i = 0; i < decors.length; i++) {
+            d = decors[i];
+            if (!isPushable(d)) continue;
+            for (k = 0; k < hazards.length; k++) {
+              h = hazards[k];
+              if (h.falling) continue;
+              if (Math.abs(h.y - d.y) > boundRadius(d) + h.r) continue;
+              if (Math.abs(h.x - d.x) > boundRadius(d) + h.r) continue;
+              if (resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.3)) h.dynamic = true;
+            }
+          }
+          // Red circle -> red circle, but only once at least one of
+          // them is a free body: the generated formations (rows,
+          // rings, walls of circles) are placed deliberately and
+          // stay put until something actually shoves into them.
+          for (i = 0; i < hazards.length; i++) {
+            var ha = hazards[i];
+            if (ha.falling) continue;
+            for (k = i + 1; k < hazards.length; k++) {
+              var hb = hazards[k];
+              if (hb.falling) continue;
+              if (!ha.dynamic && !hb.dynamic && !ha.vx && !ha.vy && !hb.vx && !hb.vy) continue;
+              if (Math.abs(hb.y - ha.y) > ha.r + hb.r) continue;
+              if (Math.abs(hb.x - ha.x) > ha.r + hb.r) continue;
+              if (resolvePair(ha, hb, 1 / bodyMass(ha), 1 / bodyMass(hb), 0.3)) { ha.dynamic = true; hb.dynamic = true; }
+            }
+          }
+          // Statics and walls last in each pass, so containment
+          // wins: whatever a pair resolution just pushed into a
+          // wall, spike, spinner or the cannon is pushed back out
+          // before the next pass re-settles the pairs.
+          for (i = 0; i < decors.length; i++) {
+            d = decors[i];
+            if (isPushable(d)) resolveStaticsAndWalls(d, false);
+          }
+          for (i = 0; i < hazards.length; i++) {
+            h = hazards[i];
+            if (!h.falling && h.dynamic) resolveStaticsAndWalls(h, true);
           }
         }
 
-        // 5. Final bounds pass: no pushable ends the frame outside
-        // the map, whatever shoved it — anything pressed against a
-        // wall is back inside it, bouncing off instead of escaping.
+        // 3. A triangle turning broadside in a stretch narrower
+        // than its own span can never fit, however the solver
+        // pushes it — so there it eases back toward point-up /
+        // point-down (its narrowest span) and stops spinning,
+        // instead of sawing its corners through the walls.
         for (i = 0; i < decors.length; i++) {
           d = decors[i];
-          if (isPushable(d)) keepPushableInBounds(d);
+          if (!isPushable(d) || d.kind !== "tri") continue;
+          var pa = pathAtY(d.y);
+          if (!pa) continue;
+          var verts = triVerts(d), maxAbs = 0;
+          for (j = 0; j < verts.length; j++) maxAbs = Math.max(maxAbs, Math.abs(verts[j].x - d.x));
+          if (maxAbs > pa.w / 2 - 2 * SX) {
+            var target = Math.round((d.drot || 0) / Math.PI) * Math.PI;
+            d.drot = (d.drot || 0) + (target - (d.drot || 0)) * 0.4;
+            d.vr = 0;
+          }
+        }
+      }
+
+      // Launched balls are bodies too: they fly in small substeps
+      // (so a fast ball can never tunnel through a thin triangle
+      // or a wall edge between frames) and bounce off the path
+      // walls, pushable shapes, red circles, spikes and the cannon
+      // instead of passing through any of them. A ball that hits a
+      // shape or circle also knocks it — the shove goes both ways.
+      function bounceProjectile(b) {
+        var i, hit;
+        var pw = pathPushForPoint(b.x, b.y, b.r);
+        if (pw) {
+          b.x += pw.x; b.y += pw.y;
+          killInwardVel(b, pw.nx, pw.ny, 0.55);
+        }
+        if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.55; }
+        else if (b.x > W - b.r) { b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.55; }
+        var proxy = { x: b.x, y: b.y, r: b.r };
+        for (i = 0; i < decors.length; i++) {
+          var d = decors[i];
+          if (!isPushable(d)) continue;
+          if (Math.abs(d.y - b.y) > boundRadius(d) + b.r) continue;
+          hit = bodyHit(proxy, d);
+          if (!hit) continue;
+          b.x -= hit.nx * hit.depth; b.y -= hit.ny * hit.depth;
+          proxy.x = b.x; proxy.y = b.y;
+          var vn = b.vx * hit.nx + b.vy * hit.ny;
+          if (vn > 0) { b.vx -= 1.55 * vn * hit.nx; b.vy -= 1.55 * vn * hit.ny; }
+          var rec = Math.min(1, 900 / bodyMass(d));
+          d.vx = (d.vx || 0) + hit.nx * 90 * SY * rec;
+          d.vy = (d.vy || 0) + hit.ny * 90 * SY * rec;
+        }
+        for (i = 0; i < hazards.length; i++) {
+          var h = hazards[i];
+          if (h.falling) continue;
+          if (Math.abs(h.y - b.y) > h.r + b.r) continue;
+          hit = bodyHit(proxy, h);
+          if (!hit) continue;
+          b.x -= hit.nx * hit.depth; b.y -= hit.ny * hit.depth;
+          proxy.x = b.x; proxy.y = b.y;
+          var vn2 = b.vx * hit.nx + b.vy * hit.ny;
+          if (vn2 > 0) { b.vx -= 1.55 * vn2 * hit.nx; b.vy -= 1.55 * vn2 * hit.ny; }
+          var rec2 = Math.min(1, 900 / bodyMass(h));
+          h.vx = (h.vx || 0) + hit.nx * 90 * SY * rec2;
+          h.vy = (h.vy || 0) + hit.ny * 90 * SY * rec2;
+          h.dynamic = true;
+        }
+        for (i = 0; i < spikes.length; i++) {
+          var sp = spikes[i];
+          if (Math.abs(sp.y - b.y) > b.r + 130 * SY) continue;
+          var sh = circlePolyHit(b.x, b.y, b.r, spikeVerts(sp));
+          if (!sh) continue;
+          b.x += sh.nx * sh.depth; b.y += sh.ny * sh.depth;
+          killInwardVel(b, sh.nx, sh.ny, 0.55);
+        }
+        if (launcher) {
+          hit = bodyHit(proxy, { x: launcher.x, y: launcher.y, r: 20 * SX });
+          if (hit) {
+            b.x -= hit.nx * hit.depth; b.y -= hit.ny * hit.depth;
+            var vn3 = b.vx * hit.nx + b.vy * hit.ny;
+            if (vn3 > 0) { b.vx -= 1.55 * vn3 * hit.nx; b.vy -= 1.55 * vn3 * hit.ny; }
+          }
+        }
+      }
+      function moveProjectiles(dt) {
+        for (var i = projectiles.length - 1; i >= 0; i--) {
+          var b = projectiles[i];
+          var dist = Math.sqrt(b.vx * b.vx + b.vy * b.vy) * dt;
+          var steps = Math.max(1, Math.ceil(dist / (b.r * 0.6)));
+          var sdt = dt / steps;
+          for (var s = 0; s < steps; s++) {
+            b.x += b.vx * sdt; b.y += b.vy * sdt;
+            bounceProjectile(b);
+          }
+          if (b.y < camY - 160 || b.y > camY + H * 1.6 || b.x < -60 || b.x > W + 60) projectiles.splice(i, 1);
         }
       }
 
@@ -1262,11 +1654,7 @@
           }
           if ((launcher.shots >= 2 && launcher.t > 3.2) || launcher.y < camY - 80) launcher = null;
         }
-        for (var i = projectiles.length - 1; i >= 0; i--) {
-          var b = projectiles[i];
-          b.x += b.vx * dt; b.y += b.vy * dt;
-          if (b.y < camY - 160 || b.y > camY + H * 1.6 || b.x < -60 || b.x > W + 60) projectiles.splice(i, 1);
-        }
+        moveProjectiles(dt);
       }
 
       // ============================== render ==============================
@@ -1459,8 +1847,14 @@
           ctx.stroke();
         }
 
-        // the dot
-        if (state !== "dying") {
+        // the dot — also drawn for the first instant of the death
+        // burst. Death is judged before the frame renders, so
+        // hiding the dot the moment it died meant the player never
+        // saw the frame where contact actually happened: the dot
+        // just vanished from visibly safe cream. Keeping it on
+        // screen for the opening of the burst shows the touch
+        // that killed it.
+        if (state !== "dying" || dieTimer > 0.78) {
           ctx.beginPath();
           ctx.fillStyle = BLUE;
           ctx.arc(dot.x, dotScreenY(), dot.r, 0, Math.PI * 2);
@@ -1612,6 +2006,31 @@
       document.getElementById("startBtn").addEventListener("click", startGame);
 
       // ============================== loop ==============================
+      // One world step: steer, scroll, generate, collide, judge.
+      // frame() calls this in substeps (see below).
+      function stepWorld(dt) {
+        // The world never waits: letting go does NOT pause the run —
+        // the path keeps scrolling and the dot keeps riding it, so you
+        // have to keep steering the whole way.
+        if (keyDir !== 0) {
+          dragTarget = clamp(dot.x + keyDir * 360 * SX * dt, dot.r * 0.4, W - dot.r * 0.4);
+          if (dragId === null) dragDotStart = dragTarget;
+        }
+        dot.x += (dragTarget - dot.x) * Math.min(1, dt * 26);
+        camY += speed() * dt;
+        var ns = Math.floor(camY / (80 * SY));
+        if (ns !== score) {
+          score = ns;
+          scorePill.textContent = score;
+          if (score >= lastMilestone + 10) { lastMilestone = score; }
+        }
+        generate();
+        prune();
+        updateEvents(dt);
+        pushShapes(dt);
+        if (checkDeath()) die();
+      }
+
       var lastT = 0;
       function frame(ts) {
         requestAnimationFrame(frame);
@@ -1620,26 +2039,18 @@
         frameCount++;
 
         if (state === "playing") {
-          // The world never waits: letting go does NOT pause the run —
-          // the path keeps scrolling and the dot keeps riding it, so you
-          // have to keep steering the whole way.
-          if (keyDir !== 0) {
-            dragTarget = clamp(dot.x + keyDir * 360 * SX * dt, dot.r * 0.4, W - dot.r * 0.4);
-            if (dragId === null) dragDotStart = dragTarget;
-          }
-          dot.x += (dragTarget - dot.x) * Math.min(1, dt * 26);
-          camY += speed() * dt;
-          var ns = Math.floor(camY / (80 * SY));
-          if (ns !== score) {
-            score = ns;
-            scorePill.textContent = score;
-            if (score >= lastMilestone + 10) { lastMilestone = score; }
-          }
-          generate();
-          prune();
-          updateEvents(dt);
-          pushShapes(dt);
-          if (checkDeath()) die();
+          // Movement and the death test run in substeps, so the dot
+          // can never leap in a single frame: on a lag spike (or a
+          // fast drag snap) it used to be able to jump straight from
+          // visibly-safe cream to buried in red between two rendered
+          // frames — and since the killing frame was judged before
+          // it was ever drawn, the death looked causeless. Now the
+          // dot advances a few pixels at a time and is judged at
+          // each step, so it can only die at a spot it actually
+          // travelled through.
+          var disp = Math.max(speed() * dt, Math.abs(dragTarget - dot.x) * Math.min(1, dt * 26), Math.abs(keyDir) * 360 * SX * dt);
+          var nSub = clamp(Math.ceil(disp / (dot.r * 0.6)), 1, 4);
+          for (var sub = 0; sub < nSub && state === "playing"; sub++) stepWorld(dt / nSub);
         } else if (state === "dying") {
           dieTimer -= dt;
           for (var i = 0; i < particles.length; i++) {
