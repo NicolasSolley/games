@@ -965,6 +965,13 @@
           var pdx = px - pb.x, pdy = py - pb.y;
           if (Math.sqrt(pdx * pdx + pdy * pdy) < pb.r + dot.r) return true;
         }
+        // The cannon itself is red too — same any-touch rule. It
+        // only ever spawns hugging one wall of a wide stretch, so a
+        // clear lane always remains on the other side of it.
+        if (launcher) {
+          var ldx = px - launcher.x, ldy = py - launcher.y;
+          if (Math.sqrt(ldx * ldx + ldy * ldy) < 20 * SX + dot.r) return true;
+        }
         return false;
       }
 
@@ -1187,15 +1194,41 @@
       }
 
       // ============================== launcher events ==============================
-      // Random event: every so often a little red cannon rolls in at
+      // Random event: every so often a little red cannon appears at
       // the top of the path, telegraphs with a dashed aim line, then
-      // fires a fan of three red balls at where the dot is heading.
-      // The balls are fast but the fan is narrow — dodge sideways.
+      // fires a short volley of red balls down the path. Three rules
+      // keep it fair, always:
+      //   1. It only ever spawns where the path is WIDE — never in a
+      //      tunnel, pinch or spike stretch — and it hugs one wall
+      //      (side picked at random), so the rest of the path stays
+      //      a clear lane at least ~4x the dot's width: it can never
+      //      block the only way through. In a narrow stretch the
+      //      event is skipped and retried a few seconds later.
+      //   2. Balls are aimed at RANDOM spots across the path near
+      //      the dot's height — never tracked onto the dot — and
+      //      consecutive aims are kept apart, so the volley scatters
+      //      instead of walling the path off.
+      //   3. The volley is small and slow: two balls, ~0.95s apart,
+      //      at a readable speed — the dot only ever has to dodge
+      //      one ball at a time, with open path beside it.
       function fireBall(L) {
-        var spd = 430 * SY;
+        var spd = 300 * SY;
         var tof = Math.abs(L.y - camY) / spd;
-        var ax = dot.x + (L.shots - 2) * 26 * SX; // slight fan spread
-        var ay = camY + speed() * tof; // lead the dot's climb a little
+        var ay = camY + speed() * tof * 0.5; // roughly the dot's height when the ball arrives
+        var pa = pathAtY(ay);
+        var ax;
+        if (pa) {
+          var half = Math.max(0, pa.w / 2 - 20 * SX);
+          ax = pa.x + rand(-half, half);
+          // Keep this aim clear of the previous ball's aim, so the
+          // pair can never join up across the path.
+          if (L.lastAimX != null && Math.abs(ax - L.lastAimX) < 70 * SX) {
+            ax = clamp(L.lastAimX + (ax >= L.lastAimX ? 70 * SX : -70 * SX), pa.x - half, pa.x + half);
+          }
+        } else {
+          ax = dot.x + rand(-90, 90) * SX;
+        }
+        L.lastAimX = ax;
         var dx = ax - L.x, dy = ay - L.y;
         var len = Math.sqrt(dx * dx + dy * dy) || 1;
         projectiles.push({ x: L.x, y: L.y, vx: dx / len * spd, vy: dy / len * spd, r: 12.5 * SX });
@@ -1206,21 +1239,28 @@
         if (!launcher) {
           nextEventIn -= dt;
           if (nextEventIn <= 0) {
-            var pa = pathAtY(camY + H * 0.62);
-            launcher = { x: pa ? pa.x : W / 2, y: camY + H * 0.62, t: 0, shots: 0, shotT: 0 };
-            nextEventIn = rand(12, 20);
+            var spawnY = camY + H * 0.62;
+            var pa = pathAtY(spawnY);
+            if (pa && pa.w >= 150 * SX) {
+              var side = Math.random() < 0.5 ? -1 : 1;
+              var lx = pa.x + side * Math.max(0, pa.w / 2 - 20 * SX - 8 * SX);
+              launcher = { x: lx, y: spawnY, t: 0, shots: 0, shotT: 0, lastAimX: null };
+              nextEventIn = rand(12, 20);
+            } else {
+              nextEventIn = 2.5; // too narrow here — no cannon in a tunnel; try again shortly
+            }
           }
         } else {
           launcher.t += dt;
-          if (launcher.t > 0.8 && launcher.shots < 3) {
+          if (launcher.t > 0.9 && launcher.shots < 2) {
             launcher.shotT -= dt;
             if (launcher.shotT <= 0) {
-              launcher.shotT = 0.28;
+              launcher.shotT = 0.95;
               launcher.shots++;
               fireBall(launcher);
             }
           }
-          if ((launcher.shots >= 3 && launcher.t > 2.4) || launcher.y < camY - 80) launcher = null;
+          if ((launcher.shots >= 2 && launcher.t > 3.2) || launcher.y < camY - 80) launcher = null;
         }
         for (var i = projectiles.length - 1; i >= 0; i--) {
           var b = projectiles[i];
