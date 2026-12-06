@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Totem Smash</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    background: #12303c;
+    color: #fff;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: stretch; justify-content: center; }
+  #stage { position: relative; width: 100%; height: 100%; max-width: 560px; margin: 0 auto; overflow: hidden; background: #7ec8e8; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* ---------- HUD ---------- */
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+  #topbar {
+    position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 0; right: 0;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    padding: 0 12px; gap: 10px;
+  }
+  .woodbtn {
+    pointer-events: auto;
+    width: 52px; height: 52px; min-width: 52px; min-height: 52px;
+    border: 3px solid #3a1f0e; border-radius: 12px;
+    background: linear-gradient(180deg, #8a5a2e, #6b3f1c);
+    box-shadow: 0 3px 0 #2c1708, inset 0 2px 0 rgba(255,255,255,.25);
+    color: #fff; font-size: 24px; line-height: 1; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .woodbtn:active { transform: translateY(2px); box-shadow: 0 1px 0 #2c1708; }
+  #timerwrap {
+    flex: 1; max-width: 320px; margin-top: 2px;
+    background: linear-gradient(180deg, #8a5a2e, #5d3a18);
+    border: 3px solid #3a1f0e; border-radius: 14px;
+    padding: 6px; box-shadow: 0 3px 0 #2c1708, inset 0 2px 0 rgba(255,255,255,.25);
+  }
+  #timertrack {
+    height: 26px; border-radius: 9px; background: #2a1408; overflow: hidden;
+    box-shadow: inset 0 2px 5px rgba(0,0,0,.7);
+  }
+  #timerfill {
+    height: 100%; width: 100%; border-radius: 9px;
+    background: linear-gradient(180deg, #ff6a55, #e5231b 55%, #b30f08);
+    box-shadow: inset 0 3px 0 rgba(255,255,255,.45), inset 0 -4px 0 rgba(0,0,0,.25);
+    transition: none;
+  }
+  #timerfill.low { animation: pulse .45s infinite alternate; }
+  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+  #score {
+    position: absolute; top: 24%; left: 0; right: 0; text-align: center;
+    font-size: clamp(44px, 13vw, 76px); font-weight: 900; letter-spacing: 1px;
+    color: #ffb400; -webkit-text-stroke: 2px #4a2405;
+    text-shadow: 0 4px 0 #4a2405, 0 6px 14px rgba(0,0,0,.35);
+    opacity: 0; transition: opacity .15s;
+  }
+  #score.show { opacity: 1; }
+
+  /* ---------- TAP pads ---------- */
+  #pads { position: absolute; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; padding: 0 16px; z-index: 6; pointer-events: none; }
+  .pad {
+    pointer-events: auto; cursor: pointer;
+    min-width: 128px; min-height: 56px; padding: 10px 22px;
+    font-family: inherit; font-size: 30px; font-weight: 900; letter-spacing: 2px; color: #fff;
+    -webkit-text-stroke: 1px #2c1708; text-shadow: 0 2px 0 #2c1708;
+    background: linear-gradient(180deg, #8a5a2e, #6b3f1c);
+    border: 3px solid #3a1f0e;
+    box-shadow: 0 4px 0 #2c1708, inset 0 2px 0 rgba(255,255,255,.25);
+  }
+  #padL { border-radius: 10px 26px 26px 10px; clip-path: polygon(18% 0, 100% 0, 100% 100%, 18% 100%, 0 50%); padding-left: 34px; }
+  #padR { border-radius: 26px 10px 10px 26px; clip-path: polygon(0 0, 82% 0, 100% 50%, 82% 100%, 0 100%); padding-right: 34px; text-align: right; }
+  .pad:active { transform: translateY(3px); }
+  .pad.flash { filter: brightness(1.45); }
+
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 24px;
+    background: radial-gradient(ellipse at 50% 38%, rgba(20,40,20,.18), rgba(10,25,15,.55));
+  }
+  .overlay.hidden { display: none; }
+  h1.logo {
+    margin: 0 0 6px; font-size: clamp(46px, 13vw, 78px); font-weight: 900; line-height: .95;
+    color: #ffb400; -webkit-text-stroke: 2px #4a2405;
+    text-shadow: 0 5px 0 #4a2405, 0 10px 22px rgba(0,0,0,.45);
+    transform: rotate(-2deg);
+  }
+  h1.logo span { color: #ff5a2a; display: block; }
+  .tagline { font-size: clamp(15px, 4.4vw, 19px); font-weight: 700; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.6); max-width: 340px; margin: 8px 0 4px; }
+  .howto {
+    margin: 14px 0 22px; font-size: 15px; line-height: 1.55; font-weight: 600; color: #fff;
+    text-shadow: 0 1px 4px rgba(0,0,0,.65); max-width: 330px;
+  }
+  .howto b { color: #ffd34d; }
+  .bigbtn {
+    pointer-events: auto; cursor: pointer;
+    font-family: inherit; font-size: 30px; font-weight: 900; letter-spacing: 3px; color: #fff;
+    -webkit-text-stroke: 1px #7a2d05; text-shadow: 0 2px 0 rgba(0,0,0,.35);
+    padding: 14px 52px; min-height: 60px;
+    background: linear-gradient(180deg, #ff8a3c, #f06414);
+    border: 3px solid #7a2d05; border-radius: 16px;
+    box-shadow: 0 6px 0 #7a2d05, inset 0 2px 0 rgba(255,255,255,.4);
+  }
+  .bigbtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #7a2d05; }
+  .bestline { margin-top: 16px; font-size: 16px; font-weight: 800; color: #ffe9a8; text-shadow: 0 2px 5px rgba(0,0,0,.6); }
+  #overTitle {
+    margin: 0; font-size: clamp(40px, 11vw, 62px); font-weight: 900;
+    color: #ff5a2a; -webkit-text-stroke: 2px #4a0f02;
+    text-shadow: 0 5px 0 #4a0f02, 0 10px 20px rgba(0,0,0,.5); transform: rotate(-2deg);
+  }
+  #finalScore { font-size: clamp(60px, 18vw, 104px); font-weight: 900; color: #ffb400; -webkit-text-stroke: 2px #4a2405; text-shadow: 0 5px 0 #4a2405; line-height: 1; margin: 6px 0 2px; }
+  .finallabel { font-size: 15px; font-weight: 800; letter-spacing: 3px; color: #fff; text-shadow: 0 2px 5px rgba(0,0,0,.6); }
+  #deathCause { margin: 12px 0 20px; font-size: 16px; font-weight: 700; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.65); max-width: 320px; }
+  @media (prefers-color-scheme: dark) { body { background: #0a1c24; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <div id="topbar">
+        <button class="woodbtn" id="restartBtn" aria-label="Restart" title="Restart">↺</button>
+        <div id="timerwrap"><div id="timertrack"><div id="timerfill"></div></div></div>
+        <button class="woodbtn" id="muteBtn" aria-label="Toggle sound" title="Sound on/off">🔊</button>
+      </div>
+      <div id="score">0</div>
+    </div>
+
+    <div id="pads">
+      <button class="pad" id="padL" aria-label="Chop left">◀ TAP</button>
+      <button class="pad" id="padR" aria-label="Chop right">TAP ▶</button>
+    </div>
+
+    <div class="overlay" id="startScreen">
+      <h1 class="logo">TOTEM<span>SMASH!</span></h1>
+      <p class="tagline">Chop the totem down — fast. Just don't get crushed.</p>
+      <p class="howto">
+        <b>Tap left / right</b>, <b>swipe</b>, or use <b>← →</b> keys to swing your hammer
+        and flip sides. If a <b>wing</b> is sticking out on your side when the totem
+        drops — you're flattened. Keep an eye on the red timer bar!
+      </p>
+      <button class="bigbtn" id="startBtn">START</button>
+      <div class="bestline" id="bestStart"></div>
+    </div>
+
+    <div class="overlay hidden" id="overScreen">
+      <h2 id="overTitle">CRUSHED!</h2>
+      <div id="finalScore">0</div>
+      <div class="finallabel">SMASHES</div>
+      <p id="deathCause"></p>
+      <button class="bigbtn" id="againBtn">PLAY AGAIN</button>
+      <div class="bestline" id="bestOver"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var stage = document.getElementById('stage');
+  var scoreEl = document.getElementById('score');
+  var timerFill = document.getElementById('timerfill');
+  var startScreen = document.getElementById('startScreen');
+  var overScreen = document.getElementById('overScreen');
+  var finalScoreEl = document.getElementById('finalScore');
+  var deathCauseEl = document.getElementById('deathCause');
+  var bestStartEl = document.getElementById('bestStart');
+  var bestOverEl = document.getElementById('bestOver');
+  var muteBtn = document.getElementById('muteBtn');
+
+  var W = 0, H = 0, DPR = 1;
+
+  // ---------- Layout constants (recomputed on resize) ----------
+  var SEG_W = 150, SEG_H = 104, GROUND_Y = 0, TOTEM_X = 0, VISIBLE = 7;
+
+  function resize() {
+    var r = stage.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    SEG_W = Math.max(120, Math.min(190, W * 0.42));
+    SEG_H = Math.round(SEG_W * 0.68);
+    GROUND_Y = H - Math.max(86, H * 0.13);
+    TOTEM_X = W / 2;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- Audio (soft synthesized thock — no harsh retro beeps) ----------
+  var AC = null, muted = false;
+  function ensureAudio() {
+    if (!AC) {
+      try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; }
+    }
+    if (AC && AC.state === 'suspended') AC.resume();
+  }
+  function chopSound() {
+    if (!AC || muted) return;
+    var t = AC.currentTime;
+    // filtered noise burst = wood knock
+    var dur = 0.09, buf = AC.createBuffer(1, AC.sampleRate * dur, AC.sampleRate);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    var src = AC.createBufferSource(); src.buffer = buf;
+    var f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    var g = AC.createGain();
+    g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t);
+    // low wooden thump
+    var o = AC.createOscillator(), og = AC.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(160, t);
+    o.frequency.exponentialRampToValueAtTime(70, t + 0.12);
+    og.gain.setValueAtTime(0.35, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    o.connect(og); og.connect(AC.destination); o.start(t); o.stop(t + 0.14);
+  }
+  function thudSound() {
+    if (!AC || muted) return;
+    var t = AC.currentTime;
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 0.35);
+    g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.42);
+  }
+  function tickSound() {
+    if (!AC || muted) return;
+    var t = AC.currentTime;
+    var o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'triangle'; o.frequency.value = 620;
+    g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.08);
+  }
+
+  // ---------- Game state ----------
+  var state = 'menu'; // menu | playing | dead
+  var segments = [];  // bottom -> top; each { wing: -1|0|1, face: int, hue: int }
+  var playerSide = 1; // -1 left, 1 right
+  var score = 0, best = 0;
+  var timer = 1, lastTickSec = -1;
+  var dropOffset = 0;       // animation: stack sliding down after a chop
+  var swingT = 0;           // hammer swing animation 0..1
+  var flySeg = null;        // chopped segment flying off {seg, x, y, vx, vy, rot, vr}
+  var particles = [];
+  var popups = [];          // {text, x, y, t, color}
+  var shake = 0;
+  var deadT = 0;
+  var time = 0;
+
+  var FACES = 6;
+  function randWing() {
+    var r = Math.random();
+    if (r < 0.42) return 0;
+    return Math.random() < 0.5 ? -1 : 1;
+  }
+  function newSegment(safe) {
+    return { wing: safe ? 0 : randWing(), face: Math.floor(Math.random() * FACES), v: Math.floor(Math.random() * 4) };
+  }
+  function reset() {
+    segments = [];
+    for (var i = 0; i < VISIBLE + 3; i++) segments.push(newSegment(i < 3));
+    playerSide = 1; score = 0; timer = 1; lastTickSec = -1;
+    dropOffset = 0; swingT = 0; flySeg = null; particles = []; popups = [];
+    shake = 0; deadT = 0;
+    scoreEl.textContent = '0';
+    scoreEl.classList.remove('show');
+    timerFill.style.width = '100%';
+    timerFill.classList.remove('low');
+  }
+
+  function drainRate() {
+    // seconds of bar per real second; speeds up as score climbs
+    return 0.14 + Math.min(0.30, score * 0.0035);
+  }
+
+  function chop(side) {
+    if (state !== 'playing') return;
+    ensureAudio();
+    playerSide = side;
+    swingT = 1;
+
+    var chopped = segments.shift();
+    // send the chopped segment flying away from the player
+    flySeg = {
+      seg: chopped, x: TOTEM_X, y: GROUND_Y - SEG_H / 2,
+      vx: -side * (260 + Math.random() * 140), vy: -(240 + Math.random() * 120),
+      rot: 0, vr: -side * (5 + Math.random() * 4)
+    };
+    segments.push(newSegment(false));
+    dropOffset = SEG_H;
+    score++;
+    scoreEl.textContent = score;
+    scoreEl.classList.add('show');
+    timer = Math.min(1, timer + 0.055);
+    chopSound();
+    if (navigator.vibrate) navigator.vibrate(12);
+    spawnDebris(side);
+    if (score % 10 === 0 || Math.random() < 0.16) {
+      popups.push({ text: 'SMASH!', x: TOTEM_X + (Math.random() * 90 - 45), y: GROUND_Y - SEG_H * 1.7, t: 0, color: ['#ffb400', '#ff7a1a', '#ff4d2a'][Math.floor(Math.random() * 3)] });
+    }
+    // death check: the segment now at the bottom — is its wing on the player's side?
+    if (segments[0].wing === playerSide) die('wing');
+  }
+
+  function die(cause) {
+    if (state !== 'playing') return;
+    state = 'dead'; deadT = 0; shake = 14;
+    thudSound();
+    if (navigator.vibrate) navigator.vibrate([60, 40, 90]);
+    if (score > best) best = score;
+    deathCauseEl.textContent = cause === 'wing'
+      ? 'The totem\'s wing came down right on your side. Watch the next segment before you swing!'
+      : 'The timer ran out — the totem got the best of you. Chop faster!';
+    document.getElementById('overTitle').textContent = cause === 'wing' ? 'CRUSHED!' : 'TIME\'S UP!';
+    finalScoreEl.textContent = score;
+    bestOverEl.textContent = best > 0 ? 'Best: ' + best : '';
+    setTimeout(function () { overScreen.classList.remove('hidden'); }, 650);
+  }
+
+  function spawnDebris(side) {
+    for (var i = 0; i < 9; i++) {
+      particles.push({
+        x: TOTEM_X - side * SEG_W * 0.4, y: GROUND_Y - SEG_H * 0.5,
+        vx: -side * (60 + Math.random() * 260), vy: -(60 + Math.random() * 260),
+        s: 4 + Math.random() * 9, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12,
+        life: 0.7 + Math.random() * 0.3, t: 0
+      });
+    }
+  }
+
+  // ---------- Drawing ----------
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  var PALETTES = [
+    { base: '#c8a06a', dark: '#8a6136', light: '#e8c890', accent: '#a33327' },
+    { base: '#b98d55', dark: '#7d5527', light: '#dcb57f', accent: '#31556e' },
+    { base: '#d3b183', dark: '#96703d', light: '#eed3a4', accent: '#7a4a8c' },
+    { base: '#bd9260', dark: '#835f31', light: '#e2c08a', accent: '#3f7a4e' }
+  ];
+
+  function drawWing(x, y, dir, pal) {
+    // carved wing sticking out sideways, like the screenshots
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+    ctx.fillStyle = pal.base; ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -SEG_H * 0.30);
+    ctx.quadraticCurveTo(SEG_W * 0.42, -SEG_H * 0.42, SEG_W * 0.78, -SEG_H * 0.18);
+    ctx.quadraticCurveTo(SEG_W * 0.80, -SEG_H * 0.02, SEG_W * 0.62, SEG_H * 0.06);
+    ctx.quadraticCurveTo(SEG_W * 0.34, SEG_H * 0.22, 0, SEG_H * 0.20);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // feather grooves
+    ctx.strokeStyle = pal.accent; ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(SEG_W * 0.10, -SEG_H * 0.12);
+    ctx.quadraticCurveTo(SEG_W * 0.38, -SEG_H * 0.16, SEG_W * 0.62, -SEG_H * 0.06);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(SEG_W * 0.10, SEG_H * 0.04);
+    ctx.quadraticCurveTo(SEG_W * 0.34, SEG_H * 0.06, SEG_W * 0.52, SEG_H * 0.10);
+    ctx.stroke();
+    // spiral carving
+    ctx.strokeStyle = pal.dark; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(SEG_W * 0.30, -SEG_H * 0.02, 9, 0.4, 4.6); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawEye(cx, cy, r, angry) {
+    ctx.fillStyle = '#f7ecd2';
+    ctx.beginPath(); ctx.ellipse(cx, cy, r * 1.25, r, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#2a1a0c';
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(cx - r * 0.15, cy - r * 0.15, r * 0.16, 0, Math.PI * 2); ctx.fill();
+    if (angry) {
+      ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(cx - r * 1.3, cy - r * 1.5); ctx.lineTo(cx + r * 1.1, cy - r * 0.75); ctx.stroke();
+    }
+  }
+
+  function drawSegment(cx, bottomY, seg) {
+    var pal = PALETTES[seg.v % PALETTES.length];
+    var x = cx - SEG_W / 2, y = bottomY - SEG_H;
+    // wing behind body
+    if (seg.wing !== 0) drawWing(cx + seg.wing * SEG_W / 2, y + SEG_H / 2, seg.wing, pal);
+    // body
+    ctx.fillStyle = pal.base;
+    rr(x, y, SEG_W, SEG_H, 12); ctx.fill();
+    ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 3.5; ctx.stroke();
+    // wood shading bands
+    ctx.fillStyle = pal.dark; ctx.globalAlpha = 0.35;
+    ctx.fillRect(x + 3, y + SEG_H - 12, SEG_W - 6, 9);
+    ctx.fillStyle = pal.light; ctx.globalAlpha = 0.5;
+    ctx.fillRect(x + 3, y + 3, SEG_W - 6, 8);
+    ctx.globalAlpha = 1;
+    // side posts
+    ctx.fillStyle = pal.dark;
+    ctx.fillRect(x, y, 9, SEG_H); ctx.fillRect(x + SEG_W - 9, y, 9, SEG_H);
+
+    var cy = y + SEG_H / 2, ex = SEG_W * 0.24;
+    ctx.lineWidth = 3; ctx.strokeStyle = '#4a2c12';
+    switch (seg.face) {
+      case 0: // owl — big round eyes + beak
+        drawEye(cx - ex, cy - 8, 13, false); drawEye(cx + ex, cy - 8, 13, false);
+        ctx.fillStyle = '#e8a33d';
+        ctx.beginPath(); ctx.moveTo(cx - 11, cy + 6); ctx.lineTo(cx + 11, cy + 6); ctx.lineTo(cx, cy + 24); ctx.closePath(); ctx.fill(); ctx.stroke();
+        break;
+      case 1: // fierce mask — angry eyes + fanged grin
+        drawEye(cx - ex, cy - 12, 12, true); drawEye(cx + ex, cy - 12, 12, true);
+        ctx.fillStyle = '#f3e3c2'; rr(cx - SEG_W * 0.3, cy + 8, SEG_W * 0.6, 22, 6); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = pal.base;
+        for (var i = 0; i < 4; i++) {
+          var tx = cx - SEG_W * 0.3 + 8 + i * (SEG_W * 0.6 - 14) / 3;
+          ctx.beginPath(); ctx.moveTo(tx - 5, cy + 8); ctx.lineTo(tx + 5, cy + 8); ctx.lineTo(tx, cy + 19); ctx.closePath(); ctx.fill();
+        }
+        break;
+      case 2: // tongue face
+        drawEye(cx - ex, cy - 14, 11, true); drawEye(cx + ex, cy - 14, 11, true);
+        ctx.strokeStyle = '#7c2d1e'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(cx, cy + 2, SEG_W * 0.2, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        ctx.fillStyle = '#ef7d92';
+        rr(cx - 13, cy + 12, 26, 30, 11); ctx.fill();
+        ctx.strokeStyle = '#c14b60'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, cy + 16); ctx.lineTo(cx, cy + 36); ctx.stroke();
+        break;
+      case 3: // eagle — long beak down the middle
+        drawEye(cx - ex, cy - 16, 12, false); drawEye(cx + ex, cy - 16, 12, false);
+        ctx.fillStyle = '#e9c46a';
+        ctx.beginPath(); ctx.moveTo(cx - 13, cy - 6); ctx.lineTo(cx + 13, cy - 6); ctx.lineTo(cx + 5, cy + 34); ctx.lineTo(cx - 3, cy + 38); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = pal.accent;
+        ctx.fillRect(cx - SEG_W * 0.32, cy + 16, SEG_W * 0.18, 9); ctx.fillRect(cx + SEG_W * 0.14, cy + 16, SEG_W * 0.18, 9);
+        break;
+      case 4: // sleepy spirit — closed eyes + gold coin mouth
+        ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(cx - ex, cy - 12, 11, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx + ex, cy - 12, 11, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        ctx.fillStyle = '#ffb400'; rr(cx - 15, cy + 6, 30, 30, 6); ctx.fill();
+        ctx.strokeStyle = '#8a5a00'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeRect(cx - 6, cy + 15, 12, 12);
+        ctx.fillStyle = '#e2543e';
+        ctx.beginPath(); ctx.arc(cx - ex - 12, cy + 8, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + ex + 12, cy + 8, 6, 0, Math.PI * 2); ctx.fill();
+        break;
+      default: // spiral eyes + zigzag mouth
+        ctx.strokeStyle = pal.accent; ctx.lineWidth = 4;
+        [-1, 1].forEach(function (s) {
+          ctx.beginPath();
+          for (var a = 0; a < Math.PI * 4.4; a += 0.35) {
+            var rad = 2 + a * 2.1, px = cx + s * ex + Math.cos(a) * rad, py = cy - 14 + Math.sin(a) * rad;
+            if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        });
+        ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 4;
+        ctx.beginPath();
+        var zw = SEG_W * 0.56, zx = cx - zw / 2, zy = cy + 20;
+        ctx.moveTo(zx, zy);
+        for (var z = 1; z <= 6; z++) ctx.lineTo(zx + zw * z / 6, zy + (z % 2 ? -9 : 0));
+        ctx.stroke();
+        break;
+    }
+    // accent cheek dots
+    ctx.fillStyle = pal.accent; ctx.globalAlpha = 0.75;
+    ctx.beginPath(); ctx.arc(x + 18, cy + 16, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + SEG_W - 18, cy + 16, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBackground() {
+    // sky
+    var sky = ctx.createLinearGradient(0, 0, 0, H * 0.6);
+    sky.addColorStop(0, '#3db7e8'); sky.addColorStop(0.6, '#9fdcf5'); sky.addColorStop(1, '#dff6ff');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+    // sun glow + clouds
+    ctx.fillStyle = 'rgba(255,244,190,.85)';
+    ctx.beginPath(); ctx.arc(W * 0.84, H * 0.1, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    drawCloud(W * 0.16 + Math.sin(time * 0.05) * 6, H * 0.09, 1);
+    drawCloud(W * 0.62, H * 0.16, 0.7);
+    drawCloud(W * 0.9, H * 0.24, 0.55);
+    // distant totems (silhouettes)
+    ctx.globalAlpha = 0.35; ctx.fillStyle = '#7d9b8a';
+    drawMiniTotem(W * 0.13, GROUND_Y - H * 0.18, H * 0.2);
+    drawMiniTotem(W * 0.87, GROUND_Y - H * 0.15, H * 0.17);
+    ctx.globalAlpha = 1;
+    // sea band
+    ctx.fillStyle = '#2fb3c9'; ctx.fillRect(0, GROUND_Y - H * 0.115, W, H * 0.045);
+    ctx.fillStyle = '#8fe3ee'; ctx.fillRect(0, GROUND_Y - H * 0.115, W, 4);
+    // sand + grass
+    ctx.fillStyle = '#ecd28a'; ctx.fillRect(0, GROUND_Y - H * 0.07, W, H * 0.03);
+    var gr = ctx.createLinearGradient(0, GROUND_Y - H * 0.04, 0, H);
+    gr.addColorStop(0, '#79c94f'); gr.addColorStop(1, '#3d7d2a');
+    ctx.fillStyle = gr; ctx.fillRect(0, GROUND_Y - H * 0.04, W, H * 0.04 + (H - GROUND_Y));
+    // clearing under the totem
+    ctx.fillStyle = '#e8cf92';
+    ctx.beginPath(); ctx.ellipse(TOTEM_X, GROUND_Y + 16, SEG_W * 1.55, 26, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath(); ctx.ellipse(TOTEM_X, GROUND_Y + 16, SEG_W * 1.25, 18, 0, 0, Math.PI * 2); ctx.fill();
+    // trees at the edges
+    drawTree(W * 0.055, GROUND_Y + 6, H * 0.34);
+    drawTree(W * 0.955, GROUND_Y + 6, H * 0.38);
+    // grass tufts
+    ctx.strokeStyle = '#2f6620'; ctx.lineWidth = 3;
+    for (var i = 0; i < 8; i++) {
+      var gx = ((i * 173) % Math.max(1, (W - 40))) + 20, gy = GROUND_Y + 34 + (i % 3) * 16;
+      if (Math.abs(gx - TOTEM_X) < SEG_W) continue;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy); ctx.lineTo(gx - 5, gy - 13);
+      ctx.moveTo(gx + 5, gy); ctx.lineTo(gx + 6, gy - 15);
+      ctx.moveTo(gx + 10, gy); ctx.lineTo(gx + 15, gy - 11);
+      ctx.stroke();
+    }
+    // foreground rocks
+    ctx.fillStyle = '#9fb2b5';
+    rr(8, H - 34, 74, 30, 8); ctx.fill();
+    rr(W - 88, H - 30, 80, 26, 8); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    rr(14, H - 34, 40, 9, 5); ctx.fill();
+  }
+  function drawCloud(x, y, s) {
+    ctx.beginPath();
+    ctx.arc(x, y, 20 * s, 0, Math.PI * 2);
+    ctx.arc(x + 22 * s, y + 4 * s, 15 * s, 0, Math.PI * 2);
+    ctx.arc(x - 22 * s, y + 5 * s, 14 * s, 0, Math.PI * 2);
+    ctx.arc(x + 4 * s, y - 9 * s, 15 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function drawMiniTotem(x, baseY, h) {
+    var w = 26;
+    ctx.fillRect(x - w / 2, baseY - h, w, h);
+    ctx.fillRect(x - w, baseY - h * 0.72, w * 2, 8);
+    ctx.beginPath(); ctx.arc(x, baseY - h - 8, 11, 0, Math.PI * 2); ctx.fill();
+  }
+  function drawTree(x, baseY, h) {
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, baseY); ctx.quadraticCurveTo(x + 4, baseY - h * 0.5, x - 2, baseY - h * 0.78); ctx.stroke();
+    ctx.fillStyle = '#3f9e3a';
+    var blobs = [[0, -0.86, 34], [-24, -0.74, 26], [24, -0.76, 27], [-8, -0.97, 26], [16, -0.95, 22]];
+    for (var i = 0; i < blobs.length; i++) {
+      ctx.beginPath(); ctx.arc(x + blobs[i][0], baseY + h * blobs[i][1], blobs[i][2], 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#57b34c';
+    ctx.beginPath(); ctx.arc(x - 10, baseY - h * 0.9, 17, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawViking() {
+    var dir = playerSide;
+    var px = TOTEM_X + dir * (SEG_W / 2 + 52);
+    var py = GROUND_Y + 6;
+    var dead = state === 'dead';
+    ctx.save();
+    ctx.translate(px, py);
+    if (dead) { ctx.rotate(dir * 0.5); ctx.globalAlpha = Math.max(0.35, 1 - deadT * 0.5); }
+    ctx.scale(dir, 1); // face the totem
+    var bounce = (state === 'playing' && swingT > 0) ? Math.sin(swingT * Math.PI) * 3 : Math.sin(time * 2.2) * 1.2;
+    ctx.translate(0, -Math.abs(bounce) * 0.4);
+
+    // legs (start right under the belt so the figure is one piece)
+    ctx.fillStyle = '#4a2c3a';
+    rr(-17, -45, 13, 43, 4); ctx.fill();
+    rr(5, -45, 13, 43, 4); ctx.fill();
+    ctx.fillStyle = '#333';
+    rr(-19, -5, 17, 6, 3); ctx.fill(); rr(3, -5, 17, 6, 3); ctx.fill();
+    // belt + buckle
+    ctx.fillStyle = '#5d3a1a'; ctx.fillRect(-21, -52, 42, 9);
+    ctx.fillStyle = '#c9ccd4'; rr(-6, -52, 12, 9, 2); ctx.fill();
+    ctx.fillStyle = '#7d828c'; ctx.fillRect(-3, -50, 6, 5);
+    // striped tunic
+    var stripes = ['#d8542e', '#f2e3c6', '#d8542e', '#e8a33d'];
+    for (var i = 0; i < 4; i++) {
+      ctx.fillStyle = stripes[i];
+      ctx.fillRect(-21, -84 + i * 8, 42, 8);
+    }
+    rr(-21, -84, 42, 32, 6); ctx.strokeStyle = 'rgba(60,30,10,.35)'; ctx.lineWidth = 2; ctx.stroke();
+    // fur collar
+    ctx.fillStyle = '#e8ddcb';
+    ctx.beginPath(); ctx.ellipse(0, -84, 23, 8, 0, 0, Math.PI * 2); ctx.fill();
+    // head: big red beard + face
+    ctx.fillStyle = '#c93b22';
+    rr(-17, -118, 34, 44, 10); ctx.fill();
+    ctx.fillStyle = '#f2b183';
+    rr(-15, -122, 30, 20, 9); ctx.fill();
+    // nose + eyes + mouth
+    ctx.fillStyle = '#e89a68';
+    ctx.beginPath(); ctx.arc(6, -110, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#221408';
+    if (dead) {
+      ctx.font = 'bold 11px sans-serif'; ctx.fillText('×', -9, -110); ctx.fillText('×', 9, -110);
+      ctx.strokeStyle = '#5d1408'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(2, -92, 5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(-6, -113, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(11, -113, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      rr(-4, -94, 13, 7, 2); ctx.fill();
+      ctx.fillStyle = '#7c1d0d'; ctx.fillRect(-2, -92, 9, 3);
+    }
+    // horned helmet
+    ctx.fillStyle = '#5b6472';
+    ctx.beginPath(); ctx.arc(0, -120, 18, Math.PI, 0); ctx.closePath(); ctx.fill();
+    ctx.fillRect(-18, -122, 36, 5);
+    ctx.fillStyle = '#39404c'; ctx.fillRect(-18, -120, 36, 3);
+    ctx.fillStyle = '#f3ead8';
+    ctx.beginPath(); ctx.moveTo(-16, -126); ctx.quadraticCurveTo(-30, -132, -28, -146); ctx.quadraticCurveTo(-20, -138, -13, -134); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(16, -126); ctx.quadraticCurveTo(30, -132, 28, -146); ctx.quadraticCurveTo(20, -138, 13, -134); ctx.closePath(); ctx.fill();
+    // arm + hammer (swings toward the totem = -x in local space)
+    var swing = swingT > 0 ? Math.sin((1 - swingT) * Math.PI) : 0; // 0..1..0
+    var ang = -0.5 - swing * 1.15;
+    ctx.save();
+    ctx.translate(-14, -76);
+    ctx.rotate(ang);
+    // arm
+    ctx.fillStyle = '#d8542e'; rr(-6, -6, 30, 12, 6); ctx.fill();
+    ctx.fillStyle = '#f2b183'; ctx.beginPath(); ctx.arc(26, 0, 7, 0, Math.PI * 2); ctx.fill();
+    // hammer handle + head
+    ctx.save();
+    ctx.translate(28, 0); ctx.rotate(-0.5 - swing * 0.5);
+    ctx.fillStyle = '#8a5a2e'; rr(-3, -34, 7, 40, 3); ctx.fill();
+    ctx.fillStyle = '#78808e'; rr(-15, -52, 30, 22, 4); ctx.fill();
+    ctx.fillStyle = '#98a2b0'; rr(-15, -52, 30, 7, 3); ctx.fill();
+    ctx.fillStyle = '#a33327'; ctx.beginPath(); ctx.arc(0, -41, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+    // back arm
+    ctx.fillStyle = '#b8451f'; rr(10, -78, 12, 22, 6); ctx.fill();
+    ctx.restore();
+
+    // impact starburst while swinging
+    if (swingT > 0.55 && state === 'playing') {
+      var ix = TOTEM_X - dir * SEG_W * 0.42, iy = GROUND_Y - SEG_H * 0.55;
+      ctx.save(); ctx.translate(ix, iy);
+      ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+      for (var s = 0; s < 8; s++) {
+        var a = s * Math.PI / 4 + 0.3, L = 16 + (s % 2) * 10;
+        ctx.beginPath(); ctx.moveTo(Math.cos(a) * 8, Math.sin(a) * 8);
+        ctx.lineTo(Math.cos(a) * L, Math.sin(a) * L); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // ---------- Main loop ----------
+  var lastTs = 0;
+  function frame(ts) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
+    lastTs = ts; time += dt;
+
+    if (state === 'playing') {
+      timer -= drainRate() * dt;
+      var sec = Math.ceil(timer * 6);
+      if (timer < 0.3 && sec !== lastTickSec && timer > 0) { lastTickSec = sec; tickSound(); }
+      if (timer <= 0) { timer = 0; die('time'); }
+      timerFill.style.width = (timer * 100).toFixed(1) + '%';
+      timerFill.classList.toggle('low', timer < 0.3);
+    }
+    if (state === 'dead') deadT += dt;
+    if (dropOffset > 0) dropOffset = Math.max(0, dropOffset - dt * SEG_H * 7);
+    if (swingT > 0) swingT = Math.max(0, swingT - dt * 5);
+    if (shake > 0) shake = Math.max(0, shake - dt * 30);
+
+    // flying segment physics
+    if (flySeg) {
+      flySeg.vy += 1500 * dt;
+      flySeg.x += flySeg.vx * dt; flySeg.y += flySeg.vy * dt; flySeg.rot += flySeg.vr * dt;
+      if (flySeg.y > H + 140) flySeg = null;
+    }
+    // particles
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i]; p.t += dt;
+      if (p.t > p.life) { particles.splice(i, 1); continue; }
+      p.vy += 1300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+      if (p.y > GROUND_Y + 20) { p.y = GROUND_Y + 20; p.vy *= -0.35; p.vx *= 0.7; }
+    }
+    for (var j = popups.length - 1; j >= 0; j--) {
+      popups[j].t += dt; popups[j].y -= dt * 46;
+      if (popups[j].t > 0.75) popups.splice(j, 1);
+    }
+
+    // ----- draw -----
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    drawBackground();
+
+    // totem base
+    ctx.fillStyle = '#8a6136'; rr(TOTEM_X - SEG_W * 0.58, GROUND_Y - 4, SEG_W * 1.16, 18, 6); ctx.fill();
+    ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 3; ctx.stroke();
+
+    // stack (bottom segment sits with its base at GROUND_Y)
+    for (var k = 0; k < segments.length; k++) {
+      var bottomY = GROUND_Y - k * SEG_H + dropOffset;
+      if (bottomY < -SEG_H) continue;
+      drawSegment(TOTEM_X, bottomY, segments[k]);
+    }
+    // flying chopped segment
+    if (flySeg) {
+      ctx.save();
+      ctx.translate(flySeg.x, flySeg.y); ctx.rotate(flySeg.rot);
+      ctx.translate(-flySeg.x, -flySeg.y);
+      drawSegment(flySeg.x, flySeg.y + SEG_H / 2, flySeg.seg);
+      ctx.restore();
+    }
+    // debris
+    for (var q = 0; q < particles.length; q++) {
+      var d = particles[q];
+      ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.rot);
+      ctx.globalAlpha = 1 - d.t / d.life;
+      ctx.fillStyle = q % 2 ? '#8a6136' : '#c8a06a';
+      ctx.fillRect(-d.s / 2, -d.s / 2, d.s, d.s * 0.8);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+
+    drawViking();
+
+    // SMASH! popups
+    for (var m = 0; m < popups.length; m++) {
+      var pu = popups[m];
+      ctx.save();
+      ctx.translate(pu.x, pu.y); ctx.rotate(-0.06);
+      var sc = pu.t < 0.12 ? 0.6 + pu.t / 0.12 * 0.55 : 1.15 - Math.max(0, pu.t - 0.12) * 0.2;
+      ctx.scale(sc, sc);
+      ctx.globalAlpha = pu.t > 0.5 ? 1 - (pu.t - 0.5) / 0.25 : 1;
+      ctx.font = '900 40px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 8; ctx.strokeStyle = '#4a2405'; ctx.strokeText('SMASH!', 0, 0);
+      ctx.fillStyle = pu.color; ctx.fillText('SMASH!', 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- Input ----------
+  function flashPad(side) {
+    var el = side < 0 ? document.getElementById('padL') : document.getElementById('padR');
+    el.classList.add('flash');
+    setTimeout(function () { el.classList.remove('flash'); }, 90);
+  }
+  function press(side) {
+    if (state === 'playing') { flashPad(side); chop(side); }
+  }
+  // TAP pads (pointerdown for zero delay; preventDefault stops double-firing)
+  [['padL', -1], ['padR', 1]].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    el.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); press(pair[1]); });
+    el.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
+  });
+  // tap anywhere on the field: left half / right half
+  stage.addEventListener('pointerdown', function (e) {
+    if (state !== 'playing') return;
+    if (e.target.closest('button') || e.target.closest('.overlay')) return;
+    var r = stage.getBoundingClientRect();
+    press(e.clientX - r.left < r.width / 2 ? -1 : 1);
+  });
+  // swipe: horizontal flick anywhere chops that way
+  var touchX = null, touchY = null;
+  stage.addEventListener('touchstart', function (e) {
+    if (e.touches.length) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }
+  }, { passive: true });
+  stage.addEventListener('touchend', function (e) {
+    if (touchX === null || state !== 'playing') { touchX = null; return; }
+    var t = e.changedTouches[0], dx = t.clientX - touchX, dy = t.clientY - touchY;
+    touchX = null;
+    if (Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy)) { e.preventDefault(); press(dx < 0 ? -1 : 1); }
+  }, { passive: false });
+  // keyboard
+  window.addEventListener('keydown', function (e) {
+    if (e.repeat) return;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { e.preventDefault(); press(-1); }
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { e.preventDefault(); press(1); }
+    else if ((e.key === ' ' || e.key === 'Enter') && state !== 'playing') { e.preventDefault(); startGame(); }
+  });
+  // stop pull-to-refresh / scroll on the game surface
+  document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+
+  // ---------- Buttons ----------
+  function startGame() {
+    ensureAudio();
+    reset();
+    state = 'playing';
+    startScreen.classList.add('hidden');
+    overScreen.classList.add('hidden');
+  }
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('againBtn').addEventListener('click', startGame);
+  document.getElementById('restartBtn').addEventListener('click', function () {
+    if (state === 'playing') startGame();
+  });
+  muteBtn.addEventListener('click', function () {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    if (!muted) ensureAudio();
+  });
+
+  reset();
+  bestStartEl.textContent = '';
+})();
+</script>
+</body>
+</html>
