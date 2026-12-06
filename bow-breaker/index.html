@@ -51,6 +51,12 @@
         box-shadow: 0 6px 0 #c99327, 0 12px 28px rgba(0,0,0,.35);
       }
       #startBtn:active { transform: translateY(3px); box-shadow: 0 3px 0 #c99327, 0 8px 18px rgba(0,0,0,.35); }
+      @keyframes btnPulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.055); }
+      }
+      #startBtn { animation: btnPulse 1.6s ease-in-out infinite; }
+      #startBtn:active { animation: none; }
     </style>
   </head>
   <body>
@@ -310,9 +316,8 @@
         pulling: false,
         pullT: 0,              // seconds since the current pull started (snap-in animation)
         pullX: 0, pullY: 0,
-        grabSX: 0, grabSY: 0,  // where the current grab's finger landed
-        grabBaseX: 0,          // notch x when the grab started
         restCx: 0,             // centre of the staged volley on the string
+        overAt: 0,             // global time the run ended (game-over fade-in)
         snapT: 99,             // time since last release (string snap-back)
         snapX: 0, snapAmp: 0, snapDY: 0
       };
@@ -344,7 +349,9 @@
         function addBlock(bx, bw) {
           G.blocks.push({
             x: bx, y: y, w: bw, h: rh * rand(0.85, 1.22),
-            color: mono ? rowColor : pick(PALETTE)
+            color: mono ? rowColor : pick(PALETTE),
+            seed: Math.random() * Math.PI * 2, // per-block phase for bob/sheen
+            born: T                              // spawn moment, for the pop-in
           });
           added++;
         }
@@ -423,6 +430,7 @@
 
       function gameOver() {
         G.state = "over";
+        G.overAt = T;
         G.pulling = false;
         stopCreak();
         sfxLose();
@@ -442,29 +450,30 @@
       }
 
       // ---------- Input ----------
-      // The string runs edge to edge, and the player can grab it from
-      // ANYWHERE on the screen: a touch that lands high up — even at the
-      // very top — still activates the bow. The pull is measured as the
-      // finger's travel from where it landed, not from the string line:
-      // the notch starts wherever the volley is staged and follows the
-      // finger's movement, so dragging down from high up bends the
-      // string exactly like grabbing the string itself and pulling.
-      // Dragging sideways steers the notch the same way. Releasing
-      // fires from that travel, so a high grab plus a long drag down is
-      // a full-power shot.
+      // You shoot by dragging the STRING itself. A pull only starts
+      // when the finger lands on (or right next to) the string line,
+      // and the notch is pinned exactly under the finger for the whole
+      // drag: pull down from the middle and the middle of the string
+      // comes down. (The previous build measured the pull as finger
+      // TRAVEL from wherever the touch landed, with the notch starting
+      // from the staged volley spot — grab a little off that spot, or
+      // with the volley staged off to one side, and the string looked
+      // like it was being pulled down from the side even when the
+      // finger was in the middle. Pinning the notch to the finger is
+      // the fix.) A touch that lands away from the string does
+      // nothing — no more grabbing the bow from anywhere on screen.
+      var GRAB_BAND = 58; // px above/below the string line that still counts as grabbing it
       function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
 
-      // Notch position for a finger at (px, py) during the current
-      // grab: the staged notch plus the finger's travel since it
-      // landed, clamped to the screen and to the max pull depth.
-      function pullFromFinger(px, py) {
+      // Notch position for a finger at (px, py): directly under the
+      // finger, pulled down from the string line and clamped to the
+      // max pull depth and the screen edges.
+      function notchFromFinger(px, py) {
         var cy = stringY();
-        var x = G.grabBaseX + (px - G.grabSX);
-        var dy = py - G.grabSY;
+        var dy = py - cy;
         if (dy < 0) dy = 0;
         if (dy > maxPull()) dy = maxPull();
-        x = Math.max(4, Math.min(W - 4, x));
-        return { x: x, y: cy + dy };
+        return { x: Math.max(4, Math.min(W - 4, px)), y: cy + dy };
       }
 
       // Slingshot aim, shared by the launch and the dotted guide so they
@@ -504,14 +513,15 @@
         if (G.state === "over") { startGame(); return; }
         if (G.state !== "play") return;
         var p = pointerPos(e);
+        // The drag has to start ON the string — a touch elsewhere on
+        // the screen is not a grab and starts nothing.
+        if (Math.abs(p.y - stringY()) > GRAB_BAND) return;
         G.pulling = true;
         G.pullT = 0; // the volley snaps into the notch from here
-        // The grab can land anywhere — remember where the finger
-        // touched down and where the notch was staged; the pull is
-        // the finger's travel from that landing point.
-        G.grabSX = p.x; G.grabSY = p.y;
-        G.grabBaseX = G.restCx || W / 2;
-        G.pullX = G.grabBaseX; G.pullY = stringY();
+        // The notch starts exactly where the finger grabbed the
+        // string and tracks the finger from there.
+        var n = notchFromFinger(p.x, p.y);
+        G.pullX = n.x; G.pullY = n.y;
         startCreak();
         try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       });
@@ -519,7 +529,7 @@
         if (!G.pulling) return;
         e.preventDefault();
         var p = pointerPos(e);
-        var c = pullFromFinger(p.x, p.y);
+        var c = notchFromFinger(p.x, p.y);
         G.pullX = c.x; G.pullY = c.y;
       });
       // Firing takes a REAL pull, never a click. A plain tap — press
@@ -616,7 +626,7 @@
       }
 
       // ---------- Physics ----------
-      function burst(x, y, color, n) {
+      function burst(x, y, color, n, round) {
         var count = n || 10;
         for (var i = 0; i < count; i++) {
           var a = Math.random() * Math.PI * 2;
@@ -625,7 +635,9 @@
             x: x, y: y,
             vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60,
             life: rand(0.3, 0.55), t: 0,
-            size: rand(3, 7), color: color
+            size: rand(3, 7), color: color,
+            rot: rand(0, Math.PI * 2), vr: rand(-10, 10), // shards tumble as they fly
+            round: !!round
           });
         }
       }
@@ -659,9 +671,9 @@
           // lifetime; once it hits MAX_BOUNCES it's spent and dies, so
           // spamming volleys can't fill the screen with balls bouncing
           // forever.
-          if (ball.x < r) { ball.x = r; ball.vx = Math.abs(ball.vx); ball.bounces++; sfxTick(); }
-          else if (ball.x > W - r) { ball.x = W - r; ball.vx = -Math.abs(ball.vx); ball.bounces++; sfxTick(); }
-          if (ball.y < r) { ball.y = r; ball.vy = Math.abs(ball.vy); ball.bounces++; sfxTick(); }
+          if (ball.x < r) { ball.x = r; ball.vx = Math.abs(ball.vx); ball.bounces++; ball.sq = 1; sfxTick(); }
+          else if (ball.x > W - r) { ball.x = W - r; ball.vx = -Math.abs(ball.vx); ball.bounces++; ball.sq = 1; sfxTick(); }
+          if (ball.y < r) { ball.y = r; ball.vy = Math.abs(ball.vy); ball.bounces++; ball.sq = 1; sfxTick(); }
           // Blocks
           for (var i = G.blocks.length - 1; i >= 0; i--) {
             var bl = G.blocks[i];
@@ -690,6 +702,7 @@
               ball.x = nx + ox * (r + 0.5);
               ball.y = ny + oy * (r + 0.5);
               ball.bounces++; // bouncing off a block counts too
+              ball.sq = 1;    // squash on impact, springs back in the draw
               hitBlock(bl, i, ball.x, ball.y);
               break;
             }
@@ -732,12 +745,13 @@
           var r = ballR();
           for (var k = G.balls.length - 1; k >= 0; k--) {
             var ball = G.balls[k];
+            if (ball.sq) ball.sq = Math.max(0, ball.sq - dt * 5); // squash springs back
             ball.trail.unshift({ x: ball.x, y: ball.y });
             if (ball.trail.length > 9) ball.trail.pop();
             stepBall(ball, dt);
             if (ball.bounces >= MAX_BOUNCES) {
               // Spent: a tiny white puff and it's gone.
-              burst(ball.x, ball.y, "#ffffff", 6);
+              burst(ball.x, ball.y, "#ffffff", 6, true);
               G.balls.splice(k, 1);
             } else if (ball.y - r > H + 24) G.balls.splice(k, 1);
             if (G.state !== "play") break;
@@ -748,6 +762,7 @@
           var p = G.particles[j];
           p.t += dt;
           if (p.t >= p.life) { G.particles.splice(j, 1); continue; }
+          p.rot = (p.rot || 0) + (p.vr || 0) * dt;
           p.vy += 620 * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
@@ -766,11 +781,104 @@
         ctx.closePath();
       }
 
+      // Lighten (f > 0) or darken (f < 0) a #rrggbb colour.
+      function shade(hex, f) {
+        var n = parseInt(hex.slice(1), 16);
+        var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+        if (f >= 0) { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
+        else { r *= 1 + f; g *= 1 + f; b *= 1 + f; }
+        return "rgb(" + Math.round(r) + "," + Math.round(g) + "," + Math.round(b) + ")";
+      }
+      function easeOutBack(t) {
+        var c = 1.70158, u = t - 1;
+        return 1 + (c + 1) * u * u * u + c * u * u;
+      }
+
       function drawBlock(b) {
-        // Plain bright block — no number, no cracks, no damage state.
-        rr(b.x, b.y, b.w, b.h, 6);
+        // Chunky 3D brick — no number, no cracks, no damage state, but
+        // real depth now: a soft shadow underneath, the block colour on
+        // the front face, a lighter bevel across the top catching the
+        // light, a glossy falloff down the face, a darker base edge
+        // grounding it, and a sheen band that sweeps across every few
+        // seconds. Blocks also pop in with a quick springy scale when
+        // they spawn and breathe with a tiny bob as they descend, so
+        // the wall feels alive instead of stamped flat on the screen.
+        var age = T - (b.born || 0);
+        var pop = age < 0.3 ? Math.max(0.2, easeOutBack(Math.min(age / 0.3, 1))) : 1;
+        var bob = Math.sin(T * 1.5 + (b.seed || 0)) * 1.1;
+        var cx = b.x + b.w / 2, cy = b.y + b.h / 2 + bob;
+        var w = b.w * pop, h = b.h * pop;
+        var x = cx - w / 2, y = cy - h / 2;
+        var bev = Math.max(3, Math.min(8, h * 0.3));
+        // Soft shadow lifting the brick off the background
+        ctx.fillStyle = "rgba(8,3,20,.38)";
+        rr(x + 3, y + 5, w, h, 7);
+        ctx.fill();
+        // Front face
+        rr(x, y, w, h, 7);
         ctx.fillStyle = b.color;
         ctx.fill();
+        ctx.save();
+        rr(x, y, w, h, 7);
+        ctx.clip();
+        // Top bevel — the lit face
+        ctx.fillStyle = shade(b.color, 0.38);
+        ctx.fillRect(x, y, w, bev);
+        // Gloss: bright at the top, shading toward the base
+        var gl = ctx.createLinearGradient(0, y, 0, y + h);
+        gl.addColorStop(0, "rgba(255,255,255,.30)");
+        gl.addColorStop(0.45, "rgba(255,255,255,.05)");
+        gl.addColorStop(0.46, "rgba(0,0,0,0)");
+        gl.addColorStop(1, "rgba(0,0,0,.16)");
+        ctx.fillStyle = gl;
+        ctx.fillRect(x, y, w, h);
+        // Base edge — darker strip grounding the brick
+        ctx.fillStyle = shade(b.color, -0.30);
+        ctx.fillRect(x, y + h - bev * 0.8, w, bev * 0.8);
+        // Sheen sweep, phased per block so the wall shimmers in waves
+        var ph = (T * 0.16 + (b.seed || 0) * 0.37) % 1;
+        if (ph < 0.22) {
+          var sx = x - w * 0.5 + (ph / 0.22) * w * 2;
+          ctx.fillStyle = "rgba(255,255,255,.13)";
+          ctx.beginPath();
+          ctx.moveTo(sx, y + h);
+          ctx.lineTo(sx + w * 0.22, y);
+          ctx.lineTo(sx + w * 0.42, y);
+          ctx.lineTo(sx + w * 0.2, y + h);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+        // Crisp edge so the brick reads against its neighbours
+        rr(x, y, w, h, 7);
+        ctx.strokeStyle = "rgba(20,8,40,.28)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Ambient dust motes drifting up through the playfield — the
+      // background is never a dead flat fill any more.
+      var motes = [];
+      function drawMotes() {
+        if (!motes.length) {
+          for (var i = 0; i < 26; i++) {
+            motes.push({
+              x: Math.random(), y: Math.random(),
+              s: rand(1, 2.6), v: rand(4, 11), drift: rand(0, Math.PI * 2)
+            });
+          }
+        }
+        ctx.fillStyle = "#ffffff";
+        for (var i = 0; i < motes.length; i++) {
+          var m = motes[i];
+          var yy = ((m.y - T * m.v / Math.max(H, 1)) % 1 + 1) % 1;
+          var xx = m.x * W + Math.sin(T * 0.4 + m.drift) * 8;
+          ctx.globalAlpha = 0.05 + 0.05 * (0.5 + 0.5 * Math.sin(T * 0.8 + m.drift));
+          ctx.beginPath();
+          ctx.arc(xx, yy * H, m.s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
 
       // The string: one taut line stretched edge to edge. While pulling it
@@ -898,8 +1006,10 @@
         var aim = getAim();
         var ux = aim.ux;
         var uy = aim.uy;
-        var x = G.pullX, y = G.pullY;
         var step = 17, total = 15;
+        // The dots march outward along the aim line while you hold.
+        var march = (T * 46) % step;
+        var x = G.pullX + ux * march, y = G.pullY + uy * march;
         ctx.fillStyle = "rgba(255,255,255,.8)";
         for (var i = 1; i <= total; i++) {
           x += ux * step; y += uy * step;
@@ -923,11 +1033,14 @@
         return 0.25 + 0.75 * (left / 3);
       }
 
-      function drawBall(x, y, fade) {
+      function drawBall(x, y, fade, sq) {
         var r = ballR();
         ctx.globalAlpha = fade == null ? 1 : fade;
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
+        // Squash-and-stretch: a ball that just bounced draws squashed
+        // flat for a few frames, then springs back to round.
+        if (sq) ctx.ellipse(x, y, r * (1 + 0.28 * sq), r * (1 - 0.28 * sq), 0, 0, Math.PI * 2);
+        else ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fillStyle = "#ffffff";
         ctx.fill();
         ctx.beginPath();
@@ -954,6 +1067,7 @@
       function draw() {
         ctx.fillStyle = "#251347";
         ctx.fillRect(0, 0, W, H);
+        drawMotes();
         if (G.state === "start") return;
 
         for (var i = 0; i < G.blocks.length; i++) drawBlock(G.blocks[i]);
@@ -962,7 +1076,18 @@
           var p = G.particles[j];
           ctx.globalAlpha = 1 - p.t / p.life;
           ctx.fillStyle = p.color;
-          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          if (p.round) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size / 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Block shards tumble as they fly — a shatter, not confetti.
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot || 0);
+            ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+            ctx.restore();
+          }
         }
         ctx.globalAlpha = 1;
 
@@ -983,11 +1108,14 @@
             }
           }
         }
-        for (var m = 0; m < G.balls.length; m++) drawBall(G.balls[m].x, G.balls[m].y, ballFade(G.balls[m]));
+        for (var m = 0; m < G.balls.length; m++) drawBall(G.balls[m].x, G.balls[m].y, ballFade(G.balls[m]), G.balls[m].sq || 0);
 
         if (G.state === "over") {
-          ctx.fillStyle = "rgba(18,8,38,.72)";
+          // The game-over screen fades in instead of snapping on.
+          var fade = Math.min(1, (T - G.overAt) / 0.4);
+          ctx.fillStyle = "rgba(18,8,38," + (0.72 * fade) + ")";
           ctx.fillRect(0, 0, W, H);
+          ctx.globalAlpha = fade;
           ctx.fillStyle = "#ffffff";
           ctx.textAlign = "center";
           ctx.font = "800 34px ui-rounded, system-ui, sans-serif";
@@ -997,15 +1125,18 @@
           ctx.fillText("You survived " + fmtTime(G.elapsed), W / 2, H * 0.42 + 34);
           ctx.fillText(G.destroyed + " blocks destroyed", W / 2, H * 0.42 + 60);
           ctx.fillText("Tap to restart", W / 2, H * 0.42 + 88);
+          ctx.globalAlpha = 1;
         }
       }
 
       // ---------- Main loop ----------
       var lastT = 0;
+      var T = 0; // global animation clock — always advances, even when a run is over
       function frame(ts) {
         if (!lastT) lastT = ts;
         var dt = Math.min((ts - lastT) / 1000, 0.033);
         lastT = ts;
+        T += dt;
         if (G.state !== "start") update(dt);
         draw();
         requestAnimationFrame(frame);
