@@ -183,13 +183,13 @@
 
   var FACES = 6;
   // Wings get more common the higher you climb: the chance that a fresh
-  // level carries a wing rises with the score, from about 1 in 3 at the
-  // base up to about 3 in 4 deep into a run. The spacing rule in
+  // level carries a wing rises with the score, from a bit over 1 in 3 at
+  // the base up to about 3 in 4 deep into a run. The spacing rule in
   // newSegment still applies on top of this — a winged level always
   // forces the next one plain — so however frequent wings get, they
   // never sit on two levels in a row.
   function wingChance() {
-    return Math.min(0.75, 0.33 + score * 0.012);
+    return Math.min(0.75, 0.38 + score * 0.012);
   }
   function randWing() {
     if (Math.random() >= wingChance()) return 0;
