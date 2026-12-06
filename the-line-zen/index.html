@@ -3141,14 +3141,11 @@
           });
         }
         particles.forEach(function (p) { p.maxLife = p.life; });
-        hazards.forEach(function (h) {
-          if (Math.abs(w2sY(h.y) - cy) < H * 0.75) { h.falling = true; h.vy = rand(-30, 30); h.vx = rand(-70, 70) * SX; h.dx = 0; h.dy = 0; }
-        });
-        decors.forEach(function (d) {
-          if ((d.kind === "tri" || d.kind === "tealdot") && Math.abs(w2sY(d.y) - cy) < H * 0.75) {
-            d.falling = true; d.vy = rand(-20, 40); d.vx = rand(-60, 60) * SX; d.vr = rand(-2.4, 2.4); d.dx = 0; d.dy = 0;
-          }
-        });
+        // Only the dot dies. Every pushable object — triangles, teal
+        // dots, red circles, all of it — stays exactly where it is:
+        // no falling, no tumbling, no spin. Nothing here touches the
+        // world bodies; they simply freeze in place while the burst
+        // plays out.
         if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
       }
 
@@ -3284,19 +3281,8 @@
             p.life -= dt;
           }
           particles = particles.filter(function (p) { return p.life > 0; });
-          hazards.forEach(function (h) {
-            if (!h.falling) return;
-            h.vy += 620 * SY * dt;
-            h.dx = (h.dx || 0) + h.vx * dt;
-            h.dy = (h.dy || 0) + h.vy * dt;
-          });
-          decors.forEach(function (d) {
-            if (!d.falling) return;
-            d.vy += 620 * SY * dt;
-            d.dx = (d.dx || 0) + d.vx * dt;
-            d.dy = (d.dy || 0) + d.vy * dt;
-            d.drot = (d.drot || 0) + d.vr * dt;
-          });
+          // The world bodies are not touched while dying: they hold
+          // their exact positions and rotations until the reset.
           if (dieTimer <= 0) showGameOver();
         }
         render();
