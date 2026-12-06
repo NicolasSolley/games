@@ -486,16 +486,38 @@
     ctx.restore();
   }
 
+  // Where each face sprite's carved BODY starts and ends, as fractions of
+  // the sprite's height (measured off the block's sides, away from the
+  // center). Several sprites pad the frame with transparency around the
+  // block, and some grow a crest above it or a tongue/beak hanging below
+  // it — stretching the raw frame into the slot left the actual bases
+  // floating apart with only a tongue bridging the gap. drawSegment maps
+  // this body box onto the slot instead, so bases land flush.
+  var FACE_BODY = [
+    [0.009, 0.992],
+    [0.145, 0.858],
+    [0.117, 0.979],
+    [0.012, 0.770],
+    [0.009, 0.988],
+    [0.008, 0.994]
+  ];
+
   function drawSegment(cx, bottomY, seg) {
     var x = cx - SEG_W / 2, y = bottomY - SEG_H;
     // wing behind the body, attached at the upper third like the reference
     if (seg.wing !== 0) drawWing(cx + seg.wing * SEG_W / 2, y + SEG_H * 0.36, seg.wing);
     var img = FACE_IMG[seg.face % FACE_IMG.length];
     if (img.complete && img.naturalWidth) {
-      // every tile fills its slot exactly, drawn 2px tall so it overlaps
-      // the segment below by a hair — the stack is one solid column with
-      // zero gap between segments, no seams at any zoom or DPR
-      ctx.drawImage(img, x, y, SEG_W, SEG_H + 2);
+      // Scale the sprite so its carved body fills the slot exactly (plus a
+      // 2px bleed, 1px over each neighbor) — the base of every segment sits
+      // directly on the top of the one below, one solid column with no gap
+      // anywhere. A crest or hanging tongue/beak simply overlaps the
+      // neighbor, the way the reference art stacks.
+      var fb = FACE_BODY[seg.face % FACE_BODY.length];
+      var ih = img.naturalHeight;
+      var bodyTop = fb[0] * ih, bodyBot = fb[1] * ih;
+      var scale = (SEG_H + 2) / (bodyBot - bodyTop);
+      ctx.drawImage(img, x, bottomY + 1 - bodyBot * scale, SEG_W, ih * scale);
     } else {
       // sprite still loading: plain textured block as a stand-in
       segBody(x, y, '#e0c69c', '#c8a878', '#a07c4e', seg.seed);
@@ -558,8 +580,8 @@
     ctx.fillStyle = 'rgba(190,210,255,.20)';
     ctx.beginPath(); ctx.ellipse(TOTEM_X, GROUND_Y + 16, SEG_W * 1.25, 18, 0, 0, Math.PI * 2); ctx.fill();
     // silhouetted trees at the edges
-    drawTreeNight(W * 0.055, GROUND_Y + 6, H * 0.34);
-    drawTreeNight(W * 0.955, GROUND_Y + 6, H * 0.38);
+    drawTreeNight(W * 0.055, GROUND_Y + 6, H * 0.34, 13);
+    drawTreeNight(W * 0.955, GROUND_Y + 6, H * 0.38, 31);
     // plant silhouettes
     ctx.strokeStyle = '#0a2018'; ctx.lineWidth = 3;
     for (var j = 0; j < 8; j++) {
@@ -578,16 +600,59 @@
     ctx.fillStyle = 'rgba(190,210,255,.28)';
     rr(14, H - 34, 40, 9, 5); ctx.fill();
   }
-  function drawTreeNight(x, baseY, h) {
-    ctx.strokeStyle = '#0c1830'; ctx.lineWidth = 9; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x, baseY); ctx.quadraticCurveTo(x + 4, baseY - h * 0.5, x - 2, baseY - h * 0.78); ctx.stroke();
-    ctx.fillStyle = '#12283f';
-    var blobs = [[0, -0.86, 34], [-24, -0.74, 26], [24, -0.76, 27], [-8, -0.97, 26], [16, -0.95, 22]];
-    for (var i = 0; i < blobs.length; i++) {
-      ctx.beginPath(); ctx.arc(x + blobs[i][0], baseY + h * blobs[i][1], blobs[i][2], 0, Math.PI * 2); ctx.fill();
+  function drawTreeNight(x, baseY, h, seed) {
+    var rnd = mulberry(seed || 7);
+    var topY = baseY - h;
+    // tapered trunk silhouette with a root flare
+    ctx.fillStyle = '#0a1424';
+    ctx.beginPath();
+    ctx.moveTo(x - h * 0.05, baseY + 2);
+    ctx.quadraticCurveTo(x - h * 0.02, baseY - h * 0.45, x - h * 0.03, topY + h * 0.32);
+    ctx.lineTo(x + h * 0.038, topY + h * 0.32);
+    ctx.quadraticCurveTo(x + h * 0.028, baseY - h * 0.45, x + h * 0.06, baseY + 2);
+    ctx.closePath(); ctx.fill();
+    // branches reaching up into the canopy
+    ctx.strokeStyle = '#0a1424'; ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(4, h * 0.02);
+    ctx.beginPath(); ctx.moveTo(x, baseY - h * 0.52); ctx.quadraticCurveTo(x - h * 0.10, baseY - h * 0.66, x - h * 0.17, baseY - h * 0.72); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, baseY - h * 0.55); ctx.quadraticCurveTo(x + h * 0.09, baseY - h * 0.68, x + h * 0.16, baseY - h * 0.76); ctx.stroke();
+    // layered canopy silhouette, moonlit rim toward the upper right
+    var cx = x, cy = baseY - h * 0.82, R = h * 0.30;
+    var layers = [
+      ['#0d1f30', 1.00, 0, 0],
+      ['#132a42', 0.82, R * 0.06, -R * 0.10],
+      ['#1d3c5c', 0.56, R * 0.18, -R * 0.24]
+    ];
+    for (var L = 0; L < layers.length; L++) {
+      ctx.fillStyle = layers[L][0];
+      var lr = R * layers[L][1], lx = cx + layers[L][2], ly = cy + layers[L][3];
+      for (var i = 0; i < 9; i++) {
+        var a = rnd() * Math.PI * 2, d = rnd() * lr * 0.62;
+        ctx.beginPath();
+        ctx.arc(lx + Math.cos(a) * d, ly + Math.sin(a) * d * 0.82, lr * (0.34 + rnd() * 0.30), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(lx, ly, lr * 0.55, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = 'rgba(120,160,220,.20)';
-    ctx.beginPath(); ctx.arc(x - 10, baseY - h * 0.92, 15, 0, Math.PI * 2); ctx.fill();
+    // faint moonlit leaf speckles
+    ctx.fillStyle = 'rgba(150,190,240,.30)';
+    for (var s2 = 0; s2 < 12; s2++) {
+      var a2 = rnd() * Math.PI * 2, d2 = rnd() * R * 0.8;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a2) * d2 + R * 0.14, cy + Math.sin(a2) * d2 * 0.8 - R * 0.2, 2 + rnd() * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // hanging vines off the canopy's lower edge
+    ctx.strokeStyle = '#0d1f30'; ctx.lineWidth = 2.5;
+    for (var v = 0; v < 3; v++) {
+      var vx = cx - R * 0.5 + v * R * 0.45 + rnd() * 8, vl = h * (0.10 + rnd() * 0.08);
+      ctx.beginPath(); ctx.moveTo(vx, cy + R * 0.55);
+      ctx.quadraticCurveTo(vx + 4, cy + R * 0.55 + vl * 0.6, vx, cy + R * 0.55 + vl); ctx.stroke();
+    }
+    // bushy clump at the base
+    ctx.fillStyle = '#0c1c2e';
+    ctx.beginPath(); ctx.arc(x - h * 0.09, baseY - 2, h * 0.055, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + h * 0.08, baseY - 1, h * 0.045, 0, Math.PI * 2); ctx.fill();
   }
 
   function drawBackgroundDay() {
@@ -621,8 +686,8 @@
     ctx.fillStyle = 'rgba(255,255,255,.35)';
     ctx.beginPath(); ctx.ellipse(TOTEM_X, GROUND_Y + 16, SEG_W * 1.25, 18, 0, 0, Math.PI * 2); ctx.fill();
     // trees at the edges
-    drawTree(W * 0.055, GROUND_Y + 6, H * 0.34);
-    drawTree(W * 0.955, GROUND_Y + 6, H * 0.38);
+    drawTree(W * 0.055, GROUND_Y + 6, H * 0.34, 11);
+    drawTree(W * 0.955, GROUND_Y + 6, H * 0.38, 29);
     // grass tufts
     ctx.strokeStyle = '#2f6620'; ctx.lineWidth = 3;
     for (var i = 0; i < 8; i++) {
@@ -655,16 +720,71 @@
     ctx.fillRect(x - w, baseY - h * 0.72, w * 2, 8);
     ctx.beginPath(); ctx.arc(x, baseY - h - 8, 11, 0, Math.PI * 2); ctx.fill();
   }
-  function drawTree(x, baseY, h) {
-    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 9; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(x, baseY); ctx.quadraticCurveTo(x + 4, baseY - h * 0.5, x - 2, baseY - h * 0.78); ctx.stroke();
-    ctx.fillStyle = '#3f9e3a';
-    var blobs = [[0, -0.86, 34], [-24, -0.74, 26], [24, -0.76, 27], [-8, -0.97, 26], [16, -0.95, 22]];
-    for (var i = 0; i < blobs.length; i++) {
-      ctx.beginPath(); ctx.arc(x + blobs[i][0], baseY + h * blobs[i][1], blobs[i][2], 0, Math.PI * 2); ctx.fill();
+  function drawTree(x, baseY, h, seed) {
+    var rnd = mulberry(seed || 7);
+    var topY = baseY - h;
+    // soft shadow where the tree meets the ground
+    ctx.fillStyle = 'rgba(30,80,25,.35)';
+    ctx.beginPath(); ctx.ellipse(x, baseY + 4, h * 0.20, 7, 0, 0, Math.PI * 2); ctx.fill();
+    // tapered trunk with a root flare, darker on its shaded side
+    ctx.fillStyle = '#6b4a2a';
+    ctx.beginPath();
+    ctx.moveTo(x - h * 0.05, baseY + 2);
+    ctx.quadraticCurveTo(x - h * 0.02, baseY - h * 0.45, x - h * 0.03, topY + h * 0.32);
+    ctx.lineTo(x + h * 0.038, topY + h * 0.32);
+    ctx.quadraticCurveTo(x + h * 0.028, baseY - h * 0.45, x + h * 0.06, baseY + 2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(46,29,14,.45)';
+    ctx.beginPath();
+    ctx.moveTo(x + h * 0.006, baseY + 2);
+    ctx.quadraticCurveTo(x + h * 0.024, baseY - h * 0.45, x + h * 0.038, topY + h * 0.32);
+    ctx.lineTo(x + h * 0.06, baseY + 2);
+    ctx.closePath(); ctx.fill();
+    // branches reaching up into the canopy
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(4, h * 0.02);
+    ctx.beginPath(); ctx.moveTo(x, baseY - h * 0.52); ctx.quadraticCurveTo(x - h * 0.10, baseY - h * 0.66, x - h * 0.17, baseY - h * 0.72); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, baseY - h * 0.55); ctx.quadraticCurveTo(x + h * 0.09, baseY - h * 0.68, x + h * 0.16, baseY - h * 0.76); ctx.stroke();
+    // layered canopy: deep shade at the back, mid green, then a sunlit top —
+    // clustered leaf blobs (seeded, so the tree is identical every frame)
+    var cx = x, cy = baseY - h * 0.82, R = h * 0.30;
+    var layers = [
+      ['#2e7d2b', 1.00, 0, 0],
+      ['#3f9e3a', 0.82, -R * 0.08, -R * 0.10],
+      ['#5cb84a', 0.58, -R * 0.16, -R * 0.24]
+    ];
+    for (var L = 0; L < layers.length; L++) {
+      ctx.fillStyle = layers[L][0];
+      var lr = R * layers[L][1], lx = cx + layers[L][2], ly = cy + layers[L][3];
+      for (var i = 0; i < 9; i++) {
+        var a = rnd() * Math.PI * 2, d = rnd() * lr * 0.62;
+        ctx.beginPath();
+        ctx.arc(lx + Math.cos(a) * d, ly + Math.sin(a) * d * 0.82, lr * (0.34 + rnd() * 0.30), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(lx, ly, lr * 0.55, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = '#57b34c';
-    ctx.beginPath(); ctx.arc(x - 10, baseY - h * 0.9, 17, 0, Math.PI * 2); ctx.fill();
+    // leaf speckles catching the light
+    ctx.fillStyle = 'rgba(190,240,150,.5)';
+    for (var s2 = 0; s2 < 14; s2++) {
+      var a2 = rnd() * Math.PI * 2, d2 = rnd() * R * 0.8;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a2) * d2 - R * 0.12, cy + Math.sin(a2) * d2 * 0.8 - R * 0.2, 2 + rnd() * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // hanging vines off the canopy's lower edge
+    ctx.strokeStyle = '#2e7d2b'; ctx.lineWidth = 2.5;
+    for (var v = 0; v < 3; v++) {
+      var vx = cx - R * 0.5 + v * R * 0.45 + rnd() * 8, vl = h * (0.10 + rnd() * 0.08);
+      ctx.beginPath(); ctx.moveTo(vx, cy + R * 0.55);
+      ctx.quadraticCurveTo(vx + 4, cy + R * 0.55 + vl * 0.6, vx, cy + R * 0.55 + vl); ctx.stroke();
+    }
+    // bushy clump at the base
+    ctx.fillStyle = '#357f2d';
+    ctx.beginPath(); ctx.arc(x - h * 0.09, baseY - 2, h * 0.055, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + h * 0.08, baseY - 1, h * 0.045, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4da843';
+    ctx.beginPath(); ctx.arc(x - h * 0.10, baseY - h * 0.03, h * 0.03, 0, Math.PI * 2); ctx.fill();
   }
 
   function drawViking() {
