@@ -1780,6 +1780,105 @@
         resolveStageBody(o, isHazard);
       }
 
+      // Total penetration depth of a body against EVERYTHING it can
+      // touch right now: the dot, every other pushable, every red
+      // circle, the path walls, wall spikes, the cannon and spinner
+      // hubs. Zero means genuinely clear. This is the score the
+      // anti-wedge pass below minimises.
+      function overlapScore(o) {
+        var score = 0, i, hit;
+        var dp = { x: dot.x, y: camY, r: dot.r };
+        hit = bodyHit(dp, o); if (hit) score += hit.depth;
+        for (i = 0; i < decors.length; i++) {
+          var d2 = decors[i];
+          if (d2 === o || !isPushable(d2)) continue;
+          if (Math.abs(d2.y - o.y) > boundRadius(o) + boundRadius(d2) + 2) continue;
+          hit = bodyHit(o, d2); if (hit) score += hit.depth;
+        }
+        for (i = 0; i < hazards.length; i++) {
+          var h2 = hazards[i];
+          if (h2.falling) continue;
+          if (Math.abs(h2.y - o.y) > boundRadius(o) + h2.r + 2) continue;
+          hit = bodyHit(o, h2); if (hit) score += hit.depth;
+        }
+        if (o.kind === "tri") {
+          var verts = triVerts(o);
+          for (i = 0; i < verts.length; i++) {
+            var pp = pathPushForPoint(verts[i].x, verts[i].y, 1.5 * SX);
+            if (pp) score += pp.depth;
+          }
+          for (i = 0; i < spikes.length; i++) {
+            if (Math.abs(spikes[i].y - o.y) > boundRadius(o) + 130 * SY) continue;
+            hit = polyPolyHit(triVerts(o), spikeVerts(spikes[i])); if (hit) score += hit.depth;
+          }
+        } else {
+          var pc = pathPushForPoint(o.x, o.y, o.r || 9 * SX);
+          if (pc) score += pc.depth;
+          for (i = 0; i < spikes.length; i++) {
+            if (Math.abs(spikes[i].y - o.y) > (o.r || 9 * SX) + 130 * SY) continue;
+            hit = circlePolyHit(o.x, o.y, o.r || 9 * SX, spikeVerts(spikes[i])); if (hit) score += hit.depth;
+          }
+        }
+        if (launcher && Math.abs(launcher.y - o.y) < boundRadius(o) + 60 * SY) {
+          if (o.kind === "tri") { hit = circlePolyHit(launcher.x, launcher.y, 20 * SX, triVerts(o)); if (hit) score += hit.depth; }
+          else { hit = bodyHit(o, { x: launcher.x, y: launcher.y, r: 20 * SX }); if (hit) score += hit.depth; }
+        }
+        for (i = 0; i < spinners.length; i++) {
+          var sn2 = spinners[i];
+          if (Math.abs(sn2.y - o.y) > sn2.armR + boundRadius(o) + 30 * SY) continue;
+          if (o.kind === "tri") { hit = circlePolyHit(sn2.x, sn2.y, sn2.hubR, triVerts(o)); if (hit) score += hit.depth; }
+          else { hit = bodyHit(o, { x: sn2.x, y: sn2.y, r: sn2.hubR }); if (hit) score += hit.depth; }
+        }
+        return score;
+      }
+      // A body wedged between blockers (dot + wall, dot + another
+      // shape, shape + red circle, any combination) can never be
+      // freed by the pairwise solver alone: each constraint pushes
+      // it INTO the next one, the next pass pushes it back, and the
+      // rendered body vibrates / phases between the two — exactly
+      // the glitch Nick keeps hitting when he shoves a triangle
+      // into a wall or into another object. Instead of another
+      // push, SEARCH: try sliding the body along both tangents,
+      // back the way it came, toward the path centre, and (for a
+      // triangle) easing its rotation toward its narrow fit, score
+      // every candidate with overlapScore, and keep the best one.
+      // A least-overlap resting spot is stable — next frame finds
+      // the same minimum instead of the opposite push — so the
+      // body settles and slides out along the blocker as the dot
+      // keeps moving, instead of buzzing in place.
+      function tryUnwedge(o) {
+        var s0 = overlapScore(o);
+        if (s0 <= 0.25) { o._touch = s0 > 0.02; return; }
+        o._touch = true;
+        var ox = o.x, oy = o.y, od = o.drot || 0;
+        var pa = pathAtY(o.y);
+        var toCentre = pa ? Math.sign(pa.x - o.x) || 1 : 1;
+        var mags = [Math.max(4 * SX, s0 * 0.8), Math.max(8 * SX, s0 * 1.6)];
+        var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [toCentre, 0.35], [-toCentre, 0.35], [0.7, 0.7], [-0.7, 0.7]];
+        var bestScore = s0, bestX = ox, bestY = oy, bestD = od;
+        for (var mi = 0; mi < mags.length; mi++) {
+          for (var di = 0; di < dirs.length; di++) {
+            o.x = ox + dirs[di][0] * mags[mi]; o.y = oy + dirs[di][1] * mags[mi];
+            var sc = overlapScore(o);
+            if (sc < bestScore - 0.05) { bestScore = sc; bestX = o.x; bestY = o.y; bestD = o.drot || 0; }
+          }
+        }
+        if (o.kind === "tri") {
+          // Narrow-fit rotation candidates at the best spot found.
+          var target = Math.round(od / Math.PI) * Math.PI;
+          var cands = [od + (target - od) * 0.5, target];
+          for (var ci2 = 0; ci2 < cands.length; ci2++) {
+            o.x = bestX; o.y = bestY; o.drot = cands[ci2];
+            var sc2 = overlapScore(o);
+            if (sc2 < bestScore - 0.05) { bestScore = sc2; bestD = cands[ci2]; }
+          }
+        }
+        o.x = bestX; o.y = bestY; o.drot = bestD;
+        // Held in a wedge: kill ALL motion. Any leftover velocity
+        // or spin is what turns a held body into a vibrating one.
+        o.vx = 0; o.vy = 0; if (o.kind === "tri") o.vr = 0;
+      }
+
       function pushShapes(dt) {
         var px = dot.x, py = camY;
         var dtS = dt > 0 ? dt : 0.016;
@@ -1812,10 +1911,14 @@
             if (Math.abs(d.vy) < 4) d.vy = 0;
           }
           if (d.vr) {
-            d.drot = (d.drot || 0) + d.vr * dtS;
-            d.vr *= Math.exp(-3.2 * dtS);
-            if (Math.abs(d.vr) < 0.05) d.vr = 0;
+            if (d._touch && d.kind === "tri") { d.vr = 0; } // wedged/resting: rotation is frozen until it is clear again
+            else {
+              d.drot = (d.drot || 0) + d.vr * dtS;
+              d.vr *= Math.exp(-3.2 * dtS);
+              if (Math.abs(d.vr) < 0.05) d.vr = 0;
+            }
           }
+          if (d._touch) { d.vx *= 0.55; d.vy *= 0.55; } // resting contact: bleed off leftover drift instead of buzzing against the blocker
         }
         for (i = 0; i < hazards.length; i++) {
           h = hazards[i];
@@ -1852,7 +1955,7 @@
             if (Math.abs(d.y - spy) > boundRadius(d) + dot.r + 30 * SY) continue;
             if (Math.abs(d.x - spx) > boundRadius(d) + dot.r + 30 * SX) continue;
             var sProxy = { x: spx, y: spy, r: dot.r, vx: dotVX, vy: dotVY };
-            resolvePair(sProxy, d, 0, 1 / bodyMass(d), 0.3, true);
+            resolvePair(sProxy, d, 0, 1 / bodyMass(d), 0.1, true);
           }
         }
 
@@ -1869,7 +1972,7 @@
             if (!isPushable(d)) continue;
             if (Math.abs(d.y - py) > boundRadius(d) + dot.r + 60 * SY) continue;
             var proxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
-            var hit = resolvePair(proxy, d, 0, 1 / bodyMass(d), 0.3, it === 0);
+            var hit = resolvePair(proxy, d, 0, 1 / bodyMass(d), 0.1, it === 0);
             if (hit && it === 0) {
               // Small kick so the shape leaves ahead of the dot
               // instead of clinging to it, and a glancing hit
@@ -1878,7 +1981,7 @@
               d.vy = (d.vy || 0) + hit.ny * 16 * SY;
               if (d.kind === "tri") {
                 var vtDot = dotVX * (-hit.ny) + dotVY * hit.nx;
-                d.vr = clamp(vtDot * 0.012, -7, 7);
+                d.vr = d._touch ? 0 : clamp(vtDot * 0.007, -3.2, 3.2); // a triangle already touching a wall/body must not start spinning — its corners would sweep through whatever it rests against and the solver would pop it back out every frame (the visible glitch)
               }
             }
           }
@@ -1892,7 +1995,7 @@
               if (!isPushable(b)) continue;
               if (Math.abs(b.y - a.y) > boundRadius(a) + boundRadius(b)) continue;
               if (Math.abs(b.x - a.x) > boundRadius(a) + boundRadius(b)) continue;
-              resolvePair(a, b, 1 / bodyMass(a), 1 / bodyMass(b), 0.3, it === 0);
+              resolvePair(a, b, 1 / bodyMass(a), 1 / bodyMass(b), 0.1, it === 0);
             }
           }
           // Shape -> red circle: the circle takes the shape's
@@ -1906,7 +2009,7 @@
               if (h.falling) continue;
               if (Math.abs(h.y - d.y) > boundRadius(d) + h.r) continue;
               if (Math.abs(h.x - d.x) > boundRadius(d) + h.r) continue;
-              if (resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.3, it === 0)) h.dynamic = true;
+              if (resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.1, it === 0)) h.dynamic = true;
             }
           }
           // Red circle -> red circle, but only once at least one of
@@ -1922,7 +2025,7 @@
               if (!ha.dynamic && !hb.dynamic && !ha.vx && !ha.vy && !hb.vx && !hb.vy) continue;
               if (Math.abs(hb.y - ha.y) > ha.r + hb.r) continue;
               if (Math.abs(hb.x - ha.x) > ha.r + hb.r) continue;
-              if (resolvePair(ha, hb, 1 / bodyMass(ha), 1 / bodyMass(hb), 0.3, it === 0)) { ha.dynamic = true; hb.dynamic = true; }
+              if (resolvePair(ha, hb, 1 / bodyMass(ha), 1 / bodyMass(hb), 0.1, it === 0)) { ha.dynamic = true; hb.dynamic = true; }
             }
           }
           // Statics and walls last in each pass, so containment
@@ -2035,8 +2138,60 @@
           if (Math.abs(d.x - px) > boundRadius(d) + dot.r + 4) continue;
           for (var gp = 0; gp < 3; gp++) {
             var gProxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
-            if (!resolvePair(gProxy, d, 0, 1 / bodyMass(d), 0.3, false)) break;
+            if (!resolvePair(gProxy, d, 0, 1 / bodyMass(d), 0.1, false)) break;
           }
+        }
+
+        // 4b. Final JOINT pass — the guarantee above only covers
+        // dot vs shape, and it runs after the wall pass, so a
+        // triangle wedged between the dot and ANYTHING else (a
+        // wall, another triangle, a teal dot, a red circle, a
+        // spike, the cannon) was still left overlapping that other
+        // thing in the rendered frame, then popped out the other
+        // way next frame: phasing and jitter against every kind of
+        // blocker, not just walls. Now ALL constraints are settled
+        // together, positionally, a few times in a row — pairs,
+        // hazards, statics and walls in the same loop, so no
+        // resolution is ever the "last word" against another one.
+        // Whatever STILL overlaps after that is genuinely wedged:
+        // it goes through tryUnwedge, which slides it to the
+        // least-overlap spot and freezes its motion, so it rests
+        // stable against its blockers instead of buzzing.
+        for (var fp = 0; fp < 3; fp++) {
+          for (i = 0; i < decors.length; i++) {
+            d = decors[i];
+            if (!isPushable(d)) continue;
+            if (Math.abs(d.y - py) <= boundRadius(d) + dot.r + 4 && Math.abs(d.x - px) <= boundRadius(d) + dot.r + 4) {
+              var fProxy = { x: px, y: py, r: dot.r, vx: dotVX, vy: dotVY };
+              resolvePair(fProxy, d, 0, 1 / bodyMass(d), 0.1, false);
+            }
+            for (j = 0; j < decors.length; j++) {
+              var o2 = decors[j];
+              if (o2 === d || !isPushable(o2)) continue;
+              if (Math.abs(o2.y - d.y) > boundRadius(d) + boundRadius(o2)) continue;
+              if (Math.abs(o2.x - d.x) > boundRadius(d) + boundRadius(o2)) continue;
+              resolvePair(d, o2, 1 / bodyMass(d), 1 / bodyMass(o2), 0.1, false);
+            }
+            for (k = 0; k < hazards.length; k++) {
+              h = hazards[k];
+              if (h.falling) continue;
+              if (Math.abs(h.y - d.y) > boundRadius(d) + h.r) continue;
+              if (Math.abs(h.x - d.x) > boundRadius(d) + h.r) continue;
+              if (resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.1, false)) h.dynamic = true;
+            }
+            resolveStaticsAndWalls(d, false);
+          }
+          for (i = 0; i < hazards.length; i++) {
+            h = hazards[i];
+            if (!h.falling && h.dynamic) resolveStaticsAndWalls(h, true);
+          }
+        }
+        for (i = 0; i < decors.length; i++) {
+          d = decors[i];
+          if (!isPushable(d)) continue;
+          if (Math.abs(d.y - py) > H * 0.75) { d._touch = false; continue; }
+          tryUnwedge(d);
+          if (d._touch && d.kind !== "tri") { d.vx = (d.vx || 0) * 0.3; d.vy = (d.vy || 0) * 0.3; }
         }
       }
 
@@ -2186,6 +2341,7 @@
         var dx = aim.x - L.x, dy = aim.y - L.y;
         var len = Math.sqrt(dx * dx + dy * dy) || 1;
         projectiles.push({ x: L.x, y: L.y, vx: dx / len * spd, vy: dy / len * spd, r: 12.5 * SX });
+        L.flash = 0.16; L.charge = 0; // muzzle flash + charge resets the instant the shot leaves
       }
 
       // Wide-open test for a cannon at world height y. The width
@@ -2239,7 +2395,7 @@
               if (!hazardSpotFree(lx, spawnY, 20 * SX)) {
                 nextEventIn = 2.5; // that spot is occupied — the cannon never spawns on top of another body; try again shortly
               } else {
-                launcher = { x: lx, y: spawnY, t: 0, shots: 0, shotT: 0, aims: [] };
+                launcher = { x: lx, y: spawnY, t: 0, shots: 0, shotT: 0, aims: [], charge: 0, flash: 0 };
                 // Aim the whole volley NOW, before the telegraph
                 // appears, so the dashed lines can draw the real
                 // targets from the first frame.
@@ -2254,6 +2410,16 @@
           }
         } else {
           launcher.t += dt;
+          if (launcher.flash > 0) launcher.flash = Math.max(0, launcher.flash - dt);
+          // WIND-UP: charge builds over the last 0.55s before EACH
+          // shot, so the player can SEE the exact moment a shot is
+          // coming — the cannon swells, shakes, its barrel grows
+          // toward the target and the gold charge ring closes in
+          // (see render). No shot ever leaves a still, quiet cannon.
+          var WINDUP = 0.55;
+          if (launcher.shots === 0) launcher.charge = clamp((launcher.t - (0.9 - WINDUP)) / WINDUP, 0, 1);
+          else if (launcher.shots === 1) launcher.charge = clamp((WINDUP - launcher.shotT) / WINDUP, 0, 1);
+          else launcher.charge = 0;
           if (launcher.t > 0.9 && launcher.shots < 2) {
             launcher.shotT -= dt;
             if (launcher.shotT <= 0) {
@@ -2425,29 +2591,127 @@
             // drawn to that shot's stored target — the exact line
             // the ball will travel. The next shot pulses; the one
             // after it waits dimmer behind it.
+            var charge = launcher.charge || 0;
+            var nextAim = (launcher.aims && launcher.shots < launcher.aims.length) ? launcher.aims[launcher.shots] : null;
+            // Shake grows in the last stretch of the wind-up — a
+            // visible shudder that says "firing RIGHT now".
+            var shake = charge > 0.55 ? (charge - 0.55) / 0.45 : 0;
+            var shX = shake * 2.4 * SX * Math.sin(runTime * 72);
+            var shY = shake * 1.8 * SX * Math.cos(runTime * 61);
+            var cxp = launcher.x + shX, cyp = ly + shY;
             if (launcher.aims && launcher.shots < launcher.aims.length) {
               ctx.save();
               ctx.strokeStyle = RED;
-              ctx.lineWidth = 3;
               ctx.setLineDash([10, 8]);
               for (var ai2 = launcher.shots; ai2 < launcher.aims.length; ai2++) {
                 var aimP = launcher.aims[ai2];
-                ctx.globalAlpha = ai2 === launcher.shots ? 0.30 + 0.18 * Math.sin(runTime * 18) : 0.15;
+                var isNext = ai2 === launcher.shots;
+                // The next shot's line MARCHES toward its target and
+                // thickens/brightens as charge builds — by the time
+                // it fires the line is solid-bright and racing.
+                ctx.lineWidth = isNext ? 3 + 3.5 * charge : 3;
+                ctx.lineDashOffset = isNext ? -runTime * (30 + 90 * charge) : 0;
+                ctx.globalAlpha = isNext ? 0.30 + 0.18 * Math.sin(runTime * 18) + 0.35 * charge : 0.15;
                 ctx.beginPath();
-                ctx.moveTo(launcher.x, ly);
+                ctx.moveTo(cxp, cyp);
                 ctx.lineTo(aimP.x, w2sY(aimP.y));
                 ctx.stroke();
               }
               ctx.restore();
             }
+            // Aim reticle on the next shot's target: a gold ring
+            // that CLOSES IN as the wind-up builds and flashes in
+            // the final instant — the shot lands exactly where the
+            // ring finished closing.
+            if (nextAim) {
+              var ay2 = w2sY(nextAim.y);
+              if (ay2 > -60 && ay2 < H + 60) {
+                ctx.save();
+                var rr2 = (26 - 13 * charge) * SX;
+                ctx.strokeStyle = "#ffd166";
+                ctx.lineWidth = 2 + 2 * charge;
+                ctx.globalAlpha = 0.35 + 0.55 * charge;
+                if (charge > 0.78 && Math.sin(runTime * 46) > 0.2) ctx.globalAlpha = 1;
+                ctx.setLineDash([8, 6]);
+                ctx.lineDashOffset = runTime * 24;
+                ctx.beginPath();
+                ctx.arc(nextAim.x, ay2, rr2, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = "#ffd166";
+                ctx.beginPath();
+                ctx.arc(nextAim.x, ay2, (2 + 2.5 * charge) * SX, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+            // Barrel: grows out of the body toward the target as
+            // charge builds, gold tip glowing in the last instant.
+            if (nextAim) {
+              var bdx = nextAim.x - cxp, bdy = w2sY(nextAim.y) - cyp;
+              var bl = Math.sqrt(bdx * bdx + bdy * bdy) || 1;
+              var blen = (20 + 13 * charge) * SX;
+              var bx2 = cxp + bdx / bl * blen, by2 = cyp + bdy / bl * blen;
+              ctx.save();
+              ctx.strokeStyle = "#c40f36";
+              ctx.lineWidth = (7 + 5 * charge) * SX;
+              ctx.lineCap = "round";
+              ctx.beginPath();
+              ctx.moveTo(cxp, cyp);
+              ctx.lineTo(bx2, by2);
+              ctx.stroke();
+              if (charge > 0.6) {
+                ctx.fillStyle = "#ffd166";
+                ctx.globalAlpha = 0.5 + 0.5 * charge;
+                ctx.beginPath();
+                ctx.arc(bx2, by2, (3 + 3 * charge) * SX, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+            // Gold charge ring closing in on the body — starts wide
+            // and faint, ends tight, thick and flashing: the
+            // clearest "about to shoot" read on the cannon itself.
+            if (charge > 0) {
+              ctx.save();
+              ctx.strokeStyle = "#ffd166";
+              ctx.lineWidth = 2 + 3.5 * charge;
+              ctx.globalAlpha = 0.25 + 0.65 * charge;
+              if (charge > 0.78 && Math.sin(runTime * 46) > 0.2) ctx.globalAlpha = 1;
+              ctx.beginPath();
+              ctx.arc(cxp, cyp, (38 - 15 * charge) * SX, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+            // Body swells with charge, dips with recoil on firing.
+            var recoil = (launcher.flash || 0) / 0.16;
+            var bodyR = 20 * SX * (1 + 0.16 * charge) * (1 - 0.10 * recoil);
             ctx.fillStyle = RED;
             ctx.beginPath();
-            ctx.arc(launcher.x, ly, 20 * SX, 0, Math.PI * 2);
+            ctx.arc(cxp, cyp, bodyR, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = "#c40f36";
+            // Core heats up: dark red, then gold, then flashing
+            // gold in the final instant before the shot.
+            var coreHot = charge > 0.78 && Math.sin(runTime * 46) > -0.2;
+            ctx.fillStyle = charge < 0.45 ? "#c40f36" : (coreHot ? "#ffd166" : "#ff9d2e");
             ctx.beginPath();
-            ctx.arc(launcher.x, ly, 10 * SX, 0, Math.PI * 2);
+            ctx.arc(cxp, cyp, 10 * SX * (1 + 0.55 * charge), 0, Math.PI * 2);
             ctx.fill();
+            // Muzzle flash: a brief gold burst at the barrel tip
+            // the frame the ball leaves, so charge -> flash -> ball
+            // reads as one clear firing moment.
+            if (launcher.flash > 0 && nextAim) {
+              var fdx = nextAim.x - cxp, fdy = w2sY(nextAim.y) - cyp;
+              var fl = Math.sqrt(fdx * fdx + fdy * fdy) || 1;
+              var mxp = cxp + fdx / fl * 34 * SX, myp = cyp + fdy / fl * 34 * SX;
+              ctx.save();
+              ctx.globalAlpha = recoil;
+              ctx.fillStyle = "#ffd166";
+              ctx.beginPath();
+              ctx.arc(mxp, myp, 13 * SX * recoil + 3 * SX, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
           }
         }
         for (var pj2 = 0; pj2 < projectiles.length; pj2++) {
