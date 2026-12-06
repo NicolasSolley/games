@@ -187,24 +187,33 @@
         try {
           musicSrcNode = audioCtx.createMediaElementSource(bgMusic);
           musicGain = audioCtx.createGain();
-          // Start nearly silent — beginFade() ramps up from here, so
-          // the song can never blast before the fade is scheduled.
-          musicGain.gain.value = 0.001;
+          // Start quiet — beginFade() ramps up from here, so the
+          // song can never blast before the fade is scheduled.
+          musicGain.gain.value = 0.03;
           musicSrcNode.connect(musicGain);
           musicGain.connect(audioCtx.destination);
         } catch (e) { musicGain = null; }
         return musicGain;
       }
       function beginFade() {
-        var FADE = 9; // seconds — long, slow build so the fade is actually noticeable
-        var START = 0.001; // nearly silent at the start
+        var FADE = 4.5; // seconds — quiet start, clearly audible within
+        // the first couple of seconds, full volume by ~4-5s in
+        var START = 0.03; // quiet at the start, but not silent
+        // Shared fade shape: starts at START, rises on a p^1.5 curve —
+        // gentle in the first moment (no blast), ~30% by 2s, ~55% by
+        // 3s, full at FADE.
+        function fadeCurve(p) { return START + (1 - START) * Math.pow(p, 1.5); }
         if (musicGain && audioCtx) {
           var t = audioCtx.currentTime;
           musicGain.gain.cancelScheduledValues(t);
           musicGain.gain.setValueAtTime(START, t);
-          // Exponential ramp stays very quiet for the first seconds,
-          // then eases up to full volume — peaceful, not a blast.
-          musicGain.gain.exponentialRampToValueAtTime(1, t + FADE);
+          try {
+            var N = 32, curve = new Float32Array(N);
+            for (var ci = 0; ci < N; ci++) curve[ci] = fadeCurve(ci / (N - 1));
+            musicGain.gain.setValueCurveAtTime(curve, t, FADE);
+          } catch (e) {
+            musicGain.gain.exponentialRampToValueAtTime(1, t + FADE);
+          }
           return;
         }
         if (musicFadeTimer) clearInterval(musicFadeTimer);
@@ -213,8 +222,7 @@
         musicFadeTimer = setInterval(function () {
           steps++;
           var p = Math.min(1, steps / total);
-          // Ease-in curve: p^3 keeps it near-silent early, then builds.
-          try { bgMusic.volume = Math.pow(p, 3); } catch (e) {}
+          try { bgMusic.volume = fadeCurve(p); } catch (e) {}
           if (steps >= total) { clearInterval(musicFadeTimer); musicFadeTimer = null; try { bgMusic.volume = 1; } catch (e) {} }
         }, 50);
       }
