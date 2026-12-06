@@ -338,7 +338,8 @@
 
       // ============================== world ==============================
       // Path: nodes {x, y, w} — y is world height (grows upward), w is path width.
-      var nodes = [], hazards = [], decors = [], particles = [];
+      var nodes = [], hazards = [], decors = [], particles = [], spikes = [], spinners = [], projectiles = [];
+      var launcher = null, runTime = 0, nextEventIn = 9;
       var camY = 0, genY = 0, distSinceChamber = 0, lastNodeX = 0;
       // Generation history, used only to AVOID repeats: the generator
       // re-rolls whenever it would serve the same segment type or
@@ -399,7 +400,7 @@
         // Wide, fully random type pool — and a re-roll whenever the
         // pick matches either of the last two segments, so the same
         // shape never repeats back-to-back.
-        var pool = ["run", "zig", "steps", "narrow", "slalom", "gauntlet", "sweep", "weave", "drift", "islands", "hairpin", "pulse", "comb"];
+        var pool = ["run", "zig", "steps", "narrow", "slalom", "gauntlet", "sweep", "weave", "drift", "islands", "hairpin", "pulse", "comb", "spikes", "squeeze"];
         var type = pick(pool), tries = 0;
         while (recentTypes.indexOf(type) !== -1 && tries < 8) { type = pick(pool); tries++; }
         recentTypes.push(type);
@@ -558,6 +559,74 @@
             cside = -cside;
           }
           y += rand(70, 110) * SY; addNode(x, y, w);
+        } else if (type === "spikes") {
+          // Spike tunnel: sharp red triangles jut from BOTH walls
+          // into the cream, sawtooth-style (Nick's reference shot).
+          // The tunnel runs wide and near-straight, and every
+          // spike's length is capped so the middle always keeps a
+          // clear lane ~4x the dot's width — thread the needle,
+          // never a wall. Only some tunnels get spikes: this is
+          // just one type in the random pool.
+          var spW = clamp(Math.max(w, 142 * SX), 132 * SX, 180 * SX);
+          var spFirst = nodes.length;
+          var spCnt = randi(4, 6);
+          for (var spi = 0; spi < spCnt; spi++) {
+            y += rand(95, 135) * SY;
+            x = clamp(x + rand(-16, 16) * SX, spW / 2 + 12, W - spW / 2 - 12);
+            addNode(x, y, spW);
+          }
+          for (var spSeg = spFirst - 1; spSeg < nodes.length - 1; spSeg++) {
+            var sa = nodes[spSeg], sb = nodes[spSeg + 1];
+            if (!sa || !sb) continue;
+            var sdx = sb.x - sa.x, sdy = sb.y - sa.y;
+            var sLen = Math.sqrt(sdx * sdx + sdy * sdy) || 1;
+            var ux = sdx / sLen, uy = sdy / sLen;
+            var enx = -uy, eny = ux; // path normal, same convention as the drawn polygon
+            var trav = rand(14, 30) * SY;
+            while (trav < sLen - 16 * SY) {
+              var tt = trav / sLen;
+              var ccx = lerp(sa.x, sb.x, tt), ccy = lerp(sa.y, sb.y, tt);
+              var chw = lerp(sa.w, sb.w, tt);
+              var maxLen = (chw - 96 * SX) / 2; // middle gap stays >= ~96*SX
+              if (maxLen > 10 * SX) {
+                var sides = Math.random() < 0.35 ? [1, -1] : [(Math.random() < 0.5 ? 1 : -1)];
+                for (var ssi = 0; ssi < sides.length; ssi++) {
+                  var sgn = sides[ssi];
+                  var bx = ccx + enx * sgn * (chw / 2), by = ccy + eny * sgn * (chw / 2);
+                  var slen = maxLen * rand(0.5, 1);
+                  var bh = rand(9, 13) * SX; // thin base, long point = sharp
+                  spikes.push({
+                    x1: bx + ux * bh, y1: by + uy * bh,
+                    x2: bx - ux * bh, y2: by - uy * bh,
+                    x3: bx - enx * sgn * slen, y3: by - eny * sgn * slen,
+                    y: ccy
+                  });
+                }
+              }
+              trav += rand(30, 48) * SY;
+            }
+          }
+          y += rand(60, 100) * SY; addNode(x, y, w);
+        } else if (type === "squeeze") {
+          // The walls close in: the path funnels down to a tight
+          // pinch, sways while pinched, then opens back out. The
+          // pinch never goes below ~2.6x the dot's width — tense,
+          // not impossible.
+          var sqPinch = Math.max(66 * SX, w * 0.52);
+          var sqDir = Math.random() < 0.5 ? -1 : 1;
+          y += rand(80, 110) * SY; addNode(x, y, lerp(w, sqPinch, 0.55));
+          y += rand(80, 110) * SY;
+          x = clamp(x + sqDir * rand(10, 26) * SX, sqPinch / 2 + 12, W - sqPinch / 2 - 12);
+          addNode(x, y, sqPinch);
+          var sqCnt = randi(2, 3);
+          for (var sqi = 0; sqi < sqCnt; sqi++) {
+            y += rand(90, 130) * SY;
+            x = clamp(x + sqDir * rand(14, 34) * SX, sqPinch / 2 + 12, W - sqPinch / 2 - 12);
+            if (Math.random() < 0.45) sqDir = -sqDir;
+            addNode(x, y, sqPinch);
+          }
+          y += rand(80, 110) * SY; addNode(x, y, lerp(sqPinch, w, 0.55));
+          y += rand(70, 110) * SY; addNode(x, y, w);
         } else { // steps
           var k = randi(2, 3);
           for (var q = 0; q < k; q++) {
@@ -622,7 +691,7 @@
 
         // Pattern picked fresh every chamber, re-rolled if it matches
         // the previous chamber — chambers never repeat back-to-back.
-        var patternPool = ["rows", "field", "eight", "confetti", "tealdots", "wall", "gates", "columns", "ring", "stream", "scatter", "dotfield"];
+        var patternPool = ["rows", "field", "eight", "confetti", "tealdots", "wall", "gates", "columns", "ring", "stream", "scatter", "dotfield", "spinners"];
         var pattern = pick(patternPool), pTries = 0;
         while (pattern === lastChamberPattern && pTries < 8) { pattern = pick(patternPool); pTries++; }
         lastChamberPattern = pattern;
@@ -757,6 +826,15 @@
               decors.push({ kind: "tealdot", x: dfx + rand(-4, 4) * SX, y: dfy + rand(-4, 4) * SY, r: rand(8.5, 11) * SX, vy: 0, vx: 0, vr: 0, falling: false });
             }
           }
+        } else if (pattern === "spinners") {
+          // Spinning pinwheels you have to steer around. Each one
+          // sits off to one side, and its arms are sized so the far
+          // side ALWAYS keeps a clear lane well over 3x the dot's
+          // width, no matter how the arms rotate — a slalom around
+          // them, never a timing gamble or an impossible wall.
+          var spOff = chW * 0.24, spArm = 62 * SX;
+          spinners.push({ x: cx - spOff, y: botY + chH * 0.34, armR: spArm, arms: 3, phase: rand(0, Math.PI * 2), speed: rand(1.5, 2.1), dir: 1, hubR: 11 * SX });
+          spinners.push({ x: cx + spOff, y: botY + chH * 0.68, armR: spArm, arms: 3, phase: rand(0, Math.PI * 2), speed: rand(1.5, 2.1), dir: -1, hubR: 11 * SX });
         } else { // tealdots — safe teal dots everywhere, a few red circles to dodge
           for (var dy2 = botY + 80 * SY; dy2 < topY - 24 * SY; dy2 += 27 * SY) {
             for (var dx2 = innerL + 12 * SX; dx2 < innerR - 8 * SX; dx2 += 27 * SX) {
@@ -785,10 +863,14 @@
         if (keepFrom > 0) nodes.splice(0, keepFrom);
         hazards = hazards.filter(function (h) { return h.y > cut - 120; });
         decors = decors.filter(function (d) { return d.y > cut - 120; });
+        spikes = spikes.filter(function (s) { return s.y > cut - 160; });
+        spinners = spinners.filter(function (s) { return s.y > cut - 220; });
       }
 
       function resetWorld() {
         nodes = []; hazards = []; decors = []; particles = [];
+        spikes = []; spinners = []; projectiles = [];
+        launcher = null; runTime = 0; nextEventIn = rand(7, 12);
         camY = 0; score = 0; lastMilestone = 0;
         dot.x = W / 2; dot.r = 12.5 * SX;
         dragTarget = dot.x;
@@ -810,6 +892,15 @@
         var qx = a.x + dx * t, qy = a.y + dy * t;
         var ddx = px - qx, ddy = py - qy;
         return { d: Math.sqrt(ddx * ddx + ddy * ddy), w: lerp(a.w, b.w, t) };
+      }
+
+      function pointInTri(px, py, t) {
+        var d1 = (px - t.x2) * (t.y1 - t.y2) - (t.x1 - t.x2) * (py - t.y2);
+        var d2 = (px - t.x3) * (t.y2 - t.y3) - (t.x2 - t.x3) * (py - t.y3);
+        var d3 = (px - t.x1) * (t.y3 - t.y1) - (t.x3 - t.x1) * (py - t.y1);
+        var neg = (d1 < 0) || (d2 < 0) || (d3 < 0);
+        var pos = (d1 > 0) || (d2 > 0) || (d3 > 0);
+        return !(neg && pos);
       }
 
       // Death is judged against the exact polygon that gets drawn, so what
@@ -842,6 +933,37 @@
           if (Math.abs(h.y - py) > 160 * SY) continue;
           var ddx = px - h.x, ddy = py - h.y;
           if (Math.sqrt(ddx * ddx + ddy * ddy) < h.r + dot.r) return true;
+        }
+        // Wall spikes: same any-touch rule, judged against the exact
+        // triangle that gets drawn.
+        for (var s2 = 0; s2 < spikes.length; s2++) {
+          var sp = spikes[s2];
+          if (Math.abs(sp.y - py) > 200 * SY) continue;
+          if (pointInTri(px, py, sp)) return true;
+          var e1 = distToSeg(px, py, { x: sp.x1, y: sp.y1 }, { x: sp.x2, y: sp.y2 }).d;
+          var e2 = distToSeg(px, py, { x: sp.x2, y: sp.y2 }, { x: sp.x3, y: sp.y3 }).d;
+          var e3 = distToSeg(px, py, { x: sp.x3, y: sp.y3 }, { x: sp.x1, y: sp.y1 }).d;
+          if (Math.min(e1, e2, e3) < dot.r) return true;
+        }
+        // Spinners: hub, arms and tip balls are all deadly red.
+        for (var s3 = 0; s3 < spinners.length; s3++) {
+          var spn = spinners[s3];
+          if (Math.abs(spn.y - py) > spn.armR + 100 * SY) continue;
+          var hdx = px - spn.x, hdy = py - spn.y;
+          if (Math.sqrt(hdx * hdx + hdy * hdy) < spn.hubR + dot.r) return true;
+          for (var ai = 0; ai < spn.arms; ai++) {
+            var ang = spn.phase + runTime * spn.speed * spn.dir + ai * (Math.PI * 2 / spn.arms);
+            var tip = { x: spn.x + Math.cos(ang) * spn.armR, y: spn.y + Math.sin(ang) * spn.armR };
+            if (distToSeg(px, py, spn, tip).d < dot.r + 6.5 * SX) return true;
+            var tdx = px - tip.x, tdy = py - tip.y;
+            if (Math.sqrt(tdx * tdx + tdy * tdy) < dot.r + 11 * SX) return true;
+          }
+        }
+        // Launched red balls.
+        for (var pj = 0; pj < projectiles.length; pj++) {
+          var pb = projectiles[pj];
+          var pdx = px - pb.x, pdy = py - pb.y;
+          if (Math.sqrt(pdx * pdx + pdy * pdy) < pb.r + dot.r) return true;
         }
         return false;
       }
@@ -1064,6 +1186,49 @@
         }
       }
 
+      // ============================== launcher events ==============================
+      // Random event: every so often a little red cannon rolls in at
+      // the top of the path, telegraphs with a dashed aim line, then
+      // fires a fan of three red balls at where the dot is heading.
+      // The balls are fast but the fan is narrow — dodge sideways.
+      function fireBall(L) {
+        var spd = 430 * SY;
+        var tof = Math.abs(L.y - camY) / spd;
+        var ax = dot.x + (L.shots - 2) * 26 * SX; // slight fan spread
+        var ay = camY + speed() * tof; // lead the dot's climb a little
+        var dx = ax - L.x, dy = ay - L.y;
+        var len = Math.sqrt(dx * dx + dy * dy) || 1;
+        projectiles.push({ x: L.x, y: L.y, vx: dx / len * spd, vy: dy / len * spd, r: 12.5 * SX });
+      }
+
+      function updateEvents(dt) {
+        runTime += dt;
+        if (!launcher) {
+          nextEventIn -= dt;
+          if (nextEventIn <= 0) {
+            var pa = pathAtY(camY + H * 0.62);
+            launcher = { x: pa ? pa.x : W / 2, y: camY + H * 0.62, t: 0, shots: 0, shotT: 0 };
+            nextEventIn = rand(12, 20);
+          }
+        } else {
+          launcher.t += dt;
+          if (launcher.t > 0.8 && launcher.shots < 3) {
+            launcher.shotT -= dt;
+            if (launcher.shotT <= 0) {
+              launcher.shotT = 0.28;
+              launcher.shots++;
+              fireBall(launcher);
+            }
+          }
+          if ((launcher.shots >= 3 && launcher.t > 2.4) || launcher.y < camY - 80) launcher = null;
+        }
+        for (var i = projectiles.length - 1; i >= 0; i--) {
+          var b = projectiles[i];
+          b.x += b.vx * dt; b.y += b.vy * dt;
+          if (b.y < camY - 160 || b.y > camY + H * 1.6 || b.x < -60 || b.x > W + 60) projectiles.splice(i, 1);
+        }
+      }
+
       // ============================== render ==============================
       function pathPolygon() {
         var n = nodes.length;
@@ -1131,6 +1296,20 @@
           ctx.fill();
         }
 
+        // red wall spikes (deadly) jutting into the path
+        for (var sk = 0; sk < spikes.length; sk++) {
+          var spk = spikes[sk];
+          var spy = w2sY(spk.y);
+          if (spy < -140 || spy > H + 140) continue;
+          ctx.beginPath();
+          ctx.fillStyle = RED;
+          ctx.moveTo(spk.x1, w2sY(spk.y1));
+          ctx.lineTo(spk.x2, w2sY(spk.y2));
+          ctx.lineTo(spk.x3, w2sY(spk.y3));
+          ctx.closePath();
+          ctx.fill();
+        }
+
         // decor: confetti, teal dots, triangles (all safe)
         for (var d = 0; d < decors.length; d++) {
           var dc = decors[d];
@@ -1172,6 +1351,72 @@
           ctx.fillStyle = RED;
           ctx.arc(hz.x + (hz.dx || 0), hy, hz.r, 0, Math.PI * 2);
           ctx.fill();
+        }
+
+        // spinners (deadly): hub, arms and tip balls, all red
+        for (var s4 = 0; s4 < spinners.length; s4++) {
+          var sp2 = spinners[s4];
+          var scy = w2sY(sp2.y);
+          if (scy < -160 || scy > H + 160) continue;
+          ctx.strokeStyle = RED;
+          ctx.fillStyle = RED;
+          ctx.lineWidth = 11 * SX;
+          ctx.lineCap = "round";
+          for (var a2 = 0; a2 < sp2.arms; a2++) {
+            var an = sp2.phase + runTime * sp2.speed * sp2.dir + a2 * (Math.PI * 2 / sp2.arms);
+            var ex = sp2.x + Math.cos(an) * sp2.armR;
+            var ey = scy - Math.sin(an) * sp2.armR; // screen y runs opposite world y
+            ctx.beginPath();
+            ctx.moveTo(sp2.x, scy);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(ex, ey, 11 * SX, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.beginPath();
+          ctx.arc(sp2.x, scy, sp2.hubR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // the launcher cannon + its telegraph, and launched balls
+        if (launcher) {
+          var ly = w2sY(launcher.y);
+          if (ly > -70 && ly < H + 70) {
+            if (launcher.shots === 0) {
+              ctx.save();
+              ctx.globalAlpha = 0.30 + 0.18 * Math.sin(runTime * 18);
+              ctx.strokeStyle = RED;
+              ctx.lineWidth = 3;
+              ctx.setLineDash([10, 8]);
+              ctx.beginPath();
+              ctx.moveTo(launcher.x, ly);
+              ctx.lineTo(dot.x, dotScreenY());
+              ctx.stroke();
+              ctx.restore();
+            }
+            ctx.fillStyle = RED;
+            ctx.beginPath();
+            ctx.arc(launcher.x, ly, 20 * SX, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#c40f36";
+            ctx.beginPath();
+            ctx.arc(launcher.x, ly, 10 * SX, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        for (var pj2 = 0; pj2 < projectiles.length; pj2++) {
+          var pb2 = projectiles[pj2];
+          var pby = w2sY(pb2.y);
+          if (pby < -60 || pby > H + 60) continue;
+          ctx.beginPath();
+          ctx.fillStyle = RED;
+          ctx.arc(pb2.x, pby, pb2.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.strokeStyle = "#c40f36";
+          ctx.lineWidth = 3;
+          ctx.stroke();
         }
 
         // the dot
@@ -1325,6 +1570,7 @@
           }
           generate();
           prune();
+          updateEvents(dt);
           pushShapes(dt);
           if (checkDeath()) die();
         } else if (state === "dying") {
