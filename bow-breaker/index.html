@@ -238,13 +238,6 @@
         noiseHit(0.06, 0.045, 900);
       }
       function sfxThwack(){ tone(170, 55, 0.14, "sine", 0.30); noiseHit(0.08, 0.16, 700); }
-      function sfxStringSnap() {
-        // The string snapping from spam: one sharp crack — a loud
-        // high noise burst with a fast sawtooth drop, over in ~0.15s.
-        if (!AC) return;
-        noiseHit(0.12, 0.35, 3200);
-        tone(880, 110, 0.14, "sawtooth", 0.16);
-      }
       function sfxSnap(power) {
         // Release: a big, bouncy elastic BOING — the sound of the
         // string itself springing back, pushed further this time so
@@ -367,6 +360,9 @@
       function sfxMissile() { tone(300, 1180, 0.16, "sawtooth", 0.10); noiseHit(0.14, 0.10, 2600); tone(1180, 1180, 0.10, "sine", 0.16, 0.12); tone(1560, 1560, 0.14, "sine", 0.15, 0.20); }
       function sfxBoom() { tone(150, 36, 0.38, "sine", 0.5); noiseHit(0.3, 0.3, 520); }
       function sfxLose() { tone(320, 70, 0.5, "sawtooth", 0.14); }
+      // String snap: a sharp crack — high noise burst plus a body
+      // thump dropping away, like a taut cord letting go.
+      function sfxCrack() { tone(950, 110, 0.16, "square", 0.10); tone(200, 55, 0.28, "sine", 0.28); noiseHit(0.10, 0.42, 3200); }
 
       // ---------- Game state ----------
       // Every regular tile wears the SAME colour now — a dark
@@ -394,8 +390,6 @@
         spawnIn: 0,            // px of descent left until the next row spawns
         pulling: false,
         pullT: 0,              // seconds since the current pull started (snap-in animation)
-        sweeping: false,       // touch started above the grab zone; a sweep down may still catch the string
-        sweepX: 0, sweepY: 0,  // latest finger position of a pending sweep-down touch
         pullX: 0, pullY: 0,
         grabX: 0, grabY: 0,    // where the current grab started (travel is measured from here)
         fingerX: 0, fingerY: 0, // latest finger position during the current grab
@@ -412,11 +406,15 @@
         shotTimes: [],         // timestamps (global clock T) of recent shots, for spam tracking
         spamMult: 1,           // current descent multiplier from spam punishment (1 = normal)
         spamTarget: 1,         // target multiplier the current fire rate is asking for
-        lastShotAt: -99,       // global time of the last fired volley; string reset runs from here
-        heat: 0,               // 0..1 string heat; 1 = the string snaps
-        overheatedUntil: -99,  // global time the snap/restring lockout ends
-        snapAt: -99,           // global time the string snapped (restring progress runs from here)
-        steamT: 0              // timer for smoke puffs from the string
+        cooldownT: 0,          // seconds left on the string reset after a shot
+        cooldownDur: 0,        // full length of the current cooldown (drives the sag)
+        heat: 0,               // string heat 0..1 from sustained rapid fire — at 1 the string snaps
+        restringT: 0,          // seconds left of the snap lockout (string broken, restringing)
+        breakT: 99,            // time since the string snapped (pill flash timing)
+        smokeT: 0,             // countdown to the next smoke puff
+        smoke: [],             // smoke puffs rising off the hot string
+        pendingGrab: false,    // a touch that started above the grab zone, waiting to sweep down into it
+        chargeT: 0             // seconds the current pull has been held real (charged piercing shot)
       };
 
       // ---------- Spam punishment: match the spam ----------
@@ -453,75 +451,6 @@
         } else if (G.spamMult > G.spamTarget) {
           G.spamMult = Math.max(G.spamTarget, G.spamMult - SPAM_FALL_RATE * dt);
         }
-        // While the string is snapped the descent multiplier is pinned at
-        // max, so the lockout is genuinely deadly. Heat only sheds while
-        // the string is whole; the moment a restring finishes, the fresh
-        // string starts at zero heat.
-        if (isOverheated()) {
-          G.spamMult = SPAM_MAX_MULT; G.spamTarget = SPAM_MAX_MULT;
-        } else {
-          G.heat = Math.max(0, G.heat - HEAT_DECAY * dt);
-          if (G.snapAt > -99) { G.heat = 0; G.snapAt = -99; }
-        }
-      }
-
-      // ---------- String cooldown + snap: the anti-spam bite ----------
-      // The old punishment only sped up the descent, and spamming still won.
-      // Now the string itself needs a short reset after every volley (0.3s at
-      // normal play, stretching to 0.7s at full spam), and sustained rapid fire
-      // builds heat: a swallowed release is proof of spamming, so each one
-      // adds a big chunk of heat, and fired volleys add a little while the
-      // spam multiplier is up. As heat climbs the string smokes, denser and
-      // denser — the warning. At max heat the STRING SNAPS in two: no firing
-      // at all while the broken ends slowly draw back together and the string
-      // reforms over 3 seconds, and the blocks keep descending at max speed
-      // the whole time. Measured play (~1 shot/sec) never notices any of
-      // this: no swallowed releases, no heat, no smoke, no snap.
-      var STRING_CD_BASE = 0.3;   // reset after a normal-pace volley
-      var STRING_CD_EXTRA = 0.4;  // extra reset at full spam (0.7s total)
-      var HEAT_SWALLOW = 0.34;    // heat per real release swallowed mid-reset
-      var HEAT_SHOT = 0.10;       // heat per fired volley at full spam (scaled by spamMult)
-      var HEAT_DECAY = 0.18;      // heat per second shed when not firing rapidly
-      var SNAP_LOCK = 3.0;        // seconds the snapped string takes to restring
-      function stringCooldown() {
-        return STRING_CD_BASE + ((G.spamMult - 1) / 1.5) * STRING_CD_EXTRA;
-      }
-      function isOverheated() { return T < G.overheatedUntil; }
-      // 1 just after a shot, easing to 0 the moment the string is ready again.
-      // Drives the sag + dim in drawString.
-      function stringCoolFrac() {
-        var cd = stringCooldown();
-        var left = cd - (T - G.lastShotAt);
-        if (left <= 0) return 0;
-        return Math.max(0, Math.min(1, left / cd));
-      }
-      function addHeat(amount) {
-        if (isOverheated()) return;
-        G.heat = Math.min(1, G.heat + amount);
-        if (G.heat >= 1) {
-          G.overheatedUntil = T + SNAP_LOCK;
-          G.snapAt = T;
-          sfxStringSnap();
-        }
-      }
-      // Snap geometry: while the string is snapped, the break sits at
-      // mid-string and the two ends recoil apart, then draw back together
-      // over the 3s restringing. Returns null when the string is whole.
-      // f runs 0 at the snap → 1 when restrung.
-      function snapEnds() {
-        if (!isOverheated()) return null;
-        var f = Math.max(0, Math.min(1, (T - G.snapAt) / SNAP_LOCK));
-        var gap = (1 - f) * W * 0.16; // ends up to 16% of width apart each side
-        var whip = (1 - f) * 26;      // ends kick upward, settling as they rejoin
-        return { lx: W / 2 - gap, rx: W / 2 + gap, y: stringY() - whip, f: f };
-      }
-      // While the string is cooling it hangs slack: a shallow sag, deepest at
-      // mid-string, flattening as the reset finishes; fully slack while hot.
-      function stringSag(x) {
-        var f = isOverheated() ? 1 : stringCoolFrac();
-        if (f <= 0) return 0;
-        var u = x / W;
-        return f * 16 * 4 * u * (1 - u);
       }
 
       function rand(a, b) { return a + Math.random() * (b - a); }
@@ -824,7 +753,10 @@
         // would at this point in the run — harder, but the base
         // ceiling keeps it survivable rather than instant death.
         var base = 13 + 47 * (1 - Math.exp(-G.elapsed / 110));
-        return base * (G.spamMult || 1);
+        // While the string is snapped and restringing, the descent
+        // multiplier is pinned at the max — the lockout hurts.
+        var mult = G.restringT > 0 ? SPAM_MAX_MULT : (G.spamMult || 1);
+        return base * mult;
       }
 
       function descendStep(dt) {
@@ -839,18 +771,20 @@
         G.shotTimes.length = 0;
         G.spamMult = 1;
         G.spamTarget = 1;
-        G.lastShotAt = -99;
+        G.cooldownT = 0;
+        G.cooldownDur = 0;
         G.heat = 0;
-        G.overheatedUntil = -99;
-        G.snapAt = -99;
-        G.steamT = 0;
+        G.restringT = 0;
+        G.breakT = 99;
+        G.smoke.length = 0;
+        G.pendingGrab = false;
+        G.chargeT = 0;
         G.patRows = null;
         G.patGap = 0;
         G.topMask = null;
         G.particles.length = 0;
         G.balls.length = 0;
         G.pulling = false;
-        G.sweeping = false;
         G.snapT = 99;
         initField();
         spawnRest(W / 2);
@@ -917,12 +851,10 @@
       // touch only has to land in the lower part of the screen — from
       // a little above the string line all the way down to the bottom
       // edge — and it counts as grabbing the string. Missing the line
-      // itself by a couple of finger-widths no longer means a dead
+      // itself by a finger's width (or three) no longer means a dead
       // touch: the string snaps to the finger and pulls from there,
       // so it's just grab, pull back, and go. Only touches up in the
-      // playfield, well above the string, do nothing on touchdown —
-      // but if that finger sweeps down across the string while still
-      // touching, the crossing counts as the grab (see pointermove).
+      // playfield, well above the string, do nothing.
       var GRAB_ABOVE = 144; // px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
       function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
 
@@ -968,57 +900,47 @@
         return { ux: ux, uy: uy, len: len, t: Math.min(len / maxPull(), 1) };
       }
 
-      // Start a pull at (x, y): the volley snaps into the notch and the
-      // notch tracks the finger from there. Shared by a direct touchdown
-      // in the grab zone and by a sweep-down catch in pointermove.
-      function startPullAt(x, y) {
+      // Begin a grab at point p: the notch pins to the finger and
+      // the volley snaps in from there.
+      function beginGrab(p, e) {
+        G.pendingGrab = false;
         G.pulling = true;
         G.pullT = 0; // the volley snaps into the notch from here
-        G.grabX = x; G.grabY = y;
-        G.fingerX = x; G.fingerY = y;
+        G.chargeT = 0;
+        G.grabX = p.x; G.grabY = p.y;
+        G.fingerX = p.x; G.fingerY = p.y;
         // The notch starts exactly where the finger grabbed the
         // string and tracks the finger from there.
-        var n = notchFromFinger(x, y);
+        var n = notchFromFinger(p.x, p.y);
         G.pullX = n.x; G.pullY = n.y;
         startCreak();
+        if (e) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} }
       }
-
       canvas.addEventListener("pointerdown", function (e) {
         e.preventDefault();
         if (AC && AC.resume) AC.resume();
         if (G.state === "over") { startGame(); return; }
         if (G.state !== "play") return;
+        if (G.restringT > 0) return; // string is snapped — nothing to grab
         var p = pointerPos(e);
-        // The drag has to start in the grab zone: anywhere from ~144px
-        // above the string line down to the bottom of the screen. A
-        // touch up in the playfield is not a grab — but it starts a
-        // pending sweep: if the finger drags down into the zone while
-        // still touching, the crossing counts as the grab.
-        if (p.y < stringY() - GRAB_ABOVE) {
-          G.sweeping = true;
-          G.sweepX = p.x; G.sweepY = p.y;
-          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
-          return;
-        }
-        startPullAt(p.x, p.y);
-        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        // The drag has to start in the grab zone: anywhere from
+        // 144px above the string line down to the bottom of the
+        // screen. A touch higher up in the playfield doesn't grab
+        // yet — but it stays PENDING: if the finger sweeps down
+        // into the zone it grabs at the crossing point (see
+        // pointermove), so a drag that starts a little high still
+        // ends up pulling the string.
+        if (p.y < stringY() - GRAB_ABOVE) { G.pendingGrab = true; return; }
+        beginGrab(p, e);
       });
       canvas.addEventListener("pointermove", function (e) {
         var p = pointerPos(e);
-        if (G.sweeping && !G.pulling) {
-          // Sweep-down catch: the touch started above the grab zone.
-          // The moment the finger crosses into the zone, grab the
-          // string at the crossing point and start the pull from there.
-          // Travel for the real-pull check is measured from the
-          // crossing, so a bare touch-and-cross without a real drag
-          // still cannot fire.
-          if (p.y >= stringY() - GRAB_ABOVE) {
-            G.sweeping = false;
-            startPullAt(p.x, p.y);
-          } else {
-            G.sweepX = p.x; G.sweepY = p.y;
-          }
-          return;
+        if (G.pendingGrab && !G.pulling) {
+          // Sweep-down catch: the finger started above the zone;
+          // the moment it drags down into the zone the grab begins,
+          // at the crossing point.
+          if (G.state === "play" && G.restringT <= 0 && p.y >= stringY() - GRAB_ABOVE) beginGrab(p, e);
+          else return;
         }
         if (!G.pulling) return;
         e.preventDefault();
@@ -1036,6 +958,7 @@
       var MIN_PULL = 56; // total finger travel needed to fire
       var MIN_DROP = 22; // downward string travel needed to fire
       var MIN_TRAVEL = 30; // the finger itself must move at least this far from where it grabbed
+      var CHARGE_TIME = 0.4; // seconds of holding a real pull to charge a piercing shot
       function pullIsReal() {
         var aim = getAim();
         var drop = G.pullY - stringY();
@@ -1050,9 +973,7 @@
       }
 
       function endPull(e) {
-        // A pending sweep-down dies with the touch: without this, a later
-        // hover (mouse move with no touch) could grab the string on its own.
-        G.sweeping = false;
+        G.pendingGrab = false;
         if (!G.pulling) return;
         if (e && e.clientX != null) { G.fingerX = e.clientX; G.fingerY = e.clientY; }
         // Snapshot where the resting balls are BEFORE letting go — by
@@ -1064,37 +985,44 @@
         }
         G.pulling = false;
         stopCreak();
+        var wasCharged = G.chargeT >= CHARGE_TIME;
+        G.chargeT = 0;
         if (G.state !== "play") return;
         // No click-to-shoot: only a genuine pull-and-release fires.
         // Power is the full drag length — a sideways drag fires too,
         // not only a straight-down one — but it has to be a pull.
         var aim = getAim();
         if (!pullIsReal()) return; // a click or a nudge: string just settles back
-        // String reset + snap: a release inside the reset window or while
-        // the string is snapped is swallowed whole — no volley, no
-        // spam-tracker entry, no sound; the string just settles back.
-        // A swallowed release is proof of spamming, so it heats the
-        // string toward the snap.
-        if (isOverheated()) return;
-        if (T - G.lastShotAt < stringCooldown()) { addHeat(HEAT_SWALLOW); return; }
-        launchVolley(aim.len, spots);
+        if (G.restringT > 0) return; // string snapped: no firing until it is restrung
+        if (G.cooldownT > 0) {
+          // Release inside the string's reset window: swallowed
+          // entirely — no volley, no shot on the spam clock, no
+          // sound. It does stoke the string's heat, though.
+          G.heat = Math.min(1, G.heat + 0.34);
+          return;
+        }
+        launchVolley(aim.len, spots, wasCharged);
       }
       canvas.addEventListener("pointerup", endPull);
-      canvas.addEventListener("pointercancel", function () { G.pulling = false; G.sweeping = false; stopCreak(); });
+      canvas.addEventListener("pointercancel", function () { G.pulling = false; G.pendingGrab = false; G.chargeT = 0; stopCreak(); });
 
       // One release fires the WHOLE volley: every ball resting on the
       // string launches at once in a tight fan, and a fresh set is
-      // instantly resting on the string again — pull, release, repeat.
-      // But the string itself needs a short reset before it can fire
-      // again, and spamming it smokes, then snaps the string in two —
-      // 3 seconds to restring before it can fire again (see the
-      // cooldown gate in endPull).
-      function launchVolley(pull, spots) {
+      // instantly resting on the string again. The string then needs
+      // its reset (the cooldown set below) before the next release
+      // can fire.
+      function launchVolley(pull, spots, charged) {
         // Record this shot for spam tracking — one release counts as
         // one shot, whether it launched one ball or a triple volley.
         G.shotTimes.push(T);
-        G.lastShotAt = T;
-        addHeat(HEAT_SHOT * ((G.spamMult - 1) / 1.5));
+        // String cooldown: after every shot the string needs a
+        // reset — 0.3s at normal fire, stretching to 0.7s at full
+        // spam. Releases inside the window are swallowed (endPull).
+        G.cooldownDur = 0.3 + ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)) * 0.4;
+        G.cooldownT = G.cooldownDur;
+        // Fired volleys stoke the string's heat a little, scaled by
+        // how hard the player is spamming (nothing at normal fire).
+        G.heat = Math.min(1, G.heat + 0.10 * ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)));
         // Direction from the slingshot aim (see getAim): opposite the
         // drag, amplified sideways, up to 82° from vertical.
         var aim = getAim();
@@ -1135,6 +1063,7 @@
             y: spot ? spot.y : G.pullY,
             vx: bvx, vy: bvy,
             bounces: 0,
+            pierce: charged ? 3 : 0, // charged shot: breaks through up to 3 blocks before bouncing again
             trail: []
           });
         }
@@ -1308,6 +1237,15 @@
               // detonates on contact and takes a chunk of the
               // structure with it.
               if (G.missileT > 0) { explodeMissile(ball); return; }
+              // Charged shot: a piercing ball breaks straight
+              // through the block without bouncing, up to its
+              // pierce count; once that is spent it bounces off
+              // blocks exactly as usual.
+              if (ball.pierce > 0) {
+                ball.pierce--;
+                hitBlock(bl, i, ball.x, ball.y);
+                break;
+              }
               var d = Math.sqrt(d2);
               var ox, oy;
               if (d > 0.001) { ox = ddx / d; oy = ddy / d; }
@@ -1354,8 +1292,54 @@
             }
           }
           if (G.missileT > 0) G.missileT = Math.max(0, G.missileT - dt);
-          if (G.pulling) { updateCreak(); G.pullT += dt; }
+          if (G.pulling) {
+            updateCreak(); G.pullT += dt;
+            // Charge builds only while the pull is a real one; let
+            // the pull go slack and the charge is gone.
+            if (pullIsReal()) G.chargeT += dt; else G.chargeT = 0;
+          }
           updateSpam(dt);
+          // String cooldown ticks down.
+          if (G.cooldownT > 0) G.cooldownT = Math.max(0, G.cooldownT - dt);
+          // Heat sheds slowly whenever the player is not firing
+          // rapidly; sustained rapid fire keeps it climbing instead.
+          if (G.restringT <= 0 && G.spamTarget <= 1 && G.heat > 0) {
+            G.heat = Math.max(0, G.heat - 0.18 * dt);
+          }
+          // Smoke: the hotter the string, the denser the puffs —
+          // one every 0.38s as it warms up, every 0.08s near snap.
+          if (G.heat > 0.12 && G.restringT <= 0) {
+            G.smokeT -= dt;
+            if (G.smokeT <= 0) {
+              G.smokeT = 0.38 - 0.30 * Math.min(G.heat, 1);
+              G.smoke.push({
+                x: (G.pulling ? G.pullX : W / 2) + rand(-26, 26),
+                y: stringY() - 3,
+                vx: rand(-7, 7), vy: rand(-52, -30),
+                t: 0, life: rand(0.7, 1.15), size: rand(4, 7)
+              });
+            }
+          }
+          // Restring countdown: when it finishes the string is whole
+          // again and the heat is gone.
+          if (G.restringT > 0) {
+            G.restringT -= dt;
+            G.breakT += dt;
+            if (G.restringT <= 0) { G.restringT = 0; G.heat = 0; }
+          }
+          // Max heat: the string SNAPS in two — ember burst, crack
+          // sound, and a 3-second lockout while it restrings.
+          if (G.heat >= 1 && G.restringT <= 0) {
+            G.restringT = 3;
+            G.breakT = 0;
+            G.pulling = false;
+            G.pendingGrab = false;
+            G.chargeT = 0;
+            stopCreak();
+            burst(W / 2, stringY(), "#ff9f43", 14, true);
+            burst(W / 2, stringY(), "#ffd166", 8, true);
+            sfxCrack();
+          }
           var sp = descendStep(dt);
           var line = stringY();
           for (var i = 0; i < G.blocks.length; i++) {
@@ -1397,19 +1381,6 @@
         }
         if (G.snapT < 99) G.snapT += dt;
         if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
-        // Smoking string: as heat builds the string smokes, denser as it
-        // climbs — the warning before the snap. While snapped, the broken
-        // ends keep smoking until the string is restrung.
-        if (G.state === "play" && (G.heat > 0.12 || isOverheated())) {
-          G.steamT -= dt;
-          if (G.steamT <= 0) {
-            G.steamT = isOverheated() ? 0.08 : 0.38 - 0.30 * G.heat;
-            var ends = snapEnds();
-            var sx = ends ? (Math.random() < 0.5 ? ends.lx : ends.rx) + rand(-8, 8) : rand(20, W - 20);
-            var sy = ends ? ends.y - 4 : stringY() - 6;
-            G.particles.push({ x: sx, y: sy, vx: rand(-8, 8), vy: -130, life: rand(0.5, 0.8), t: 0, size: rand(6, 11), color: "rgba(200,200,210,0.55)", round: true });
-          }
-        }
         for (var j = G.particles.length - 1; j >= 0; j--) {
           var p = G.particles[j];
           p.t += dt;
@@ -1418,6 +1389,14 @@
           p.vy += 620 * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
+        }
+        // Smoke puffs drift up and wander as they fade.
+        for (var sm = G.smoke.length - 1; sm >= 0; sm--) {
+          var sp2 = G.smoke[sm];
+          sp2.t += dt;
+          if (sp2.t >= sp2.life) { G.smoke.splice(sm, 1); continue; }
+          sp2.x += sp2.vx * dt + Math.sin(T * 3 + sm) * 6 * dt;
+          sp2.y += sp2.vy * dt;
         }
       }
 
@@ -1724,9 +1703,39 @@
         var N = 30, pts = [];
         for (var i = 0; i <= N; i++) {
           var x = (i / N) * W;
-          pts.push({ x: x, y: cy + bounceDisp(x, time) + stringSag(x) });
+          pts.push({ x: x, y: cy + bounceDisp(x, time) + (G.coolSag || 0) * Math.sin(Math.PI * x / Math.max(W, 1)) });
         }
         strokeCurve(pts);
+      }
+
+      // The snapped string: two loose ends recoiled apart and kicked
+      // up off the line, ember-hot at the break. Over the 3s
+      // restring they creep back together and settle onto the line;
+      // at the end the string is whole again.
+      function drawBrokenString(cy) {
+        var prog = 1 - Math.max(G.restringT, 0) / 3; // 0 just snapped → 1 restrung
+        var gap = 125 * (1 - prog);
+        var kick = 26 * (1 - prog);
+        var lx = W / 2 - gap / 2, rx = W / 2 + gap / 2;
+        var ey = cy - kick;
+        ctx.strokeStyle = "#f5f0e6";
+        ctx.beginPath();
+        ctx.moveTo(0, cy);
+        ctx.quadraticCurveTo(lx * 0.55, cy + 7 * (1 - prog), lx, ey);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(W, cy);
+        ctx.quadraticCurveTo(W - (W - rx) * 0.55, cy + 7 * (1 - prog), rx, ey);
+        ctx.stroke();
+        // Glowing ember ends at the break, cooling as it restrings.
+        var ember = 1 - prog * 0.7;
+        ctx.save();
+        ctx.shadowColor = "rgba(255,110,40,.95)";
+        ctx.shadowBlur = 16 * ember;
+        ctx.fillStyle = "#ffb347";
+        ctx.beginPath(); ctx.arc(lx, ey, 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(rx, ey, 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
       }
 
       function drawString() {
@@ -1734,41 +1743,22 @@
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         ctx.lineWidth = 3;
-        var ends = snapEnds();
+        // Cooldown look: while the string resets it sags (up to
+        // 16px at the middle) and dims toward 0.45 alpha, recovering
+        // as the reset runs out. No sag while pulled or snapped.
+        var coolFrac = G.cooldownDur > 0 ? Math.max(0, Math.min(G.cooldownT / G.cooldownDur, 1)) : 0;
+        G.coolSag = (G.pulling || G.restringT > 0) ? 0 : 16 * coolFrac;
         // Trailing echoes: while the band bounces, two faint copies of
         // the string a few frames behind it sell the springy motion.
-        if (!ends && !G.pulling && G.snapT < 0.6) {
+        if (!G.pulling && G.restringT <= 0 && G.snapT < 0.6) {
           ctx.strokeStyle = "rgba(245,240,230,.10)";
           strokeStringAt(G.snapT - 0.09);
           ctx.strokeStyle = "rgba(245,240,230,.18)";
           strokeStringAt(G.snapT - 0.045);
         }
-        // Cooling down: the string goes slack and dim; ready again it is
-        // full taut and bright.
-        var cool = stringCoolFrac();
-        if (cool > 0) ctx.strokeStyle = "rgba(245,240,230," + (1 - 0.55 * cool).toFixed(3) + ")";
-        else ctx.strokeStyle = "#f5f0e6";
-        if (ends) {
-          // Snapped: the string hangs in two singed halves, ends kicked
-          // up and apart, slowly drawing back together as it restrings.
-          // Ember dots glow at the broken ends until they rejoin.
-          ctx.strokeStyle = "rgba(150,140,135,.92)";
-          var half = function (x0, x1) {
-            var N = 10, pts = [];
-            for (var i = 0; i <= N; i++) {
-              var u = i / N;
-              var x = x0 + (x1 - x0) * u;
-              var y = cy + (ends.y - cy) * u + Math.sin(u * Math.PI) * 4;
-              pts.push({ x: x, y: y });
-            }
-            strokeCurve(pts);
-          };
-          half(0, ends.lx);
-          half(ends.rx, W);
-          var flick = 0.55 + 0.45 * Math.abs(Math.sin(T * 25));
-          ctx.fillStyle = "rgba(255,120,40," + flick.toFixed(3) + ")";
-          ctx.beginPath(); ctx.arc(ends.lx, ends.y, 4, 0, Math.PI * 2); ctx.fill();
-          ctx.beginPath(); ctx.arc(ends.rx, ends.y, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#f5f0e6";
+        if (G.restringT > 0) {
+          drawBrokenString(cy);
         } else if (G.pulling) {
           // Pulled: sample the V running to the grab point, then relax
           // the samples with a couple of light smoothing passes — a
@@ -1787,28 +1777,26 @@
               pts[i].y = (pts[i - 1].y + pts[i].y * 2 + pts[i + 1].y) / 4;
             }
           }
-          strokeCurve(pts);
-        } else if (G.snapT < SNAP_LEN) {
-          strokeStringAt(G.snapT);
-        } else {
-          // At rest while cooling or overheated: the slack string sags
-          // instead of lying flat. (The snap bounce normally outlasts the
-          // short reset, so this is the tail end of a long-spam cooldown —
-          // or a string hanging slack through a lockout.)
-          var sf = isOverheated() ? 1 : stringCoolFrac();
-          if (sf > 0) {
-            var N2 = 30, pts2 = [];
-            for (var i2 = 0; i2 <= N2; i2++) {
-              var x2 = (i2 / N2) * W;
-              pts2.push({ x: x2, y: cy + stringSag(x2) });
-            }
-            strokeCurve(pts2);
-          } else {
-            ctx.beginPath();
-            ctx.moveTo(0, cy);
-            ctx.lineTo(W, cy);
-            ctx.stroke();
+          // Charge glow: the string turns golden as the charge
+          // builds — pale gold while it climbs, full gold with a
+          // halo once the piercing shot is ready.
+          var cf = Math.min(G.chargeT / CHARGE_TIME, 1);
+          if (cf > 0) {
+            ctx.strokeStyle = cf >= 1 ? "#ffd166" : "#f6e7b2";
+            ctx.shadowColor = "rgba(255,209,102,.9)";
+            ctx.shadowBlur = 16 * cf;
           }
+          strokeCurve(pts);
+          ctx.shadowBlur = 0;
+        } else if (G.snapT < SNAP_LEN || G.coolSag > 0) {
+          ctx.globalAlpha = 1 - 0.55 * coolFrac;
+          strokeStringAt(G.snapT);
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(0, cy);
+          ctx.lineTo(W, cy);
+          ctx.stroke();
         }
         // Anchor pegs where the string meets each edge.
         ctx.fillStyle = "#ffd166";
@@ -1827,7 +1815,8 @@
         // The dots march outward along the aim line while you hold.
         var march = (T * 46) % step;
         var x = G.pullX + ux * march, y = G.pullY + uy * march;
-        ctx.fillStyle = "rgba(255,255,255,.8)";
+        // A charging or charged shot tints the guide gold.
+        ctx.fillStyle = G.chargeT >= CHARGE_TIME ? "rgba(255,209,102,.95)" : (G.chargeT > 0 ? "rgba(255,232,170,.85)" : "rgba(255,255,255,.8)");
         for (var i = 1; i <= total; i++) {
           x += ux * step; y += uy * step;
           if (x < 6) { x = 6; ux = Math.abs(ux); }
@@ -1941,7 +1930,7 @@
           ctx.globalAlpha = 0.20 * (1 - i / ball.trail.length) * fade;
           ctx.beginPath();
           ctx.arc(p.x, p.y, r * (1 - i / (ball.trail.length + 2)), 0, Math.PI * 2);
-          ctx.fillStyle = G.missileT > 0 ? "#ff9f43" : "#ffffff";
+          ctx.fillStyle = G.missileT > 0 ? "#ff9f43" : (ball.pierce > 0 ? "#ffd166" : "#ffffff");
           ctx.fill();
         }
         ctx.globalAlpha = 1;
@@ -2012,6 +2001,18 @@
         }
         ctx.globalAlpha = 1;
 
+        // Smoke puffs drifting up off the hot string.
+        for (var smi = 0; smi < G.smoke.length; smi++) {
+          var smp = G.smoke[smi];
+          var smf = smp.t / smp.life;
+          ctx.globalAlpha = 0.30 * (1 - smf);
+          ctx.fillStyle = "#d8d2e2";
+          ctx.beginPath();
+          ctx.arc(smp.x, smp.y, smp.size * (0.6 + smf * 1.5), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
         for (var k = 0; k < G.balls.length; k++) drawTrail(G.balls[k]);
 
         drawString();
@@ -2023,13 +2024,36 @@
           // restDrawPos) and ride it until release. On a resting string
           // there are no balls on show at all.
           if (G.pulling) {
+            var chargeFrac = Math.min(G.chargeT / CHARGE_TIME, 1);
             for (var v = 0; v < G.rest.length; v++) {
               var rp = restDrawPos(v);
-              drawBall(rp.x, rp.y);
+              if (chargeFrac > 0) {
+                // Charging: the staged volley glows golden, the
+                // halo swelling as the charge builds to full.
+                ctx.save();
+                ctx.shadowColor = "rgba(255,209,102,.95)";
+                ctx.shadowBlur = 8 + 18 * chargeFrac;
+                drawBall(rp.x, rp.y);
+                ctx.restore();
+              } else {
+                drawBall(rp.x, rp.y);
+              }
             }
           }
         }
-        for (var m = 0; m < G.balls.length; m++) drawBall(G.balls[m].x, G.balls[m].y, ballFade(G.balls[m]), G.balls[m].sq || 0, Math.atan2(G.balls[m].vy, G.balls[m].vx));
+        for (var m = 0; m < G.balls.length; m++) {
+          var fb = G.balls[m];
+          if (fb.pierce > 0) {
+            // A piercing ball still carries its charge: golden halo.
+            ctx.save();
+            ctx.shadowColor = "rgba(255,209,102,.95)";
+            ctx.shadowBlur = 16;
+            drawBall(fb.x, fb.y, ballFade(fb), fb.sq || 0, Math.atan2(fb.vy, fb.vx));
+            ctx.restore();
+          } else {
+            drawBall(fb.x, fb.y, ballFade(fb), fb.sq || 0, Math.atan2(fb.vy, fb.vx));
+          }
+        }
 
         if (G.state === "play" && G.powerT > 0) {
           // Triple-ball countdown pill, top centre: shows the power-up
@@ -2064,7 +2088,34 @@
           ctx.textBaseline = "alphabetic";
         }
 
-        if (G.state === "play" && G.spamMult > 1.08) {
+        if (G.state === "play" && G.restringT > 0) {
+          // Snap lockout pill, same family and stack slot as the
+          // RAPID FIRE pill below: STRING SNAPPED flashes for the
+          // first 0.8s, then RESTRINGING with a bar that fills as
+          // the string is tied back together over the 3s lockout.
+          var rw2 = 172, rh3 = 26;
+          var rx3 = W / 2 - rw2 / 2;
+          var stackOff2 = (G.powerT > 0 ? 34 : 0) + (G.missileT > 0 ? 34 : 0);
+          var ry3 = Math.max(84, H * 0.12) + stackOff2;
+          var snappedFlash = G.breakT < 0.8;
+          ctx.save();
+          ctx.shadowColor = "rgba(255,82,82,.85)";
+          ctx.shadowBlur = snappedFlash ? 16 : 8;
+          ctx.fillStyle = (snappedFlash && Math.floor(T * 7) % 2 === 0) ? "rgba(84,14,20,.92)" : "rgba(38,8,18,.82)";
+          rr(rx3, ry3, rw2, rh3, 13); ctx.fill();
+          ctx.restore();
+          ctx.fillStyle = "#ff8a75";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "800 12px ui-rounded, system-ui, sans-serif";
+          ctx.fillText(snappedFlash ? "STRING SNAPPED" : "RESTRINGING", W / 2, ry3 + 10);
+          if (!snappedFlash) {
+            ctx.fillStyle = "rgba(255,138,117,.92)";
+            rr(rx3 + 10, ry3 + rh3 - 6, (rw2 - 20) * Math.max(0, Math.min(1 - G.restringT / 3, 1)), 3, 2); ctx.fill();
+          }
+          ctx.textBaseline = "alphabetic";
+        }
+
+        if (G.state === "play" && G.spamMult > 1.08 && G.restringT <= 0) {
           // Spam punishment indicator: same pill family, stacked
           // below any power-up pills, so the player can SEE why the
           // blocks are speeding up and by how much. The bar fills
@@ -2082,29 +2133,12 @@
           ctx.fillStyle = "rgba(38,8,18,.78)";
           rr(sx2, sy2, sw, sh, 13); ctx.fill();
           ctx.restore();
-          if (isOverheated()) {
-            // Snapped: the pill reads SNAPPED right after the break, then
-            // RESTRINGING with a bar that fills as the ends draw together.
-            var ends = snapEnds();
-            var label = (T - G.snapAt < 0.8) ? "SNAPPED" : "RESTRINGING";
-            ctx.fillStyle = "rgba(120,10,10,.85)";
-            rr(sx2, sy2, sw, sh, 13); ctx.fill();
-            ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(T * 10));
-            ctx.fillStyle = "#ffffff";
-            ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            ctx.font = "800 12px ui-rounded, system-ui, sans-serif";
-            ctx.fillText(label, W / 2, sy2 + 10);
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = "rgba(255,64,48,.95)";
-            rr(sx2 + 10, sy2 + sh - 6, (sw - 20) * (ends ? ends.f : 0), 3, 2); ctx.fill();
-          } else {
-            ctx.fillStyle = "#ff7a6b";
-            ctx.textAlign = "center"; ctx.textBaseline = "middle";
-            ctx.font = "800 12px ui-rounded, system-ui, sans-serif";
-            ctx.fillText("RAPID FIRE  ×" + G.spamMult.toFixed(1) + " SPEED", W / 2, sy2 + 10);
-            ctx.fillStyle = "rgba(255,122,107,.92)";
-            rr(sx2 + 10, sy2 + sh - 6, (sw - 20) * Math.max(0, Math.min(heat, 1)), 3, 2); ctx.fill();
-          }
+          ctx.fillStyle = "#ff7a6b";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "800 12px ui-rounded, system-ui, sans-serif";
+          ctx.fillText("RAPID FIRE  ×" + G.spamMult.toFixed(1) + " SPEED", W / 2, sy2 + 10);
+          ctx.fillStyle = "rgba(255,122,107,.92)";
+          rr(sx2 + 10, sy2 + sh - 6, (sw - 20) * Math.max(0, Math.min(heat, 1)), 3, 2); ctx.fill();
           ctx.textBaseline = "alphabetic";
         }
 
