@@ -187,28 +187,35 @@
         try {
           musicSrcNode = audioCtx.createMediaElementSource(bgMusic);
           musicGain = audioCtx.createGain();
-          musicGain.gain.value = 1;
+          // Start nearly silent — beginFade() ramps up from here, so
+          // the song can never blast before the fade is scheduled.
+          musicGain.gain.value = 0.001;
           musicSrcNode.connect(musicGain);
           musicGain.connect(audioCtx.destination);
         } catch (e) { musicGain = null; }
         return musicGain;
       }
       function beginFade() {
-        var FADE = 2.8; // seconds from silent to full volume
+        var FADE = 9; // seconds — long, slow build so the fade is actually noticeable
+        var START = 0.001; // nearly silent at the start
         if (musicGain && audioCtx) {
           var t = audioCtx.currentTime;
           musicGain.gain.cancelScheduledValues(t);
-          musicGain.gain.setValueAtTime(0, t);
-          musicGain.gain.linearRampToValueAtTime(1, t + FADE);
+          musicGain.gain.setValueAtTime(START, t);
+          // Exponential ramp stays very quiet for the first seconds,
+          // then eases up to full volume — peaceful, not a blast.
+          musicGain.gain.exponentialRampToValueAtTime(1, t + FADE);
           return;
         }
         if (musicFadeTimer) clearInterval(musicFadeTimer);
-        try { bgMusic.volume = 0; } catch (e) {}
+        try { bgMusic.volume = START; } catch (e) {}
         var steps = 0, total = Math.round(FADE / 0.05);
         musicFadeTimer = setInterval(function () {
           steps++;
-          try { bgMusic.volume = Math.min(1, steps / total); } catch (e) {}
-          if (steps >= total) { clearInterval(musicFadeTimer); musicFadeTimer = null; }
+          var p = Math.min(1, steps / total);
+          // Ease-in curve: p^3 keeps it near-silent early, then builds.
+          try { bgMusic.volume = Math.pow(p, 3); } catch (e) {}
+          if (steps >= total) { clearInterval(musicFadeTimer); musicFadeTimer = null; try { bgMusic.volume = 1; } catch (e) {} }
         }, 50);
       }
       function cancelFade() {
@@ -384,7 +391,7 @@
         // Wide, fully random type pool — and a re-roll whenever the
         // pick matches either of the last two segments, so the same
         // shape never repeats back-to-back.
-        var pool = ["run", "zig", "steps", "narrow", "slalom", "gauntlet", "sweep", "weave", "drift", "islands", "hairpin", "pulse"];
+        var pool = ["run", "zig", "steps", "narrow", "slalom", "gauntlet", "sweep", "weave", "drift", "islands", "hairpin", "pulse", "comb"];
         var type = pick(pool), tries = 0;
         while (recentTypes.indexOf(type) !== -1 && tries < 8) { type = pick(pool); tries++; }
         recentTypes.push(type);
@@ -525,6 +532,24 @@
             addNode(x, y, puW);
           }
           y += rand(60, 100) * SY; addNode(x, y, w);
+        } else if (type === "comb") {
+          // Comb corridor: red teeth jut deep into the path from
+          // alternating sides, close together (from Nick's reference
+          // video — slats closing in from both sides). Each tooth is
+          // sized off the path width so the far side always keeps a
+          // clear lane at least ~2.4x the dot's width: a weave,
+          // never a wall.
+          var cside = Math.random() < 0.5 ? -1 : 1;
+          var ccnt = randi(5, 6);
+          for (var cbi = 0; cbi < ccnt; cbi++) {
+            y += rand(82, 112) * SY;
+            x = clamp(x + rand(-18, 18) * SX, w / 2 + 12, W - w / 2 - 12);
+            var cNode = addNode(x, y, w);
+            var cr = Math.min(rand(21, 26) * SX, w * 0.19);
+            hazards.push({ x: cNode.x + cside * (cNode.w / 2 - cr * 0.1), y: cNode.y, r: cr, vy: 0, vx: 0, falling: false });
+            cside = -cside;
+          }
+          y += rand(70, 110) * SY; addNode(x, y, w);
         } else { // steps
           var k = randi(2, 3);
           for (var q = 0; q < k; q++) {
@@ -586,7 +611,7 @@
 
         // Pattern picked fresh every chamber, re-rolled if it matches
         // the previous chamber — chambers never repeat back-to-back.
-        var patternPool = ["rows", "field", "eight", "confetti", "tealdots", "wall", "gates", "columns", "ring", "stream", "scatter"];
+        var patternPool = ["rows", "field", "eight", "confetti", "tealdots", "wall", "gates", "columns", "ring", "stream", "scatter", "dotfield"];
         var pattern = pick(patternPool), pTries = 0;
         while (pattern === lastChamberPattern && pTries < 8) { pattern = pick(patternPool); pTries++; }
         lastChamberPattern = pattern;
@@ -703,6 +728,17 @@
             scPlaced.push({ x: scX, y: scY });
             hz(scX, scY);
           }
+        } else if (pattern === "dotfield") {
+          // A big chamber packed with a dense field of pushable teal
+          // dots and nothing deadly — the dot plows straight through
+          // the field, scattering dots that pile into the corners
+          // and pockets of the chamber (from Nick's reference video).
+          for (var dfy = botY + 55 * SY; dfy < topY - 30 * SY; dfy += 27 * SY) {
+            for (var dfx = innerL + 14 * SX; dfx < innerR - 8 * SX; dfx += 27 * SX) {
+              if (Math.random() < 0.1) continue;
+              decors.push({ kind: "tealdot", x: dfx + rand(-4, 4) * SX, y: dfy + rand(-4, 4) * SY, r: rand(8.5, 11) * SX, vy: 0, vx: 0, vr: 0, falling: false });
+            }
+          }
         } else { // tealdots — safe teal dots everywhere, a few red circles to dodge
           for (var dy2 = botY + 80 * SY; dy2 < topY - 24 * SY; dy2 += 27 * SY) {
             for (var dx2 = innerL + 12 * SX; dx2 < innerR - 8 * SX; dx2 += 27 * SX) {
@@ -804,6 +840,68 @@
       function shapeRadius(d) { return d.kind === "tri" ? d.w * 0.42 : (d.r || 9 * SX); }
       function isPushable(d) { return (d.kind === "tri" || d.kind === "tealdot") && !d.falling; }
 
+      // Map bounds: pushables — and any red circle they shove — must
+      // stay fully inside the stage. Hitting a side wall bounces them
+      // back in with most of their speed instead of letting them
+      // shoot out of the map or end up half outside it. (The old
+      // clamps allowed the centre to within 0.4x / 0.2x of a radius
+      // of the edge, so most of the shape could leave the map, and
+      // they zeroed the velocity instead of bouncing.)
+      var WALL_BOUNCE = 0.45;
+      function xExtent(o) {
+        if (o.kind === "tri") return o.w / 2;
+        if (o.kind === "tealdot") return o.r || 9 * SX;
+        return o.r || shapeRadius(o); // hazards carry no kind
+      }
+      function keepInBounds(o) {
+        var e = xExtent(o);
+        if (o.x < e) {
+          o.x = e;
+          if ((o.vx || 0) < 0) o.vx = -o.vx * WALL_BOUNCE;
+          if (Math.abs(o.vx || 0) < 6) o.vx = 0;
+        } else if (o.x > W - e) {
+          o.x = W - e;
+          if ((o.vx || 0) > 0) o.vx = -o.vx * WALL_BOUNCE;
+          if (Math.abs(o.vx || 0) < 6) o.vx = 0;
+        }
+      }
+
+      // Pushables also stay on the cream: the path's own edges are
+      // walls to them, so a shoved dot/triangle slides along the
+      // path, piles into corners and pockets, and never ends up out
+      // on the red. (Hazards are exempt — edge hazards bulge onto
+      // the path by design; they keep just the stage bounds above.)
+      function pathAtY(y) {
+        if (!nodes.length) return null;
+        if (y <= nodes[0].y) return nodes[0];
+        for (var i = 0; i < nodes.length - 1; i++) {
+          var a = nodes[i], b = nodes[i + 1];
+          if (y <= b.y) {
+            var t = (b.y - a.y) > 0 ? (y - a.y) / (b.y - a.y) : 0;
+            return { x: lerp(a.x, b.x, t), w: lerp(a.w, b.w, t) };
+          }
+        }
+        return nodes[nodes.length - 1];
+      }
+      function keepPushableInBounds(o) {
+        keepInBounds(o);
+        var pa = pathAtY(o.y);
+        if (!pa) return;
+        var e = xExtent(o);
+        var half = pa.w / 2 - e;
+        if (half < 0) half = 0;
+        var lo = pa.x - half, hi = pa.x + half;
+        if (o.x < lo) {
+          o.x = lo;
+          if ((o.vx || 0) < 0) o.vx = -o.vx * WALL_BOUNCE;
+          if (Math.abs(o.vx || 0) < 6) o.vx = 0;
+        } else if (o.x > hi) {
+          o.x = hi;
+          if ((o.vx || 0) > 0) o.vx = -o.vx * WALL_BOUNCE;
+          if (Math.abs(o.vx || 0) < 6) o.vx = 0;
+        }
+      }
+
       function pushShapes(dt) {
         var px = dot.x, py = camY;
         var dtS = dt > 0 ? dt : 0.016;
@@ -812,7 +910,7 @@
         var dotVX = (dot.x - prevDotX) / dtS;
         var dotVY = speed();
         prevDotX = dot.x;
-        var damp = Math.exp(-2.6 * dtS); // glide, then settle
+        var damp = Math.exp(-3.4 * dtS); // drift a little, then settle — soft and loose, not rigid
 
         // 1. Integrate: anything with velocity keeps travelling.
         var i, d, h;
@@ -825,9 +923,7 @@
             d.vx *= damp; d.vy *= damp;
             if (Math.abs(d.vx) < 4) d.vx = 0;
             if (Math.abs(d.vy) < 4) d.vy = 0;
-            var tr0 = shapeRadius(d);
-            if (d.x < tr0 * 0.4) { d.x = tr0 * 0.4; d.vx = 0; }
-            if (d.x > W - tr0 * 0.4) { d.x = W - tr0 * 0.4; d.vx = 0; }
+            keepPushableInBounds(d);
           }
           if (d.vr) {
             d.drot = (d.drot || 0) + d.vr * dtS;
@@ -843,8 +939,7 @@
           h.vx *= damp; h.vy *= damp;
           if (Math.abs(h.vx) < 4) h.vx = 0;
           if (Math.abs(h.vy) < 4) h.vy = 0;
-          if (h.x < h.r * 0.2) { h.x = h.r * 0.2; h.vx = 0; }
-          if (h.x > W - h.r * 0.2) { h.x = W - h.r * 0.2; h.vx = 0; }
+          keepInBounds(h);
         }
 
         // 2. Dot -> shape: separate, then hand over the dot's
@@ -861,15 +956,17 @@
           if (dist < 0.001) { dx = 0; dy = 1; dist = 1; }
           var nx = dx / dist, ny = dy / dist;
           var push = minD - dist;
-          d.x = clamp(d.x + nx * push, tr * 0.4, W - tr * 0.4);
+          d.x += nx * push;
           d.y += ny * push;
+          keepPushableInBounds(d);
           d.vx = d.vx || 0; d.vy = d.vy || 0;
           var vnDot = dotVX * nx + dotVY * ny;
           var vnShape = d.vx * nx + d.vy * ny;
           if (vnDot > vnShape - 1) {
-            // Leave at 1.45x the dot's closing speed plus a flat
-            // kick — the shape outruns the dot instead of sticking.
-            var target = vnDot * 1.45 + 110 * SY;
+            // Soft, loose shove: just over the dot's closing speed
+            // plus a small nudge — the shape drifts ahead and
+            // settles instead of being launched.
+            var target = vnDot * 1.15 + 45 * SY;
             d.vx += (target - vnShape) * nx;
             d.vy += (target - vnShape) * ny;
             // A glancing hit also feeds some sideways motion in,
@@ -901,10 +998,11 @@
             a.vx = a.vx || 0; a.vy = a.vy || 0; b.vx = b.vx || 0; b.vy = b.vy || 0;
             var rel = (a.vx - b.vx) * snx + (a.vy - b.vy) * sny;
             if (rel > 0) {
-              var imp = rel * 0.75; // equal masses, restitution ~0.5
+              var imp = rel * 0.55; // soft, loose transfer — shapes nudge and pile, not ricochet
               a.vx -= imp * snx; a.vy -= imp * sny;
               b.vx += imp * snx; b.vy += imp * sny;
             }
+            keepPushableInBounds(a); keepPushableInBounds(b);
           }
         }
 
@@ -926,15 +1024,25 @@
             var hnx = hx / hd, hny = hy / hd;
             h.x += hnx * (hMin - hd);
             h.y += hny * (hMin - hd);
+            keepInBounds(h);
             h.vx = h.vx || 0; h.vy = h.vy || 0;
             var vnS = (d.vx || 0) * hnx + (d.vy || 0) * hny;
             var vnH = h.vx * hnx + h.vy * hny;
             if (vnS > vnH - 1) {
-              var hTarget = vnS * 1.25 + 50 * SY;
+              var hTarget = vnS * 1.1 + 25 * SY;
               h.vx += (hTarget - vnH) * hnx;
               h.vy += (hTarget - vnH) * hny;
             }
+            keepInBounds(h);
           }
+        }
+
+        // 5. Final bounds pass: no pushable ends the frame outside
+        // the map, whatever shoved it — anything pressed against a
+        // wall is back inside it, bouncing off instead of escaping.
+        for (i = 0; i < decors.length; i++) {
+          d = decors[i];
+          if (isPushable(d)) keepPushableInBounds(d);
         }
       }
 
