@@ -115,12 +115,14 @@
       // cluster centred on the pull point (~0.12s, ease-out), then rides
       // the notch exactly for the rest of the pull. No loose rolling or
       // wandering around on the string.
+      function currentVolley() { return G.powerT > 0 ? POWER_VOLLEY : BASE_VOLLEY; }
       function spawnRest(cx) {
         G.restCx = cx;
         G.rest.length = 0;
         var r = ballR();
-        for (var i = 0; i < VOLLEY; i++) {
-          var k = i - (VOLLEY - 1) / 2;
+        var n = currentVolley();
+        for (var i = 0; i < n; i++) {
+          var k = i - (n - 1) / 2;
           G.rest.push({
             x: Math.max(r, Math.min(W - r, cx + k * r * 2.15))
           });
@@ -132,7 +134,8 @@
       // then locked onto the notch.
       function restDrawPos(i) {
         var r = ballR();
-        var k = i - (VOLLEY - 1) / 2;
+        var n = G.rest.length || 1;
+        var k = i - (n - 1) / 2;
         var tx = G.pullX + k * r * 2.05;
         var ty = G.pullY - r * 0.4;
         var t = Math.min(G.pullT / 0.12, 1);
@@ -297,13 +300,17 @@
         lastTick = now;
         tone(1150, 800, 0.03, "sine", 0.05);
       }
+      function sfxPower() { tone(660, 660, 0.09, "sine", 0.18); tone(880, 880, 0.09, "sine", 0.18, 0.07); tone(1320, 1320, 0.14, "sine", 0.20, 0.14); }
       function sfxLose() { tone(320, 70, 0.5, "sawtooth", 0.14); }
 
       // ---------- Game state ----------
       var PALETTE = ["#ff5d8f", "#ffd166", "#4dd8ff", "#7bf1a8", "#ff8c42", "#b388ff", "#ff6b6b", "#4dffdb"];
       var MAX_BALLS = 60;
       var MAX_BOUNCES = 6; // a ball dies after this many bounces
-      var VOLLEY = 3; // balls resting on the string, all fired at once
+      var BASE_VOLLEY = 1; // you start with a single ball
+      var POWER_VOLLEY = 3; // ?-box power-up: temporarily three balls
+      var POWER_DURATION = 12; // seconds the triple-ball power-up lasts
+      var VOLLEY = 1; // legacy alias — live count is currentVolley()
       var G = {
         state: "start",        // start | play | over
         elapsed: 0,            // seconds survived this run
@@ -317,6 +324,7 @@
         pullT: 0,              // seconds since the current pull started (snap-in animation)
         pullX: 0, pullY: 0,
         restCx: 0,             // centre of the staged volley on the string
+        powerT: 0,             // seconds left on the triple-ball power-up
         overAt: 0,             // global time the run ended (game-over fade-in)
         snapT: 99,             // time since last release (string snap-back)
         snapX: 0, snapAmp: 0, snapDY: 0
@@ -346,12 +354,14 @@
         var mono = Math.random() < 0.3;
         var rowColor = pick(PALETTE);
         var added = 0;
+        var rowStart = G.blocks.length;
         function addBlock(bx, bw) {
           G.blocks.push({
             x: bx, y: y, w: bw, h: rh * rand(0.85, 1.22),
             color: mono ? rowColor : pick(PALETTE),
             seed: Math.random() * Math.PI * 2, // per-block phase for bob/sheen
-            born: T                              // spawn moment, for the pop-in
+            born: T,                             // spawn moment, for the pop-in
+            isPower: false
           });
           added++;
         }
@@ -378,6 +388,20 @@
           }
         }
         if (!added) addBlock(W / 2 - 40 * unit, 80 * unit); // never an empty row
+        // Occasionally turn one block in the row into a ? power-up box.
+        // Roughly one row in seven gets one — frequent enough to chase,
+        // rare enough to feel like a bonus. Breaking it grants the
+        // temporary triple-ball power-up.
+        if (Math.random() < 0.15 && G.blocks.length > rowStart) {
+          var cand = [];
+          for (var ci = rowStart; ci < G.blocks.length; ci++) cand.push(ci);
+          var pickIdx = cand[Math.floor(Math.random() * cand.length)];
+          var pb = G.blocks[pickIdx];
+          pb.isPower = true;
+          pb.color = "#ffd166";
+          if (pb.w < 40) { var cxp = pb.x + pb.w / 2; pb.w = 44; pb.x = Math.max(6, Math.min(W - 6 - pb.w, cxp - pb.w / 2)); }
+          pb.h = Math.max(pb.h, rowH());
+        }
       }
 
       // Seed the field at the start of a run: a few rows in view, plus a
@@ -401,14 +425,13 @@
       // run lasts — no wave breaks, it just keeps creeping faster until a
       // block reaches the string.
       function descendSpeed() {
-        // Nick found the old pace too easy, so descent starts fast and
-        // ramps hard: ~24 px/s from the first second (a block slides
-        // most of its own height every second), roughly tripling over
-        // the first minute and still climbing after that. An idle
-        // player gets only ~12 seconds before the lowest row reaches
-        // the string — standing still loses fast, and even mid-run you
-        // have to keep breaking blocks just to hold your ground.
-        return 24 + G.elapsed * 0.22;
+        // Descent starts brisk and gets steadily harder, but it is
+        // CAPPED so it never turns insane: an easing ramp that climbs
+        // from ~26 px/s toward a hard ceiling of 60 px/s. Most of the
+        // increase lands in the first ~2 minutes (26 → ~45 by 1:00,
+        // ~53 by 2:00) and then it levels off, so a long run stays
+        // tense but fair instead of spiralling out of control.
+        return 26 + 34 * (1 - Math.exp(-G.elapsed / 75));
       }
 
       function descendStep(dt) {
@@ -418,6 +441,7 @@
       function startGame() {
         G.elapsed = 0;
         G.destroyed = 0;
+        G.powerT = 0;
         G.particles.length = 0;
         G.balls.length = 0;
         G.pulling = false;
@@ -580,7 +604,12 @@
         var ux = aim.ux;
         var uy = aim.uy;
         var t = aim.t;
-        var speed = (540 + 460 * t) * Math.max(0.8, Math.min(W, H) / 390);
+        // Pull strength IS ball speed: a barely-real pull lobs the
+        // ball out slow and weak, a full draw fires it hard. The
+        // range is wide on purpose (and slightly non-linear, so the
+        // bottom end really feels gentle) — pull a little, get a
+        // little; pull all the way, get a rocket.
+        var speed = (250 + 920 * Math.pow(t, 1.25)) * Math.max(0.8, Math.min(W, H) / 390);
         var baseAng = Math.atan2(uy, ux);
         var spread = 8 * Math.PI / 180;
         var r = ballR();
@@ -589,9 +618,10 @@
         // order): by release the volley has snapped into the notch
         // cluster, so the volley leaves from the notch itself.
         var launchSpots = (spots || []).slice().sort(function (a, b) { return a.x - b.x; });
-        for (var i = 0; i < VOLLEY; i++) {
+        var nLaunch = launchSpots.length || currentVolley();
+        for (var i = 0; i < nLaunch; i++) {
           if (G.balls.length >= MAX_BALLS) G.balls.shift();
-          var k = i - (VOLLEY - 1) / 2; // -1, 0, 1
+          var k = i - (nLaunch - 1) / 2; // e.g. -1, 0, 1 for a triple volley; 0 for a single
           var ang = baseAng + k * spread;
           var sp = speed * (1 - Math.abs(k) * 0.03);
           var bvx = Math.cos(ang) * sp, bvy = Math.sin(ang) * sp;
@@ -645,10 +675,21 @@
       function hitBlock(b, idx, hx, hy) {
         // No lives: the first touch breaks the block — one quick
         // particle pop and it's gone.
-        burst(b.x + b.w / 2, b.y + b.h / 2, b.color, 18);
+        var wasPower = !!b.isPower;
+        burst(b.x + b.w / 2, b.y + b.h / 2, b.color, wasPower ? 26 : 18);
         G.blocks.splice(idx, 1);
         G.destroyed++;
-        sfxPop();
+        if (wasPower) {
+          // ?-box broken: triple balls for a limited time, then back
+          // to the normal single ball. Re-breaking one while active
+          // refreshes the timer. If the string is idle, restage the
+          // volley right away so the next pull already has 3 balls.
+          G.powerT = POWER_DURATION;
+          sfxPower();
+          if (!G.pulling) spawnRest(G.restCx || W / 2);
+        } else {
+          sfxPop();
+        }
         updateHud();
         // Endless: if the field ever fully clears, fresh rows queue up
         // above the screen and stream in — there is no wave to finish.
@@ -716,6 +757,16 @@
           var prevSec = Math.floor(G.elapsed);
           G.elapsed += dt;
           if (Math.floor(G.elapsed) !== prevSec) updateHud();
+          if (G.powerT > 0) {
+            G.powerT -= dt;
+            if (G.powerT <= 0) {
+              G.powerT = 0;
+              // Power-up expired: back to one ball. If idle, restage
+              // the single ball now; if mid-pull, the launch itself
+              // restages with the normal count.
+              if (!G.pulling) spawnRest(G.restCx || W / 2);
+            }
+          }
           if (G.pulling) { updateCreak(); G.pullT += dt; }
           var sp = descendStep(dt);
           var line = stringY();
@@ -795,6 +846,30 @@
       }
 
       function drawBlock(b) {
+        if (b.isPower) {
+          // ? power-up box: warm gold, gently pulsing so it catches
+          // the eye among the plain blocks, with a bold ? on its face.
+          var px = b.x, py = b.y, pw = b.w, ph = b.h;
+          var pulse = 0.5 + 0.5 * Math.sin(T * 5 + (b.seed || 0));
+          ctx.fillStyle = "rgba(8,3,20,.30)";
+          rr(px + 2, py + 4, pw, ph, 8); ctx.fill();
+          ctx.save();
+          ctx.shadowColor = "rgba(255,209,102,.85)";
+          ctx.shadowBlur = 10 + 10 * pulse;
+          rr(px, py, pw, ph, 8);
+          ctx.fillStyle = "#ffd166";
+          ctx.fill();
+          ctx.restore();
+          rr(px, py, pw, ph, 8);
+          ctx.strokeStyle = "rgba(120,72,0,.55)";
+          ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = "#5b3a00";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "800 " + Math.round(ph * 0.72) + "px ui-rounded, system-ui, sans-serif";
+          ctx.fillText("?", px + pw / 2, py + ph / 2 + 1);
+          ctx.textBaseline = "alphabetic";
+          return;
+        }
         // Clean flat blocks, the way a good mobile game does it: one
         // solid bright colour, softly rounded corners, a whisper of
         // shadow underneath, and a single subtle highlight along the
@@ -1078,6 +1153,22 @@
           }
         }
         for (var m = 0; m < G.balls.length; m++) drawBall(G.balls[m].x, G.balls[m].y, ballFade(G.balls[m]), G.balls[m].sq || 0);
+
+        if (G.state === "play" && G.powerT > 0) {
+          // Triple-ball countdown pill, top centre: shows the power-up
+          // is active and exactly how long is left before it drops
+          // back to one ball. The bar drains with the timer.
+          var pw2 = 132, ph2 = 26, px2 = W / 2 - pw2 / 2, py2 = Math.max(46, H * 0.065);
+          ctx.fillStyle = "rgba(18,8,38,.72)";
+          rr(px2, py2, pw2, ph2, 13); ctx.fill();
+          ctx.fillStyle = "#ffd166";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.font = "800 13px ui-rounded, system-ui, sans-serif";
+          ctx.fillText("×3 BALLS  " + Math.ceil(G.powerT) + "s", W / 2, py2 + 10);
+          ctx.fillStyle = "rgba(255,209,102,.9)";
+          rr(px2 + 10, py2 + ph2 - 6, (pw2 - 20) * Math.max(G.powerT / POWER_DURATION, 0), 3, 2); ctx.fill();
+          ctx.textBaseline = "alphabetic";
+        }
 
         if (G.state === "over") {
           // The game-over screen fades in instead of snapping on.
