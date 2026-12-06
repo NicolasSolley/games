@@ -34,7 +34,7 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 28px 20px 24px;
+      padding: 28px 16px 24px;
     }
     header { text-align: center; margin-bottom: 24px; }
     h1 {
@@ -49,16 +49,21 @@
       color: transparent;
     }
     header p { color: var(--ink-dim); margin-top: 10px; font-size: 1.05rem; }
-    main { width: 100%; max-width: 880px; display: flex; flex-direction: column; gap: 18px; }
+    main {
+      width: 100%;
+      max-width: 720px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
     .game-card {
       display: flex;
-      align-items: center;
-      gap: 14px;
-      width: 100%;
+      flex-direction: column;
+      min-width: 0;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 8px 16px;
+      border-radius: 16px;
+      overflow: hidden;
       text-decoration: none;
       color: inherit;
       transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
@@ -70,53 +75,39 @@
       outline: none;
     }
     .game-art {
+      width: 100%;
+      aspect-ratio: 3 / 4;
       flex: 0 0 auto;
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background:
-        radial-gradient(circle at 32% 28%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 26%),
-        radial-gradient(circle at 68% 72%, #ff2fae 0%, #b04dff 55%, #3598ff 100%);
-      box-shadow: 0 0 28px rgba(176, 77, 255, 0.45);
     }
-    .game-art.bow {
-      background:
-        radial-gradient(circle at 32% 28%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 26%),
-        radial-gradient(circle at 68% 72%, #ffd23f 0%, #ff7a1a 55%, #ff2fae 100%);
-      box-shadow: 0 0 28px rgba(255, 122, 26, 0.45);
+    .game-art svg { display: block; width: 100%; height: 100%; }
+    .game-info { padding: 12px 14px 14px; }
+    .game-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
-    .game-art.line {
-      background:
-        radial-gradient(circle at 50% 74%, #1e90ff 0%, #1e90ff 24%, rgba(30,144,255,0) 32%),
-        linear-gradient(115deg, transparent 38%, #ffe6a4 38%, #ffe6a4 62%, transparent 62%),
-        #ff224c;
-      box-shadow: 0 0 28px rgba(255, 34, 76, 0.45);
+    .game-info h2 { font-size: 1.1rem; font-weight: 750; letter-spacing: -0.01em; }
+    .game-info p {
+      color: var(--ink-dim);
+      margin-top: 4px;
+      line-height: 1.35;
+      font-size: 0.85rem;
     }
-    .game-art.stack {
-      background:
-        linear-gradient(180deg, #ffd23f 0 20%, #ff9f1a 20% 40%, #ff6b35 40% 60%, #ff2fae 60% 80%, #b04dff 80% 100%);
-      box-shadow: 0 0 28px rgba(255, 159, 26, 0.45);
-    }
-    .game-art.totem {
-      background:
-        radial-gradient(circle at 32% 28%, rgba(255,255,255,0.85) 0%, rgba(255,255,255,0) 26%),
-        linear-gradient(180deg, #c98a4b 0 25%, #8b5a2b 25% 50%, #a9713f 50% 75%, #6f4520 75% 100%);
-      box-shadow: 0 0 28px rgba(201, 138, 75, 0.45);
-    }
-    .game-info h2 { font-size: 1.15rem; font-weight: 750; letter-spacing: -0.01em; }
-    .game-info p { color: var(--ink-dim); margin-top: 2px; line-height: 1.35; font-size: 0.88rem; }
     .game-chev {
       flex: 0 0 auto;
       color: var(--ink-dim);
-      font-size: 1.5rem;
+      font-size: 1.4rem;
       font-weight: 700;
       line-height: 1;
-      padding-left: 4px;
     }
     footer { margin-top: 28px; color: var(--ink-dim); font-size: 0.9rem; }
     @media (max-width: 560px) {
-      .game-art { width: 32px; height: 32px; }
-      .game-info h2 { font-size: 1.1rem; }
+      body { padding: 22px 12px 20px; }
+      main { gap: 10px; }
+      .game-info { padding: 10px 11px 12px; }
+      .game-info h2 { font-size: 1rem; }
+      .game-info p { font-size: 0.78rem; }
     }
   </style>
 </head>
@@ -133,44 +124,157 @@
          commit short SHA on every game push, so phones fetch the new
          game instead of serving their cached old copy. -->
     <a class="game-card" href="orb-sucker/?v=60e51753">
-      <div class="game-art" aria-hidden="true"></div>
-      <div class="game-info">
-        <h2>Orb Sucker</h2>
-        <p>Hold to pull shiny orbs in and absorb them. Let go to blast them back out.</p>
+      <div class="game-art" aria-hidden="true">
+        <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice">
+          <rect width="300" height="400" fill="#1a0b33"/>
+          <circle cx="150" cy="200" r="120" fill="none" stroke="#b04dff" stroke-opacity="0.25" stroke-width="2"/>
+          <circle cx="150" cy="200" r="88" fill="none" stroke="#b04dff" stroke-opacity="0.4" stroke-width="2"/>
+          <circle cx="150" cy="200" r="56" fill="none" stroke="#3598ff" stroke-opacity="0.5" stroke-width="2"/>
+          <circle cx="150" cy="200" r="30" fill="#3598ff" fill-opacity="0.85"/>
+          <circle cx="150" cy="200" r="16" fill="#6ee7ff"/>
+          <circle cx="70" cy="90" r="16" fill="#2bff62"/>
+          <circle cx="235" cy="80" r="16" fill="#ff2fae"/>
+          <circle cx="55" cy="300" r="16" fill="#3598ff"/>
+          <circle cx="245" cy="305" r="16" fill="#ffd23f"/>
+          <circle cx="95" cy="165" r="13" fill="#b04dff"/>
+          <circle cx="215" cy="160" r="13" fill="#2bff62"/>
+          <circle cx="150" cy="330" r="13" fill="#ff2fae"/>
+          <polygon points="255,225 262,242 280,242 266,253 271,270 255,260 239,270 244,253 230,242 248,242" fill="#ff224c"/>
+          <circle cx="255" cy="250" r="13" fill="#ff224c"/>
+        </svg>
       </div>
-      <span class="game-chev" aria-hidden="true">›</span>
+      <div class="game-info">
+        <div class="game-title-row">
+          <h2>Orb Sucker</h2>
+          <span class="game-chev" aria-hidden="true">›</span>
+        </div>
+        <p>Hold to pull orbs in. Let go to blast them out.</p>
+      </div>
     </a>
     <a class="game-card" href="bow-breaker/?v=60e51753">
-      <div class="game-art bow" aria-hidden="true"></div>
-      <div class="game-info">
-        <h2>Bow Breaker</h2>
-        <p>Pull the bowstring back and launch balls at the blocks before they reach you.</p>
+      <div class="game-art" aria-hidden="true">
+        <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice">
+          <rect width="300" height="400" fill="#241640"/>
+          <g fill="#1d1332" stroke="#7a4fd0" stroke-opacity="0.5" stroke-width="2">
+            <rect x="30" y="30" width="70" height="48" rx="4"/>
+            <rect x="115" y="30" width="70" height="48" rx="4"/>
+            <rect x="200" y="30" width="70" height="48" rx="4"/>
+            <rect x="72" y="92" width="70" height="48" rx="4"/>
+            <rect x="157" y="92" width="70" height="48" rx="4"/>
+            <rect x="30" y="154" width="70" height="48" rx="4"/>
+            <rect x="115" y="154" width="70" height="48" rx="4"/>
+            <rect x="200" y="154" width="70" height="48" rx="4"/>
+          </g>
+          <rect x="72" y="92" width="70" height="48" rx="4" fill="#ffd23f" stroke="#ff7a1a" stroke-width="2"/>
+          <text x="107" y="124" text-anchor="middle" font-size="26" font-weight="800" fill="#7a3800">?</text>
+          <circle cx="90" cy="270" r="14" fill="#ffd23f"/>
+          <circle cx="215" cy="255" r="14" fill="#ffd23f"/>
+          <path d="M0 330 Q150 348 300 330" fill="none" stroke="#f2ecff" stroke-width="4"/>
+          <circle cx="150" cy="338" r="13" fill="#ff2fae"/>
+        </svg>
       </div>
-      <span class="game-chev" aria-hidden="true">›</span>
+      <div class="game-info">
+        <div class="game-title-row">
+          <h2>Bow Breaker</h2>
+          <span class="game-chev" aria-hidden="true">›</span>
+        </div>
+        <p>Pull the string and smash the blocks.</p>
+      </div>
     </a>
     <a class="game-card" href="the-line-zen/?v=be6943ef">
-      <div class="game-art line" aria-hidden="true"></div>
-      <div class="game-info">
-        <h2>Blue Dot</h2>
-        <p>Drag the blue dot up the winding path. Touch blue, never red.</p>
+      <div class="game-art" aria-hidden="true">
+        <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice">
+          <rect width="300" height="400" fill="#ff224c"/>
+          <path d="M110 -10 L190 -10 L160 90 L205 170 L140 250 L185 330 L120 410 L40 410 L105 330 L60 250 L125 170 L80 90 Z" fill="#ffe6a4"/>
+          <polygon points="215,120 255,190 175,190" fill="#00c999"/>
+          <circle cx="228" cy="290" r="26" fill="#ff224c"/>
+          <circle cx="82" cy="330" r="26" fill="#ff224c"/>
+          <circle cx="118" cy="215" r="17" fill="#1784f3"/>
+        </svg>
       </div>
-      <span class="game-chev" aria-hidden="true">›</span>
+      <div class="game-info">
+        <div class="game-title-row">
+          <h2>Blue Dot</h2>
+          <span class="game-chev" aria-hidden="true">›</span>
+        </div>
+        <p>Drag the blue dot. Touch blue, never red.</p>
+      </div>
     </a>
     <a class="game-card" href="stack-up/?v=6f242645">
-      <div class="game-art stack" aria-hidden="true"></div>
-      <div class="game-info">
-        <h2>Stack Up</h2>
-        <p>Tap to drop the sliding blocks and stack your tower as high as it goes. Perfect drops grow it back.</p>
+      <div class="game-art" aria-hidden="true">
+        <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="stacksky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#2b1055"/>
+              <stop offset="1" stop-color="#ff9f1a" stop-opacity="0.55"/>
+            </linearGradient>
+          </defs>
+          <rect width="300" height="400" fill="url(#stacksky)"/>
+          <g stroke="rgba(255,255,255,0.25)" stroke-width="1.5" stroke-dasharray="5 5" fill="none">
+            <rect x="78" y="60" width="150" height="42"/>
+          </g>
+          <rect x="82" y="64" width="142" height="34" rx="3" fill="#ffd23f"/>
+          <rect x="75" y="108" width="150" height="34" rx="3" fill="#ff9f1a"/>
+          <rect x="88" y="150" width="124" height="34" rx="3" fill="#ff6b35"/>
+          <rect x="75" y="192" width="150" height="34" rx="3" fill="#ff2fae"/>
+          <rect x="82" y="234" width="136" height="34" rx="3" fill="#b04dff"/>
+          <rect x="68" y="276" width="164" height="34" rx="3" fill="#3598ff"/>
+          <rect x="75" y="318" width="150" height="34" rx="3" fill="#2bff62"/>
+          <rect x="60" y="360" width="180" height="34" rx="3" fill="#ffd23f"/>
+        </svg>
       </div>
-      <span class="game-chev" aria-hidden="true">›</span>
+      <div class="game-info">
+        <div class="game-title-row">
+          <h2>Stack Up</h2>
+          <span class="game-chev" aria-hidden="true">›</span>
+        </div>
+        <p>Tap to drop blocks and build the tower.</p>
+      </div>
     </a>
     <a class="game-card" href="totem-smash/?v=593e3b63">
-      <div class="game-art totem" aria-hidden="true"></div>
-      <div class="game-info">
-        <h2>Totem Smash</h2>
-        <p>Tap either side to chop the totem — dodge the wings or get crushed.</p>
+      <div class="game-art" aria-hidden="true">
+        <svg viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="totemsky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#0d3b2e"/>
+              <stop offset="1" stop-color="#1a6b4f"/>
+            </linearGradient>
+          </defs>
+          <rect width="300" height="400" fill="url(#totemsky)"/>
+          <ellipse cx="150" cy="372" rx="120" ry="14" fill="#8a6b3f" fill-opacity="0.5"/>
+          <g>
+            <rect x="105" y="86" width="90" height="56" rx="4" fill="#a9713f" stroke="#6f4520" stroke-width="2"/>
+            <circle cx="130" cy="112" r="7" fill="#1a0f08"/>
+            <circle cx="170" cy="112" r="7" fill="#1a0f08"/>
+            <rect x="132" y="126" width="36" height="7" rx="3" fill="#1a0f08"/>
+            <rect x="105" y="142" width="90" height="56" rx="4" fill="#8b5a2b" stroke="#5a3a18" stroke-width="2"/>
+            <circle cx="130" cy="168" r="7" fill="#1a0f08"/>
+            <circle cx="170" cy="168" r="7" fill="#1a0f08"/>
+            <path d="M132 182 Q150 194 168 182" fill="none" stroke="#1a0f08" stroke-width="4"/>
+            <rect x="105" y="198" width="90" height="56" rx="4" fill="#c98a4b" stroke="#6f4520" stroke-width="2"/>
+            <circle cx="130" cy="224" r="7" fill="#1a0f08"/>
+            <circle cx="170" cy="224" r="7" fill="#1a0f08"/>
+            <rect x="136" y="236" width="28" height="8" rx="3" fill="#ffd23f"/>
+            <rect x="105" y="254" width="90" height="56" rx="4" fill="#8b5a2b" stroke="#5a3a18" stroke-width="2"/>
+            <circle cx="130" cy="280" r="7" fill="#1a0f08"/>
+            <circle cx="170" cy="280" r="7" fill="#1a0f08"/>
+            <path d="M132 292 Q150 304 168 292" fill="none" stroke="#1a0f08" stroke-width="4"/>
+            <rect x="105" y="310" width="90" height="56" rx="4" fill="#6f4520" stroke="#4a2c10" stroke-width="2"/>
+            <circle cx="130" cy="336" r="7" fill="#1a0f08"/>
+            <circle cx="170" cy="336" r="7" fill="#1a0f08"/>
+            <rect x="132" y="350" width="36" height="7" rx="3" fill="#1a0f08"/>
+          </g>
+          <path d="M105 160 L58 138 L68 168 L48 176 L78 196 L62 214 L100 206 Z" fill="#c22f2f"/>
+          <path d="M195 224 L242 202 L232 232 L252 240 L222 260 L238 278 L200 270 Z" fill="#c22f2f"/>
+        </svg>
       </div>
-      <span class="game-chev" aria-hidden="true">›</span>
+      <div class="game-info">
+        <div class="game-title-row">
+          <h2>Totem Smash</h2>
+          <span class="game-chev" aria-hidden="true">›</span>
+        </div>
+        <p>Tap either side to chop the totem.</p>
+      </div>
     </a>
   </main>
   <footer>Built for fun. New games land here as they're made.</footer>
