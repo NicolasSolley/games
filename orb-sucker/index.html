@@ -211,6 +211,20 @@
         padding:18px; background:rgba(1,2,7,.62);
       }
       .overlay.hidden{ display:none; }
+
+      /* START screen — first load only: a solid dark-purple field
+         with a single START button and nothing else. Opaque and
+         above everything (HUD included) so the button is the only
+         thing on screen until it's tapped. */
+      #startScreen{ background:var(--bg); z-index:20; }
+      #startBtn{
+        border:none; cursor:pointer; min-width:230px; min-height:66px;
+        border-radius:16px; padding:16px 56px;
+        font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif; font-weight:700; font-size:27px; letter-spacing:.06em; color:#03222e;
+        background:linear-gradient(180deg,#8ff4ff 0%, var(--cyan) 45%, var(--cyan-deep) 100%);
+        box-shadow:0 8px 26px rgba(14,157,196,.5), inset 0 2px 0 rgba(255,255,255,.75), inset 0 -4px 0 rgba(0,70,100,.4);
+      }
+      #startBtn:active{ transform:scale(.97); }
       .card{
         width:min(430px,94vw); max-height:92dvh; overflow:auto;
         background:linear-gradient(180deg, rgba(26,15,50,.97), rgba(15,8,32,.97));
@@ -283,7 +297,15 @@
 
       <div id="floaters"></div>
 
-      <!-- GAME OVER — the only overlay left: everything else was stripped -->
+      <!-- START — shown once on first load: one button, nothing else.
+           The tap dismisses it, starts Level 1, and (inside that same
+           tap gesture) creates the audio system, which is what
+           unlocks sound on phones. Never shown again after that. -->
+      <div class="overlay" id="startScreen">
+        <button id="startBtn">START</button>
+      </div>
+
+      <!-- GAME OVER — the only other overlay: everything else was stripped -->
       <div class="overlay hidden" id="gameOver">
         <div class="card">
           <h2 style="color:#ff8296">POPPED</h2>
@@ -1158,18 +1180,19 @@
         return spots;
       }
 
-      // Slow, dreamy drift: a gentle wandering push, weak damping, and a
-      // low speed cap, so orbs float all around the screen and never park
-      // in one spot — but nothing ever moves fast.
+      // Gentle drift: a soft wandering push, weak damping, and a low
+      // speed cap, so orbs float all around the screen and never park
+      // in one spot — nothing ever moves fast, but the drift is quick
+      // enough that you can actually see them travelling.
       function driftOrb(orb, dt){
-        orb.vel.x += Math.sin(elapsed*0.45 + orb.bobPhase)*0.25*dt;
-        orb.vel.z += Math.cos(elapsed*0.38 + orb.bobPhase*1.7)*0.25*dt;
+        orb.vel.x += Math.sin(elapsed*0.45 + orb.bobPhase)*0.33*dt;
+        orb.vel.z += Math.cos(elapsed*0.38 + orb.bobPhase*1.7)*0.33*dt;
         orb.vel.multiplyScalar(Math.pow(0.72, dt));
         var sp = Math.sqrt(orb.vel.x*orb.vel.x + orb.vel.z*orb.vel.z);
-        if(sp > 0.55){ orb.vel.x *= 0.55/sp; orb.vel.z *= 0.55/sp; }
-        else if(sp < 0.18){
-          orb.vel.x += Math.cos(orb.bobPhase*2.3) * 0.5 * dt;
-          orb.vel.z += Math.sin(orb.bobPhase*2.3) * 0.5 * dt;
+        if(sp > 0.72){ orb.vel.x *= 0.72/sp; orb.vel.z *= 0.72/sp; }
+        else if(sp < 0.24){
+          orb.vel.x += Math.cos(orb.bobPhase*2.3) * 0.65 * dt;
+          orb.vel.z += Math.sin(orb.bobPhase*2.3) * 0.65 * dt;
         }
       }
       function bounceBounds(orb){
@@ -1252,7 +1275,7 @@
       /* ============================================================
          GAME STATE
          ============================================================ */
-      var state = 'playing'; // playing | gameOver — no menu, pause, or level-done screens
+      var state = 'start'; // start | playing | gameOver — 'start' is the one-time START screen on first load
       var level = 1, totalPopped = 0;
       var hearts = 3, goodLeft = 0, levelTime = 0, totalTime = 0;
       var combo = 0, comboTimer = 0;
@@ -1359,6 +1382,7 @@
          FLOW
          ============================================================ */
       var gameOverEl = document.getElementById('gameOver');
+      var startScreenEl = document.getElementById('startScreen');
 
       function goodCountForLevel(n){ return Math.min(34, 12 + (n-1)*4); }
       function redCountForLevel(n){ return Math.min(9, 2 + n); }
@@ -1386,6 +1410,7 @@
         totalPopped = 0; hearts = 3; totalTime = 0;
         renderHearts();
         gameOverEl.classList.add('hidden');
+        startScreenEl.classList.add('hidden');
         state = 'playing'; started = true;
         startLevel(1);
       }
@@ -1499,6 +1524,12 @@
         document.getElementById(id).addEventListener('click', function(){ AudioSys.init(); AudioSys.click(); fn(); });
       }
       bindBtn('againBtn', startGame);
+      // START: bindBtn runs AudioSys.init() inside this very click —
+      // the tap IS the gesture that creates/unlocks the audio
+      // system on iPhone — then startGame() hides the start screen
+      // (and the game-over card) and deals Level 1. The screen is
+      // never shown again: nothing ever un-hides it.
+      bindBtn('startBtn', startGame);
 
       document.addEventListener('visibilitychange', function(){
         if(document.hidden) setHolding(false);
@@ -1922,10 +1953,13 @@
         catch(e){ showErr(e && e.message || e); }
       }
 
-      // no start screen: jump straight into level 1
+      // First load parks on the START screen (state 'start', no
+      // orbs dealt, no timers running): Level 1 begins only when
+      // START is tapped, so that tap can create the audio system
+      // inside the gesture. The render loop runs behind the opaque
+      // start screen so the first frame is instant on tap.
       updateHUD();
       animate();
-      startGame(true);
       } // end boot()
 
       // Boot at DOMContentLoaded, not window load: the DOM above
