@@ -402,7 +402,6 @@
         var score = 0, best = 0, combo = 0;
         var growPending = 0;
         var shake = 0;
-        var perfectFlash = null;  // {x, w, y, t} glow outline after a perfect drop
         var runId = 0;
         var started = false;
         var lastScoreShown = -1;
@@ -417,7 +416,7 @@
           blocks = [];
           var w = startWidth();
           blocks.push({ x: (W - w) / 2, w: w, hue: hueFor(0) });
-          slices = []; parts = []; perfectFlash = null;
+          slices = []; parts = [];
           camY = 0; camTarget = 0;
           score = 0; combo = 0; growPending = 0; shake = 0;
           state = begun ? "ready" : "menu";
@@ -559,9 +558,6 @@
             var placedP = { x: prevCenter - cur.w / 2, w: cur.w, hue: cur.hue };
             blocks.push(placedP);
             burst(placedP.x + placedP.w / 2, topY + BH, cur.hue, 16, 190);
-            if (!reducedMotion) {
-              perfectFlash = { x: placedP.x, w: placedP.w, y: topY, t: 0 };
-            }
             // every perfect grows the next block back toward its full size
             if (prev.w < startWidth()) {
               growPending = 9;
@@ -805,25 +801,6 @@
             void topBlock;
           }
 
-          // perfect flash: on a perfect drop the dotted outline flares
-          // outward and fades — the payoff for lining it up
-          if (perfectFlash) {
-            var pf = perfectFlash;
-            var pa = Math.max(0, 1 - pf.t / 0.45);
-            var pfTop = sy(pf.y + BH);
-            var pfBot = sy(pf.y);
-            var exp = (1 - pa) * 5;
-            ctx.save();
-            ctx.globalAlpha = pa;
-            ctx.setLineDash([5, 5]);
-            ctx.lineWidth = 2.8;
-            ctx.strokeStyle = "rgba(255, 213, 64, 1)";
-            ctx.shadowColor = "rgba(255, 190, 30, 0.95)";
-            ctx.shadowBlur = 6 + 16 * pa;
-            ctx.strokeRect(pf.x + 1 - exp, pfTop + 1 - exp, pf.w - 2 + exp * 2, pfBot - pfTop - 2 + exp * 2);
-            ctx.restore();
-          }
-
           // particles
           for (var k = 0; k < parts.length; k++) {
             var p = parts[k];
@@ -875,10 +852,6 @@
             if (p.t >= p.life) parts.splice(j, 1);
           }
           if (shake > 0) shake = Math.max(0, shake - dt * 26);
-          if (perfectFlash) {
-            perfectFlash.t += dt;
-            if (perfectFlash.t >= 0.45) perfectFlash = null;
-          }
 
           draw(t);
         }
