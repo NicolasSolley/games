@@ -529,7 +529,7 @@
         // Wide, fully random type pool — and a re-roll whenever the
         // pick matches either of the last two segments, so the same
         // shape never repeats back-to-back.
-        var pool = ["run", "zig", "steps", "narrow", "slalom", "gauntlet", "sweep", "weave", "drift", "islands", "hairpin", "pulse", "comb", "spikes", "squeeze", "stagger", "patrol", "spinrun"];
+        var pool = ["run", "zig", "steps", "narrow", "slalom", "gauntlet", "sweep", "weave", "drift", "islands", "hairpin", "pulse", "comb", "spikes", "squeeze", "stagger", "patrol", "spinrun", "tunnel"];
         var type = pick(pool), tries = 0;
         while (recentTypes.indexOf(type) !== -1 && tries < 8) { type = pick(pool); tries++; }
         recentTypes.push(type);
@@ -835,6 +835,34 @@
             srSide = -srSide;
           }
           y += rand(70, 110) * SY; addNode(x, y, w);
+        } else if (type === "tunnel") {
+          // Closing tunnel: a wide, near-straight stretch whose
+          // walls slowly close in as the dot travels through it
+          // (the closing itself lives in effW, driven by the dot's
+          // progress). It is one type in the random pool — with the
+          // anti-repeat re-roll above — so tunnels show up
+          // occasionally among the normal map, as an extra
+          // challenge sprinkled in, never everywhere. The closing
+          // starts while the tunnel is still ahead of the dot, so
+          // the player watches the walls coming in and lines up
+          // for the lane — and it stops at a floor width that
+          // always leaves a clear lane ~3.2x the dot's width:
+          // threading the tunnel is the challenge, never an
+          // unfair wall closing shut on the player.
+          var tnW = clamp(Math.max(w, 150 * SX), 140 * SX, 176 * SX);
+          var tnMin = Math.max(80 * SX, tnW * 0.52);
+          var tnLead = rand(240, 320) * SY, tnTrail = rand(50, 80) * SY;
+          var tnPhase = rand(0, Math.PI * 2);
+          y += rand(70, 100) * SY; addNode(x, y, lerp(w, tnW, 0.6));
+          var tnCnt = randi(5, 7);
+          for (var tni = 0; tni < tnCnt; tni++) {
+            y += rand(95, 130) * SY;
+            x = clamp(x + rand(-14, 14) * SX, tnW / 2 + 12, W - tnW / 2 - 12);
+            var tnNode = addNode(x, y, tnW);
+            tnNode.tun = { baseW: tnW, minW: tnMin, lead: tnLead, trail: tnTrail, phase: tnPhase + tni * 0.85 };
+          }
+          y += rand(70, 100) * SY; addNode(x, y, lerp(tnW, w, 0.55));
+          y += rand(60, 100) * SY; addNode(x, y, w);
         } else { // steps
           var k = randi(2, 3);
           for (var q = 0; q < k; q++) {
@@ -1463,17 +1491,46 @@
         if (vn < 0) { o.vx -= (1 + e) * vn * nx; o.vy -= (1 + e) * vn * ny; }
       }
 
+      // Effective width of a node right now. Plain nodes are just
+      // their generated width. Tunnel nodes (n.tun, from the
+      // "tunnel" segment type) close in as the dot travels through
+      // them: the closing is a smooth function of how far the dot
+      // has progressed toward and past the node — it starts while
+      // the node is still `lead` ahead of the dot, so the player
+      // watches the walls coming in and lines up for the lane —
+      // and it can NEVER pass the node's floor width, which
+      // always leaves a clear lane ~3.2x the dot's width. A gentle
+      // breathing ripple rides on top so the walls feel alive,
+      // clamped so it can never eat into the guaranteed lane
+      // either. The renderer, the death test, the physics wall
+      // tests and every spawn check read widths through here (via
+      // pathPolygon / pathAtY), so what closes is exactly what
+      // the player sees and exactly what can kill them.
+      function effW(n) {
+        if (!n.tun) return n.w;
+        var t = n.tun;
+        var d = n.y - camY;
+        var p = clamp((t.lead - d) / (t.lead + t.trail), 0, 1);
+        p = p * p * (3 - 2 * p); // smoothstep: slow start, slow settle
+        var w = lerp(t.baseW, t.minW, p);
+        w += Math.sin(runTime * 1.6 + t.phase) * 3 * SX * (0.35 + 0.65 * p);
+        if (w < t.minW) w = t.minW;
+        if (w > t.baseW) w = t.baseW;
+        return w;
+      }
+
       function pathAtY(y) {
         if (!nodes.length) return null;
-        if (y <= nodes[0].y) return nodes[0];
+        if (y <= nodes[0].y) return { x: nodes[0].x, w: effW(nodes[0]) };
         for (var i = 0; i < nodes.length - 1; i++) {
           var a = nodes[i], b = nodes[i + 1];
           if (y <= b.y) {
             var t = (b.y - a.y) > 0 ? (y - a.y) / (b.y - a.y) : 0;
-            return { x: lerp(a.x, b.x, t), w: lerp(a.w, b.w, t) };
+            return { x: lerp(a.x, b.x, t), w: lerp(effW(a), effW(b), t) };
           }
         }
-        return nodes[nodes.length - 1];
+        var lastN = nodes[nodes.length - 1];
+        return { x: lastN.x, w: effW(lastN) };
       }
 
       // ============================== spawn placement ==============================
@@ -2617,7 +2674,7 @@
               if (scale > 2.4) scale = 2.4;
             }
           }
-          var hw = (p.w / 2) * scale;
+          var hw = (effW(p) / 2) * scale;
           left.push({ x: p.x + mx * hw, y: p.y + my * hw });
           right.push({ x: p.x - mx * hw, y: p.y - my * hw });
         }
@@ -2655,6 +2712,31 @@
           ctx.closePath();
           ctx.fillStyle = CREAM;
           ctx.fill();
+        }
+
+        // closing tunnels: dark ribs across the path and shaded
+        // wall lines along the tunnel's edges, drawn from the
+        // same effective widths that collide — so the player can
+        // SEE the tunnel, and watch its walls closing in, before
+        // and while they are inside it.
+        for (var tn = 0; tn < nodes.length; tn++) {
+          var tnode = nodes[tn];
+          if (!tnode.tun) continue;
+          var tsy = w2sY(tnode.y);
+          if (tsy < -80 || tsy > H + 80) continue;
+          var thw = effW(tnode) / 2;
+          ctx.fillStyle = "rgba(146, 8, 36, 0.20)";
+          ctx.fillRect(tnode.x - thw, tsy - 7 * SY, thw * 2, 14 * SY);
+          var tnext = nodes[tn + 1];
+          if (tnext && tnext.tun) {
+            var nhw = effW(tnext) / 2, nsy = w2sY(tnext.y);
+            ctx.strokeStyle = "rgba(146, 8, 36, 0.45)";
+            ctx.lineWidth = 5 * SX;
+            ctx.beginPath();
+            ctx.moveTo(tnode.x - thw, tsy); ctx.lineTo(tnext.x - nhw, nsy);
+            ctx.moveTo(tnode.x + thw, tsy); ctx.lineTo(tnext.x + nhw, nsy);
+            ctx.stroke();
+          }
         }
 
         // red wall spikes (deadly) jutting into the path
