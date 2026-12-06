@@ -301,6 +301,7 @@
         tone(1150, 800, 0.03, "sine", 0.05);
       }
       function sfxPower() { tone(660, 660, 0.09, "sine", 0.18); tone(880, 880, 0.09, "sine", 0.18, 0.07); tone(1320, 1320, 0.14, "sine", 0.20, 0.14); }
+      function sfxBoom() { tone(150, 36, 0.38, "sine", 0.5); noiseHit(0.3, 0.3, 520); }
       function sfxLose() { tone(320, 70, 0.5, "sawtooth", 0.14); }
 
       // ---------- Game state ----------
@@ -326,6 +327,7 @@
         restCx: 0,             // centre of the staged volley on the string
         powerT: 0,             // seconds left on the triple-ball power-up
         overAt: 0,             // global time the run ended (game-over fade-in)
+        shake: 0,              // screen-shake magnitude (bomb blasts), decays in update
         snapT: 99,             // time since last release (string snap-back)
         snapX: 0, snapAmp: 0, snapDY: 0
       };
@@ -357,11 +359,16 @@
         var rowStart = G.blocks.length;
         function addBlock(bx, bw) {
           G.blocks.push({
-            x: bx, y: y, w: bw, h: rh * rand(0.85, 1.22),
+            x: bx, y: y, w: bw,
+            // Height is capped under the row spacing (row height +
+            // gap): rows sit exactly one step apart, so a block can
+            // never grow tall enough to touch the row below it.
+            h: Math.min(rh * rand(0.85, 1.22), rh + rowGap() - 4),
             color: mono ? rowColor : pick(PALETTE),
             seed: Math.random() * Math.PI * 2, // per-block phase for bob/sheen
             born: T,                             // spawn moment, for the pop-in
-            isPower: false
+            isPower: false,
+            isBomb: false
           });
           added++;
         }
@@ -399,8 +406,57 @@
           var pb = G.blocks[pickIdx];
           pb.isPower = true;
           pb.color = "#ffd166";
-          if (pb.w < 40) { var cxp = pb.x + pb.w / 2; pb.w = 44; pb.x = Math.max(6, Math.min(W - 6 - pb.w, cxp - pb.w / 2)); }
+          if (pb.w < 44) {
+            // Widen a skinny ? box so the glyph fits — but only into
+            // the free space between its neighbours in the row, never
+            // into (or over) another block.
+            var prevB = pickIdx > rowStart ? G.blocks[pickIdx - 1] : null;
+            var nextB = pickIdx + 1 < G.blocks.length ? G.blocks[pickIdx + 1] : null;
+            var leftLim = prevB ? prevB.x + prevB.w + 4 : 6;
+            var rightLim = nextB ? nextB.x - 4 : W - 6;
+            var newW = Math.min(44, rightLim - leftLim);
+            if (newW > pb.w) {
+              var cxp = pb.x + pb.w / 2;
+              pb.w = newW;
+              pb.x = Math.max(leftLim, Math.min(rightLim - newW, cxp - newW / 2));
+            }
+          }
           pb.h = Math.max(pb.h, rowH());
+        }
+        // Occasionally turn one block in the row into a bomb: break
+        // it and it blows up every block around it. Rarer than the
+        // ? box, and never the same block as a ? box.
+        if (Math.random() < 0.10 && G.blocks.length > rowStart) {
+          var bcand = [];
+          for (var bi = rowStart; bi < G.blocks.length; bi++) if (!G.blocks[bi].isPower) bcand.push(bi);
+          if (bcand.length) {
+            var bb = G.blocks[bcand[Math.floor(Math.random() * bcand.length)]];
+            bb.isBomb = true;
+            bb.color = "#ff5252";
+          }
+        }
+        // No-overlap guarantee, enforced as a final pass: blocks must
+        // never sit on top of each other. Rows are spaced a full step
+        // apart, heights are capped under that spacing, and specials
+        // only widen into free space — but if anything still touches,
+        // the new block is pushed straight up until it clears every
+        // block already placed. (Blocks all descend at one speed, so
+        // a field that starts clean stays clean.)
+        for (var ni = rowStart; ni < G.blocks.length; ni++) {
+          var nb = G.blocks[ni];
+          for (var pass = 0; pass < 6; pass++) {
+            var moved = false;
+            for (var oi = 0; oi < G.blocks.length; oi++) {
+              if (oi === ni) continue;
+              var ob = G.blocks[oi];
+              if (nb.x < ob.x + ob.w && nb.x + nb.w > ob.x &&
+                  nb.y < ob.y + ob.h && nb.y + nb.h > ob.y) {
+                nb.y = ob.y - nb.h - 2;
+                moved = true;
+              }
+            }
+            if (!moved) break;
+          }
         }
       }
 
@@ -425,13 +481,15 @@
       // run lasts — no wave breaks, it just keeps creeping faster until a
       // block reaches the string.
       function descendSpeed() {
-        // Descent starts brisk and gets steadily harder, but it is
-        // CAPPED so it never turns insane: an easing ramp that climbs
-        // from ~26 px/s toward a hard ceiling of 60 px/s. Most of the
-        // increase lands in the first ~2 minutes (26 → ~45 by 1:00,
-        // ~53 by 2:00) and then it levels off, so a long run stays
-        // tense but fair instead of spiralling out of control.
-        return 26 + 34 * (1 - Math.exp(-G.elapsed / 75));
+        // Descent starts SLOW — the opening of a run should feel
+        // relaxed, not rushed — and gets steadily faster the longer
+        // the run lasts, but it is CAPPED so it never turns insane:
+        // an easing ramp that climbs from ~13 px/s toward a hard
+        // ceiling of 60 px/s. The climb is deliberately spread out
+        // (13 → ~24 by 0:30, ~33 by 1:00, ~45 by 2:00, ~53 by 3:30)
+        // and then levels off, so the early game breathes and a long
+        // run still ends up tense but fair.
+        return 13 + 47 * (1 - Math.exp(-G.elapsed / 110));
       }
 
       function descendStep(dt) {
@@ -676,10 +734,37 @@
         // No lives: the first touch breaks the block — one quick
         // particle pop and it's gone.
         var wasPower = !!b.isPower;
-        burst(b.x + b.w / 2, b.y + b.h / 2, b.color, wasPower ? 26 : 18);
+        var wasBomb = !!b.isBomb;
+        var bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+        burst(bcx, bcy, b.color, wasPower || wasBomb ? 26 : 18);
         G.blocks.splice(idx, 1);
         G.destroyed++;
-        if (wasPower) {
+        if (wasBomb) {
+          // Bomb blast: every block within reach blows up with it —
+          // one hit can clear a whole clump, with a screen shake and
+          // a deep boom. ? boxes caught in the blast still grant
+          // their power-up; other bombs caught in it just break
+          // (no chain reactions).
+          var blastR = Math.max(96, W * 0.30);
+          var caughtPower = false;
+          for (var bi2 = G.blocks.length - 1; bi2 >= 0; bi2--) {
+            var ob2 = G.blocks[bi2];
+            var ddx2 = ob2.x + ob2.w / 2 - bcx, ddy2 = ob2.y + ob2.h / 2 - bcy;
+            if (ddx2 * ddx2 + ddy2 * ddy2 <= blastR * blastR) {
+              burst(ob2.x + ob2.w / 2, ob2.y + ob2.h / 2, ob2.color, 16);
+              if (ob2.isPower) caughtPower = true;
+              G.blocks.splice(bi2, 1);
+              G.destroyed++;
+            }
+          }
+          G.shake = 13;
+          sfxBoom();
+          if (caughtPower) {
+            G.powerT = POWER_DURATION;
+            sfxPower();
+            if (!G.pulling) spawnRest(G.restCx || W / 2);
+          }
+        } else if (wasPower) {
           // ?-box broken: triple balls for a limited time, then back
           // to the normal single ball. Re-breaking one while active
           // refreshes the timer. If the string is idle, restage the
@@ -809,6 +894,7 @@
           }
         }
         if (G.snapT < 99) G.snapT += dt;
+        if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
         for (var j = G.particles.length - 1; j >= 0; j--) {
           var p = G.particles[j];
           p.t += dt;
@@ -846,6 +932,40 @@
       }
 
       function drawBlock(b) {
+        if (b.isBomb) {
+          // Bomb block: hot red, gently pulsing glow like the ? box,
+          // with a white starburst on its face so it reads as
+          // "break me, I explode" at a glance.
+          var bx = b.x, by = b.y, bw2 = b.w, bh2 = b.h;
+          ctx.fillStyle = "rgba(8,3,20,.30)";
+          rr(bx + 2, by + 4, bw2, bh2, 8); ctx.fill();
+          var bpulse = 0.5 + 0.5 * Math.sin(T * 6 + (b.seed || 0));
+          ctx.save();
+          ctx.shadowColor = "rgba(255,82,82,.8)";
+          ctx.shadowBlur = 8 + 8 * bpulse;
+          rr(bx, by, bw2, bh2, 8);
+          ctx.fillStyle = "#ff5252";
+          ctx.fill();
+          ctx.restore();
+          rr(bx, by, bw2, bh2, 8);
+          ctx.strokeStyle = "rgba(90,10,10,.5)";
+          ctx.lineWidth = 2; ctx.stroke();
+          var ccx = bx + bw2 / 2, ccy = by + bh2 / 2;
+          var sr = Math.min(bw2, bh2) * 0.30;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2.5; ctx.lineCap = "round";
+          ctx.beginPath();
+          for (var si = 0; si < 8; si++) {
+            var sa = si * Math.PI / 4 + (b.seed || 0);
+            ctx.moveTo(ccx + Math.cos(sa) * sr * 0.38, ccy + Math.sin(sa) * sr * 0.38);
+            ctx.lineTo(ccx + Math.cos(sa) * sr, ccy + Math.sin(sa) * sr);
+          }
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(ccx, ccy, Math.max(2.5, sr * 0.24), 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff"; ctx.fill();
+          return;
+        }
         if (b.isPower) {
           // ? power-up box: warm gold, gently pulsing so it catches
           // the eye among the plain blocks, with a bold ? on its face.
@@ -1114,6 +1234,10 @@
         drawMotes();
         if (G.state === "start") return;
 
+        // Bomb blasts shake the whole field (background stays put).
+        ctx.save();
+        if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake) * 0.5, rand(-G.shake, G.shake) * 0.5);
+
         for (var i = 0; i < G.blocks.length; i++) drawBlock(G.blocks[i]);
 
         for (var j = 0; j < G.particles.length; j++) {
@@ -1169,6 +1293,8 @@
           rr(px2 + 10, py2 + ph2 - 6, (pw2 - 20) * Math.max(G.powerT / POWER_DURATION, 0), 3, 2); ctx.fill();
           ctx.textBaseline = "alphabetic";
         }
+
+        ctx.restore();
 
         if (G.state === "over") {
           // The game-over screen fades in instead of snapping on.
