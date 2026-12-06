@@ -110,6 +110,7 @@
       // the notch exactly for the rest of the pull. No loose rolling or
       // wandering around on the string.
       function spawnRest(cx) {
+        G.restCx = cx;
         G.rest.length = 0;
         var r = ballR();
         for (var i = 0; i < VOLLEY; i++) {
@@ -173,19 +174,96 @@
       function sfxPop()   { tone(520 + Math.random() * 260, 140, 0.09, "square", 0.12); noiseHit(0.05, 0.08, 2400); }
       function sfxThwack(){ tone(170, 55, 0.14, "sine", 0.30); noiseHit(0.08, 0.16, 700); }
       function sfxSnap(power) {
-        // Release: exactly ONE crisp, clean snap — a single short burst
-        // of filtered noise, ~70ms and done. No loop, no hum, no layered
-        // thump under it. Harder the further the string was pulled.
-        if (!AC || !noiseBuf) return;
-        var v = 0.55 + 0.45 * (power || 0);
+        // Release: a big, bouncy elastic BOING — the sound of the
+        // string itself springing back, pushed further this time so
+        // the bounce is the whole point of the sound. Three parts:
+        //   1. A short, soft snap transient (filtered noise, ~45ms) so
+        //      the release still registers as a crisp let-go.
+        //   2. The boing proper: a round sine "string" voice that
+        //      starts high and sproings DOWN into its resting pitch,
+        //      while a strong decaying LFO wobbles the pitch — fast,
+        //      wide wobble at first that slows and shrinks as it dies,
+        //      exactly like the visible rubber-band bounce of the
+        //      string settling flat.
+        //   3. A sub-octave sine underneath with the same wobble,
+        //      giving the bounce real body and weight, plus a quiet
+        //      triangle harmonic an octave up for plucked-string sheen.
+        // The wobble rate (~15Hz → ~5Hz) echoes the visual spring so
+        // ear and eye agree. A harder pull = slightly higher pitch,
+        // louder, deeper wobble, and a longer bounce. One shot per
+        // release: no loop, no hum, nothing sustained.
+        if (!AC) return;
+        var p = power || 0;
+        var v = 0.6 + 0.4 * p;
         var t = AC.currentTime;
-        var src = AC.createBufferSource(); src.buffer = noiseBuf;
-        var f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2400; f.Q.value = 0.7;
+        var dur = 0.55 + 0.2 * p;
+        // 1) Release transient — softer and shorter than the old snap,
+        //    it is now just the attack, not the whole sound.
+        if (noiseBuf) {
+          var src = AC.createBufferSource(); src.buffer = noiseBuf;
+          var f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2100; f.Q.value = 0.8;
+          var ng = AC.createGain();
+          ng.gain.setValueAtTime(0.28 * v, t);
+          ng.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+          src.connect(f); f.connect(ng); ng.connect(AC.destination);
+          src.start(t); src.stop(t + 0.06);
+        }
+        // 2) The bouncy string voice.
+        var base = 118 + 58 * p; // harder pull, tenser string, higher twang
+        var o = AC.createOscillator(); o.type = "sine";
+        // The sproing: pitch starts well above the resting note and
+        // dives into it over the first ~90ms, overshooting slightly
+        // below before the wobble takes over — that dive is what makes
+        // it read as elastic rather than a plain pluck.
+        o.frequency.setValueAtTime(base * 2.3, t);
+        o.frequency.exponentialRampToValueAtTime(base * 0.82, t + 0.09);
+        o.frequency.exponentialRampToValueAtTime(base, t + 0.16);
+        // Decaying pitch wobble: the "boing". Wider and slower to
+        // settle than before — depth starts at ~85% of the base pitch
+        // so each swing is a clearly audible up-down bounce.
+        var lfo = AC.createOscillator(); lfo.type = "sine";
+        lfo.frequency.setValueAtTime(15, t);
+        lfo.frequency.exponentialRampToValueAtTime(5, t + dur);
+        var lfoG = AC.createGain();
+        lfoG.gain.setValueAtTime(base * 0.85, t);
+        lfoG.gain.exponentialRampToValueAtTime(1, t + dur);
+        lfo.connect(lfoG); lfoG.connect(o.frequency);
         var g = AC.createGain();
-        g.gain.setValueAtTime(0.5 * v, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-        src.connect(f); f.connect(g); g.connect(AC.destination);
-        src.start(t); src.stop(t + 0.09);
+        // Slight swell right after the attack, then the long settle —
+        // the bounce feels like it blooms instead of just decaying.
+        g.gain.setValueAtTime(0.34 * v, t);
+        g.gain.exponentialRampToValueAtTime(0.5 * v, t + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        o.connect(g); g.connect(AC.destination);
+        o.start(t); o.stop(t + dur + 0.03);
+        lfo.start(t); lfo.stop(t + dur + 0.03);
+        // 3a) Sub-octave body: same sproing and wobble at half pitch,
+        //     quieter, so the boing lands with weight.
+        var os = AC.createOscillator(); os.type = "sine";
+        os.frequency.setValueAtTime(base * 1.15, t);
+        os.frequency.exponentialRampToValueAtTime(base * 0.5, t + 0.1);
+        var lfoS = AC.createOscillator(); lfoS.type = "sine";
+        lfoS.frequency.setValueAtTime(15, t);
+        lfoS.frequency.exponentialRampToValueAtTime(5, t + dur);
+        var lfoSG = AC.createGain();
+        lfoSG.gain.setValueAtTime(base * 0.3, t);
+        lfoSG.gain.exponentialRampToValueAtTime(1, t + dur);
+        lfoS.connect(lfoSG); lfoSG.connect(os.frequency);
+        var gs = AC.createGain();
+        gs.gain.setValueAtTime(0.22 * v, t);
+        gs.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.8);
+        os.connect(gs); gs.connect(AC.destination);
+        os.start(t); os.stop(t + dur * 0.85);
+        lfoS.start(t); lfoS.stop(t + dur * 0.85);
+        // 3b) Quiet octave-up harmonic for plucked-string body.
+        var o2 = AC.createOscillator(); o2.type = "triangle";
+        o2.frequency.setValueAtTime(base * 3.4, t);
+        o2.frequency.exponentialRampToValueAtTime(base * 2, t + 0.04);
+        var g2 = AC.createGain();
+        g2.gain.setValueAtTime(0.10 * v, t);
+        g2.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.55);
+        o2.connect(g2); g2.connect(AC.destination);
+        o2.start(t); o2.stop(t + dur * 0.6);
       }
       // String tension sound: NO loop and NO sustained nodes — the old
       // version ran a looping sawtooth + noise drone for the whole hold
@@ -232,6 +310,9 @@
         pulling: false,
         pullT: 0,              // seconds since the current pull started (snap-in animation)
         pullX: 0, pullY: 0,
+        grabSX: 0, grabSY: 0,  // where the current grab's finger landed
+        grabBaseX: 0,          // notch x when the grab started
+        restCx: 0,             // centre of the staged volley on the string
         snapT: 99,             // time since last release (string snap-back)
         snapX: 0, snapAmp: 0, snapDY: 0
       };
@@ -361,15 +442,28 @@
       }
 
       // ---------- Input ----------
-      // The string runs edge to edge; the player grabs it anywhere. The grab
-      // point is the notch: pull distance = power, grab x = launch angle.
+      // The string runs edge to edge, and the player can grab it from
+      // ANYWHERE on the screen: a touch that lands high up — even at the
+      // very top — still activates the bow. The pull is measured as the
+      // finger's travel from where it landed, not from the string line:
+      // the notch starts wherever the volley is staged and follows the
+      // finger's movement, so dragging down from high up bends the
+      // string exactly like grabbing the string itself and pulling.
+      // Dragging sideways steers the notch the same way. Releasing
+      // fires from that travel, so a high grab plus a long drag down is
+      // a full-power shot.
       function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
 
-      function clampPull(px, py) {
+      // Notch position for a finger at (px, py) during the current
+      // grab: the staged notch plus the finger's travel since it
+      // landed, clamped to the screen and to the max pull depth.
+      function pullFromFinger(px, py) {
         var cy = stringY();
-        var x = Math.max(4, Math.min(W - 4, px));
-        var dy = Math.max(0, py - cy);
+        var x = G.grabBaseX + (px - G.grabSX);
+        var dy = py - G.grabSY;
+        if (dy < 0) dy = 0;
         if (dy > maxPull()) dy = maxPull();
+        x = Math.max(4, Math.min(W - 4, x));
         return { x: x, y: cy + dy };
       }
 
@@ -412,8 +506,12 @@
         var p = pointerPos(e);
         G.pulling = true;
         G.pullT = 0; // the volley snaps into the notch from here
-        var c = clampPull(p.x, p.y);
-        G.pullX = c.x; G.pullY = c.y;
+        // The grab can land anywhere — remember where the finger
+        // touched down and where the notch was staged; the pull is
+        // the finger's travel from that landing point.
+        G.grabSX = p.x; G.grabSY = p.y;
+        G.grabBaseX = G.restCx || W / 2;
+        G.pullX = G.grabBaseX; G.pullY = stringY();
         startCreak();
         try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
       });
@@ -421,9 +519,24 @@
         if (!G.pulling) return;
         e.preventDefault();
         var p = pointerPos(e);
-        var c = clampPull(p.x, p.y);
+        var c = pullFromFinger(p.x, p.y);
         G.pullX = c.x; G.pullY = c.y;
       });
+      // Firing takes a REAL pull, never a click. A plain tap — press
+      // and let go with no drag — must not shoot: the finger has to
+      // travel at least MIN_PULL px AND actually drag the string down
+      // at least MIN_DROP px before release counts as a shot. Anything
+      // less and the string just settles back, silent and unfired.
+      // The aim guide uses the same thresholds, so the dots only
+      // appear once the pull is a real one too.
+      var MIN_PULL = 56; // total finger travel needed to fire
+      var MIN_DROP = 22; // downward string travel needed to fire
+      function pullIsReal() {
+        var aim = getAim();
+        var drop = G.pullY - stringY();
+        return aim.len >= MIN_PULL && drop >= MIN_DROP;
+      }
+
       function endPull(e) {
         if (!G.pulling) return;
         // Snapshot where the resting balls are BEFORE letting go — by
@@ -436,10 +549,11 @@
         G.pulling = false;
         stopCreak();
         if (G.state !== "play") return;
+        // No click-to-shoot: only a genuine pull-and-release fires.
         // Power is the full drag length — a sideways drag fires too,
-        // not only a straight-down one.
+        // not only a straight-down one — but it has to be a pull.
         var aim = getAim();
-        if (aim.len < 30) return; // too weak: string just settles back
+        if (!pullIsReal()) return; // a click or a nudge: string just settles back
         launchVolley(aim.len, spots);
       }
       canvas.addEventListener("pointerup", endPull);
@@ -778,8 +892,10 @@
       }
 
       function drawAimGuide() {
+        // Same gate as firing: no dots until the drag is a real pull,
+        // so a plain click never even hints at a shot.
+        if (!pullIsReal()) return;
         var aim = getAim();
-        if (aim.len < 30) return;
         var ux = aim.ux;
         var uy = aim.uy;
         var x = G.pullX, y = G.pullY;
