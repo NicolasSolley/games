@@ -409,7 +409,7 @@
 
         function startWidth() { return Math.min(W * 0.54, 330); }
         function level() { return blocks.length; } // height of tower incl. base
-        function speedFor(lv) { return Math.min(368, 142 + lv * 5.2); }
+        function speedFor(lv) { return Math.min(368, 142 + lv * 1.8); } // gentle ramp: same start and top speed, but the climb to fast takes ~3x as many blocks
         function hueFor(lv) { return (204 + lv * 5) % 360; }
 
         function reset() {
@@ -558,9 +558,9 @@
             score += combo; // streak multiplier: a perfect pays ×1, ×2, ×3…
             var placedP = { x: prevCenter - cur.w / 2, w: cur.w, hue: cur.hue };
             blocks.push(placedP);
-            // Bright-green glow the instant it lands perfect — created
-            // synchronously in drop(), so it shows on the very next frame
-            // with no delay, then pulses/expands and fades.
+            // Bright-green outline flash the instant it lands perfect —
+            // created synchronously in drop(), so it shows on the very
+            // next frame with no delay, then pulses/expands and fades.
             flashes.push({ x: placedP.x, w: placedP.w, y: topY, t: 0, life: reducedMotion ? 0.28 : 0.55 });
             burst(placedP.x + placedP.w / 2, topY + BH, cur.hue, 16, 190);
             burst(placedP.x + placedP.w / 2, topY + BH, 135, 12, 220);
@@ -745,9 +745,11 @@
             drawBlock(b.x, i * BH, b.w, b.hue, 1);
           }
 
-          // bright-green perfect-hit glow: an instant flash over the
-          // just-placed block plus an expanding 3D outline that pulses
-          // outward and fades — pure feedback, never delays the next block
+          // perfect-hit feedback, lines only: the block itself never
+          // fills or washes green — a bright-green outline traces the
+          // placed block's front face, expands slightly and fades, so
+          // the hit reads as the guide lines lighting up. Pure feedback,
+          // never delays the next block.
           for (var fi = 0; fi < flashes.length; fi++) {
             var f = flashes[fi];
             var prog = Math.min(1, f.t / f.life);
@@ -756,33 +758,26 @@
             var fTop = sy(f.y + BH);
             var fBot = sy(f.y);
             ctx.save();
-            // glowing green wash over all three faces of the placed block
             ctx.shadowColor = "rgba(35, 255, 120, 0.95)";
-            ctx.shadowBlur = 26 * pulse + 4;
-            ctx.fillStyle = "rgba(46, 255, 130, " + (0.52 * pulse) + ")";
-            ctx.fillRect(f.x, fTop, f.w, fBot - fTop);
-            ctx.beginPath();
-            ctx.moveTo(f.x, fTop);
-            ctx.lineTo(f.x + DEPTH_X, fTop + DEPTH_Y);
-            ctx.lineTo(f.x + f.w + DEPTH_X, fTop + DEPTH_Y);
-            ctx.lineTo(f.x + f.w, fTop);
-            ctx.closePath();
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(f.x + f.w, fTop);
-            ctx.lineTo(f.x + f.w + DEPTH_X, fTop + DEPTH_Y);
-            ctx.lineTo(f.x + f.w + DEPTH_X, fBot + DEPTH_Y);
-            ctx.lineTo(f.x + f.w, fBot);
-            ctx.closePath();
-            ctx.fill();
-            // expanding bright-green 3D outline (same box shape as the guide)
-            var ex = prog * 11;
-            var ex0 = f.x - ex, ex1 = f.x + f.w + ex;
-            var ey0 = fTop - ex * 0.55, ey1 = fBot + ex * 0.55;
+            // crisp line hugging the block's edges at the hit moment
             ctx.globalAlpha = fade;
             ctx.strokeStyle = "rgba(64, 255, 145, " + fade + ")";
-            ctx.lineWidth = 3.2 - prog * 1.6;
+            ctx.lineWidth = 2.4;
             ctx.lineJoin = "round";
+            ctx.shadowBlur = 16 * pulse + 3;
+            ctx.beginPath();
+            ctx.moveTo(f.x + 1, fTop + 1);
+            ctx.lineTo(f.x + f.w - 1, fTop + 1);
+            ctx.lineTo(f.x + f.w - 1, fBot - 1);
+            ctx.lineTo(f.x + 1, fBot - 1);
+            ctx.closePath();
+            ctx.stroke();
+            // expanding outer line that pulses outward and fades
+            var ex = prog * 9;
+            var ex0 = f.x - ex, ex1 = f.x + f.w + ex;
+            var ey0 = fTop - ex * 0.6, ey1 = fBot + ex * 0.6;
+            ctx.globalAlpha = fade * fade;
+            ctx.lineWidth = 3.2 - prog * 1.8;
             ctx.shadowBlur = 22 * pulse + 4;
             ctx.beginPath();
             ctx.moveTo(ex0, ey0);
@@ -790,14 +785,6 @@
             ctx.lineTo(ex1, ey1);
             ctx.lineTo(ex0, ey1);
             ctx.closePath();
-            ctx.moveTo(ex0, ey0);
-            ctx.lineTo(ex0 + DEPTH_X, ey0 + DEPTH_Y);
-            ctx.lineTo(ex1 + DEPTH_X, ey0 + DEPTH_Y);
-            ctx.lineTo(ex1, ey0);
-            ctx.moveTo(ex1, ey0);
-            ctx.lineTo(ex1 + DEPTH_X, ey0 + DEPTH_Y);
-            ctx.lineTo(ex1 + DEPTH_X, ey1 + DEPTH_Y);
-            ctx.lineTo(ex1, ey1);
             ctx.stroke();
             ctx.restore();
           }
@@ -846,16 +833,16 @@
             ctx.restore();
             drawBlock(cur.x, landY, cur.w, cur.hue, 1);
 
-            // perfect-landing guide: a glowing dotted outline showing
-            // exactly where a perfectly centered drop would land; it
+            // perfect-landing guide: a clean, flat dotted outline on the
+            // front face only — no 3D offset edges, so its left and right
+            // edges line up exactly with the block being dropped, which
+            // makes judging the drop a simple edge-to-edge match. It
             // flares bright green the moment the sliding block lines up
-            // with it — the same green that flashes on a perfect hit
+            // with it — the same green lines that flash on a perfect hit.
             var targetX = topBlock.x + topBlock.w / 2 - cur.w / 2;
             var aligned = Math.abs(cur.x + cur.w / 2 - (topBlock.x + topBlock.w / 2)) <= PERFECT_TOL;
             var gTop = sy(landY + BH);
             var gBot = sy(landY);
-            // 3D wireframe box using the same depth offset as the blocks,
-            // so the guide reads as a real box: front face, top face, right face
             var gx0 = targetX + 1, gx1 = targetX + cur.w - 1;
             var gy0 = gTop + 1, gy1 = gBot - 1;
             ctx.save();
@@ -866,22 +853,11 @@
             ctx.shadowColor = aligned ? "rgba(30, 230, 110, 0.95)" : "rgba(255,255,255,0.5)";
             ctx.shadowBlur = aligned ? 16 : 7;
             ctx.beginPath();
-            // front face
             ctx.moveTo(gx0, gy0);
             ctx.lineTo(gx1, gy0);
             ctx.lineTo(gx1, gy1);
             ctx.lineTo(gx0, gy1);
             ctx.closePath();
-            // top face (front-top edge already drawn above)
-            ctx.moveTo(gx0, gy0);
-            ctx.lineTo(gx0 + DEPTH_X, gy0 + DEPTH_Y);
-            ctx.lineTo(gx1 + DEPTH_X, gy0 + DEPTH_Y);
-            ctx.lineTo(gx1, gy0);
-            // right face (front-right edge already drawn above)
-            ctx.moveTo(gx1, gy0);
-            ctx.lineTo(gx1 + DEPTH_X, gy0 + DEPTH_Y);
-            ctx.lineTo(gx1 + DEPTH_X, gy1 + DEPTH_Y);
-            ctx.lineTo(gx1, gy1);
             ctx.stroke();
             ctx.restore();
             void topBlock;
