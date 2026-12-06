@@ -398,6 +398,7 @@
         var cur = null;           // sliding block {x, w, dir, speed, hue}
         var slices = [];          // falling cut-off pieces
         var parts = [];           // particles
+        var flashes = [];         // bright-green perfect-hit glows {x, w, y, t, life}
         var camY = 0, camTarget = 0;
         var score = 0, best = 0, combo = 0;
         var growPending = 0;
@@ -416,7 +417,7 @@
           blocks = [];
           var w = startWidth();
           blocks.push({ x: (W - w) / 2, w: w, hue: hueFor(0) });
-          slices = []; parts = [];
+          slices = []; parts = []; flashes = [];
           camY = 0; camTarget = 0;
           score = 0; combo = 0; growPending = 0; shake = 0;
           state = begun ? "ready" : "menu";
@@ -557,7 +558,12 @@
             score += combo; // streak multiplier: a perfect pays ×1, ×2, ×3…
             var placedP = { x: prevCenter - cur.w / 2, w: cur.w, hue: cur.hue };
             blocks.push(placedP);
+            // Bright-green glow the instant it lands perfect — created
+            // synchronously in drop(), so it shows on the very next frame
+            // with no delay, then pulses/expands and fades.
+            flashes.push({ x: placedP.x, w: placedP.w, y: topY, t: 0, life: reducedMotion ? 0.28 : 0.55 });
             burst(placedP.x + placedP.w / 2, topY + BH, cur.hue, 16, 190);
+            burst(placedP.x + placedP.w / 2, topY + BH, 135, 12, 220);
             // every perfect grows the next block back toward its full size
             if (prev.w < startWidth()) {
               growPending = 9;
@@ -739,6 +745,63 @@
             drawBlock(b.x, i * BH, b.w, b.hue, 1);
           }
 
+          // bright-green perfect-hit glow: an instant flash over the
+          // just-placed block plus an expanding 3D outline that pulses
+          // outward and fades — pure feedback, never delays the next block
+          for (var fi = 0; fi < flashes.length; fi++) {
+            var f = flashes[fi];
+            var prog = Math.min(1, f.t / f.life);
+            var fade = 1 - prog;
+            var pulse = 1 - prog * prog; // strongest at the hit, eases out
+            var fTop = sy(f.y + BH);
+            var fBot = sy(f.y);
+            ctx.save();
+            // glowing green wash over all three faces of the placed block
+            ctx.shadowColor = "rgba(35, 255, 120, 0.95)";
+            ctx.shadowBlur = 26 * pulse + 4;
+            ctx.fillStyle = "rgba(46, 255, 130, " + (0.52 * pulse) + ")";
+            ctx.fillRect(f.x, fTop, f.w, fBot - fTop);
+            ctx.beginPath();
+            ctx.moveTo(f.x, fTop);
+            ctx.lineTo(f.x + DEPTH_X, fTop + DEPTH_Y);
+            ctx.lineTo(f.x + f.w + DEPTH_X, fTop + DEPTH_Y);
+            ctx.lineTo(f.x + f.w, fTop);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(f.x + f.w, fTop);
+            ctx.lineTo(f.x + f.w + DEPTH_X, fTop + DEPTH_Y);
+            ctx.lineTo(f.x + f.w + DEPTH_X, fBot + DEPTH_Y);
+            ctx.lineTo(f.x + f.w, fBot);
+            ctx.closePath();
+            ctx.fill();
+            // expanding bright-green 3D outline (same box shape as the guide)
+            var ex = prog * 11;
+            var ex0 = f.x - ex, ex1 = f.x + f.w + ex;
+            var ey0 = fTop - ex * 0.55, ey1 = fBot + ex * 0.55;
+            ctx.globalAlpha = fade;
+            ctx.strokeStyle = "rgba(64, 255, 145, " + fade + ")";
+            ctx.lineWidth = 3.2 - prog * 1.6;
+            ctx.lineJoin = "round";
+            ctx.shadowBlur = 22 * pulse + 4;
+            ctx.beginPath();
+            ctx.moveTo(ex0, ey0);
+            ctx.lineTo(ex1, ey0);
+            ctx.lineTo(ex1, ey1);
+            ctx.lineTo(ex0, ey1);
+            ctx.closePath();
+            ctx.moveTo(ex0, ey0);
+            ctx.lineTo(ex0 + DEPTH_X, ey0 + DEPTH_Y);
+            ctx.lineTo(ex1 + DEPTH_X, ey0 + DEPTH_Y);
+            ctx.lineTo(ex1, ey0);
+            ctx.moveTo(ex1, ey0);
+            ctx.lineTo(ex1 + DEPTH_X, ey0 + DEPTH_Y);
+            ctx.lineTo(ex1 + DEPTH_X, ey1 + DEPTH_Y);
+            ctx.lineTo(ex1, ey1);
+            ctx.stroke();
+            ctx.restore();
+          }
+
           // falling slices
           for (var j = 0; j < slices.length; j++) {
             var s = slices[j];
@@ -785,7 +848,8 @@
 
             // perfect-landing guide: a glowing dotted outline showing
             // exactly where a perfectly centered drop would land; it
-            // flares gold the moment the sliding block lines up with it
+            // flares bright green the moment the sliding block lines up
+            // with it — the same green that flashes on a perfect hit
             var targetX = topBlock.x + topBlock.w / 2 - cur.w / 2;
             var aligned = Math.abs(cur.x + cur.w / 2 - (topBlock.x + topBlock.w / 2)) <= PERFECT_TOL;
             var gTop = sy(landY + BH);
@@ -798,8 +862,8 @@
             ctx.setLineDash([5, 5]);
             ctx.lineWidth = aligned ? 2.8 : 2;
             ctx.lineJoin = "round";
-            ctx.strokeStyle = aligned ? "rgba(255, 213, 64, 0.98)" : (isDark ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.85)");
-            ctx.shadowColor = aligned ? "rgba(255, 190, 30, 0.95)" : "rgba(255,255,255,0.5)";
+            ctx.strokeStyle = aligned ? "rgba(46, 255, 130, 0.98)" : (isDark ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.85)");
+            ctx.shadowColor = aligned ? "rgba(30, 230, 110, 0.95)" : "rgba(255,255,255,0.5)";
             ctx.shadowBlur = aligned ? 16 : 7;
             ctx.beginPath();
             // front face
@@ -865,6 +929,10 @@
             s.rot += s.vr * dt;
             if (s.t > 1.2 || sy(s.y) + s.fallPx > H + 160) slices.splice(i, 1);
           }
+          for (var fi2 = flashes.length - 1; fi2 >= 0; fi2--) {
+            flashes[fi2].t += dt;
+            if (flashes[fi2].t >= flashes[fi2].life) flashes.splice(fi2, 1);
+          }
           for (var j = parts.length - 1; j >= 0; j--) {
             var p = parts[j];
             p.t += dt;
@@ -916,7 +984,8 @@
           get state() { return state; },
           get score() { return score; },
           get best() { return best; },
-          get blocks() { return blocks.length; }
+          get blocks() { return blocks.length; },
+          get flashes() { return flashes.length; }
         };
       })();
     </script>
