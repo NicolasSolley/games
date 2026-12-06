@@ -790,13 +790,35 @@
             var aligned = Math.abs(cur.x + cur.w / 2 - (topBlock.x + topBlock.w / 2)) <= PERFECT_TOL;
             var gTop = sy(landY + BH);
             var gBot = sy(landY);
+            // 3D wireframe box using the same depth offset as the blocks,
+            // so the guide reads as a real box: front face, top face, right face
+            var gx0 = targetX + 1, gx1 = targetX + cur.w - 1;
+            var gy0 = gTop + 1, gy1 = gBot - 1;
             ctx.save();
             ctx.setLineDash([5, 5]);
             ctx.lineWidth = aligned ? 2.8 : 2;
+            ctx.lineJoin = "round";
             ctx.strokeStyle = aligned ? "rgba(255, 213, 64, 0.98)" : (isDark ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.85)");
             ctx.shadowColor = aligned ? "rgba(255, 190, 30, 0.95)" : "rgba(255,255,255,0.5)";
             ctx.shadowBlur = aligned ? 16 : 7;
-            ctx.strokeRect(targetX + 1, gTop + 1, cur.w - 2, gBot - gTop - 2);
+            ctx.beginPath();
+            // front face
+            ctx.moveTo(gx0, gy0);
+            ctx.lineTo(gx1, gy0);
+            ctx.lineTo(gx1, gy1);
+            ctx.lineTo(gx0, gy1);
+            ctx.closePath();
+            // top face (front-top edge already drawn above)
+            ctx.moveTo(gx0, gy0);
+            ctx.lineTo(gx0 + DEPTH_X, gy0 + DEPTH_Y);
+            ctx.lineTo(gx1 + DEPTH_X, gy0 + DEPTH_Y);
+            ctx.lineTo(gx1, gy0);
+            // right face (front-right edge already drawn above)
+            ctx.moveTo(gx1, gy0);
+            ctx.lineTo(gx1 + DEPTH_X, gy0 + DEPTH_Y);
+            ctx.lineTo(gx1 + DEPTH_X, gy1 + DEPTH_Y);
+            ctx.lineTo(gx1, gy1);
+            ctx.stroke();
             ctx.restore();
             void topBlock;
           }
