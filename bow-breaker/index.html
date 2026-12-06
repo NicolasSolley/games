@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Bow Breaker</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; height: 100%;
+        background: #251347;
+        overflow: hidden;
+        overscroll-behavior: none;
+        font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-user-select: none; user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #game {
+        position: fixed; inset: 0;
+        display: block;
+        touch-action: none;
+      }
+      #hud {
+        position: fixed; top: 0; left: 0; right: 0;
+        display: none;
+        justify-content: space-between; align-items: center;
+        padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 0 16px;
+        pointer-events: none;
+        color: rgba(255,255,255,.88);
+        font-size: 13px; font-weight: 700;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+      }
+      #startScreen {
+        position: fixed; inset: 0;
+        display: flex; align-items: center; justify-content: center;
+        background: #251347;
+      }
+      #startBtn {
+        min-width: 168px; min-height: 60px;
+        padding: 16px 44px;
+        font: inherit;
+        font-size: 22px; font-weight: 800;
+        letter-spacing: .22em; text-transform: uppercase;
+        color: #251347;
+        background: #ffd166;
+        border: none; border-radius: 999px;
+        cursor: pointer;
+        box-shadow: 0 6px 0 #c99327, 0 12px 28px rgba(0,0,0,.35);
+      }
+      #startBtn:active { transform: translateY(3px); box-shadow: 0 3px 0 #c99327, 0 8px 18px rgba(0,0,0,.35); }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <span id="hudWave">Wave 1</span>
+      <span id="hudBlocks">0 blocks</span>
+    </div>
+
+    <div id="startScreen">
+      <button id="startBtn" type="button">Start</button>
+    </div>
+
+    <script>
+      "use strict";
+
+      // ---------- Canvas setup ----------
+      var canvas = document.getElementById("game");
+      var ctx = canvas.getContext("2d");
+      var W = 0, H = 0;
+
+      function resize() {
+        var oldW = W, oldH = H;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        canvas.style.width = W + "px";
+        canvas.style.height = H + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (oldW && oldH && (oldW !== W || oldH !== H)) {
+          var sx = W / oldW, sy = H / oldH;
+          for (var i = 0; i < G.blocks.length; i++) {
+            var b = G.blocks[i];
+            b.x *= sx; b.w *= sx; b.y *= sy; b.h *= sy;
+          }
+          G.ball.x *= sx; G.ball.y *= sy;
+        }
+      }
+
+      // ---------- Layout helpers ----------
+      function stringY() { return H - Math.max(96, H * 0.15); }
+      function bowCx() { return W / 2; }
+      function bowHalf() { return Math.min(W * 0.36, 165); }
+      function ballR() { return Math.max(8, Math.min(W, H) * 0.021); }
+      function maxPull() { return Math.min(H * 0.30, 250); }
+
+      // ---------- Audio (synthesized, created on the START tap) ----------
+      var AC = null, noiseBuf = null;
+      function initAudio() {
+        if (AC) { if (AC.resume) AC.resume(); return; }
+        try {
+          AC = new (window.AudioContext || window.webkitAudioContext)();
+          var len = AC.sampleRate * 0.3;
+          noiseBuf = AC.createBuffer(1, len, AC.sampleRate);
+          var d = noiseBuf.getChannelData(0);
+          for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        } catch (e) { AC = null; }
+      }
+      function tone(freqA, freqB, dur, type, vol, delay) {
+        if (!AC) return;
+        var t = AC.currentTime + (delay || 0);
+        var o = AC.createOscillator(), g = AC.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freqA, t);
+        o.frequency.exponentialRampToValueAtTime(Math.max(freqB, 1), t + dur);
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        o.connect(g); g.connect(AC.destination);
+        o.start(t); o.stop(t + dur + 0.02);
+      }
+      function noiseHit(dur, vol, freq) {
+        if (!AC || !noiseBuf) return;
+        var t = AC.currentTime;
+        var src = AC.createBufferSource(); src.buffer = noiseBuf;
+        var f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = freq || 1200;
+        var g = AC.createGain();
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        src.connect(f); f.connect(g); g.connect(AC.destination);
+        src.start(t); src.stop(t + dur + 0.02);
+      }
+      function sfxPop()   { tone(520 + Math.random() * 260, 140, 0.09, "square", 0.12); noiseHit(0.05, 0.08, 2400); }
+      function sfxCrack() { tone(210, 90, 0.07, "triangle", 0.16); noiseHit(0.06, 0.14, 900); }
+      function sfxThwack(){ tone(170, 55, 0.14, "sine", 0.30); noiseHit(0.08, 0.16, 700); }
+      var lastTick = 0;
+      function sfxTick() {
+        var now = performance.now();
+        if (now - lastTick < 70) return;
+        lastTick = now;
+        tone(1150, 800, 0.03, "sine", 0.05);
+      }
+      function sfxLose() { tone(320, 70, 0.5, "sawtooth", 0.14); }
+
+      // ---------- Game state ----------
+      var PALETTE = ["#ff5d8f", "#ffd166", "#4dd8ff", "#7bf1a8", "#ff8c42", "#b388ff", "#ff6b6b", "#4dffdb"];
+      var G = {
+        state: "start",        // start | aim | fly | wait | over
+        wave: 1,
+        waveTime: 0,
+        blocks: [],
+        particles: [],
+        ball: { x: 0, y: 0, vx: 0, vy: 0 },
+        pulling: false,
+        pullX: 0, pullY: 0,
+        waitT: 0
+      };
+
+      function rand(a, b) { return a + Math.random() * (b - a); }
+      function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+      function genWave(n) {
+        G.blocks.length = 0;
+        var rows = Math.min(3 + n, 7);
+        var rowH = Math.max(24, Math.min(36, H * 0.046));
+        var top = Math.max(52, H * 0.075);
+        var unit = W / 390;
+        var p2 = Math.min(0.16 + n * 0.035, 0.48);
+        for (var r = 0; r < rows; r++) {
+          var y = top + r * (rowH + 7);
+          var x = 10;
+          var guard = 0;
+          while (x < W - 30 && guard++ < 40) {
+            if (Math.random() < 0.16) { x += rand(16, 44) * unit; continue; } // gap
+            var bw = rand(48, 112) * unit;
+            if (x + bw > W - 10) bw = W - 10 - x;
+            if (bw < 26) break;
+            G.blocks.push({
+              x: x, y: y, w: bw, h: rowH,
+              hp: Math.random() < p2 ? 2 : 1,
+              maxHp: 0, color: pick(PALETTE)
+            });
+            var b = G.blocks[G.blocks.length - 1];
+            b.maxHp = b.hp;
+            x += bw + rand(6, 14) * unit;
+          }
+        }
+        if (!G.blocks.length) { // never ship an empty wave
+          G.blocks.push({ x: W * 0.3, y: top, w: W * 0.4, h: rowH, hp: 1, maxHp: 1, color: pick(PALETTE) });
+        }
+        G.waveTime = 0;
+        updateHud();
+      }
+
+      function descendSpeed() {
+        var base = 6 + (G.wave - 1) * 2.4 + G.waveTime * 0.22;
+        return Math.min(base, 64) * (H / 720);
+      }
+
+      function nockBall() {
+        G.ball.x = bowCx();
+        G.ball.y = stringY();
+        G.ball.vx = 0; G.ball.vy = 0;
+        G.state = "aim";
+      }
+
+      function startGame() {
+        G.wave = 1;
+        G.particles.length = 0;
+        genWave(1);
+        nockBall();
+      }
+
+      function gameOver() {
+        G.state = "over";
+        sfxLose();
+      }
+
+      // ---------- HUD ----------
+      var hudEl = document.getElementById("hud");
+      var hudWave = document.getElementById("hudWave");
+      var hudBlocks = document.getElementById("hudBlocks");
+      function updateHud() {
+        hudWave.textContent = "Wave " + G.wave;
+        hudBlocks.textContent = G.blocks.length + (G.blocks.length === 1 ? " block" : " blocks");
+      }
+
+      // ---------- Input ----------
+      function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
+
+      function clampPull(px, py) {
+        var cx = bowCx(), cy = stringY();
+        var dx = px - cx, dy = py - cy;
+        if (dy < 0) dy = 0;
+        var len = Math.sqrt(dx * dx + dy * dy);
+        var mp = maxPull();
+        if (len > mp) { dx = dx / len * mp; dy = dy / len * mp; }
+        return { x: cx + dx, y: cy + dy };
+      }
+
+      canvas.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        if (AC && AC.resume) AC.resume();
+        if (G.state === "over") { startGame(); return; }
+        if (G.state !== "aim") return;
+        var p = pointerPos(e);
+        G.pulling = true;
+        var c = clampPull(p.x, p.y);
+        G.pullX = c.x; G.pullY = c.y;
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      canvas.addEventListener("pointermove", function (e) {
+        if (!G.pulling) return;
+        e.preventDefault();
+        var p = pointerPos(e);
+        var c = clampPull(p.x, p.y);
+        G.pullX = c.x; G.pullY = c.y;
+      });
+      function endPull(e) {
+        if (!G.pulling) return;
+        G.pulling = false;
+        if (G.state !== "aim") return;
+        var cx = bowCx(), cy = stringY();
+        var dx = cx - G.pullX, dy = cy - G.pullY;
+        var pull = Math.sqrt(
+          Math.pow(G.pullX - cx, 2) + Math.pow(G.pullY - cy, 2)
+        );
+        if (pull < 26 || dy > -8) { return; } // too weak / not upward: snap back
+        // Launch direction: from pull point back through the rest point.
+        var len = Math.sqrt(dx * dx + dy * dy);
+        var ux = dx / len, uy = dy / len;
+        // Clamp angle to 62 degrees from vertical.
+        var maxSin = Math.sin(62 * Math.PI / 180);
+        if (Math.abs(ux) > maxSin) {
+          ux = (ux < 0 ? -1 : 1) * maxSin;
+          uy = -Math.sqrt(1 - ux * ux);
+          len = Math.sqrt(ux * ux + uy * uy); ux /= len; uy /= len;
+        }
+        var t = Math.min(pull / maxPull(), 1);
+        var speed = (540 + 460 * t) * Math.max(0.8, Math.min(W, H) / 390);
+        G.ball.x = G.pullX; G.ball.y = G.pullY;
+        G.ball.vx = ux * speed;
+        G.ball.vy = uy * speed;
+        G.state = "fly";
+        sfxThwack();
+      }
+      canvas.addEventListener("pointerup", endPull);
+      canvas.addEventListener("pointercancel", function () { G.pulling = false; });
+
+      // ---------- Physics ----------
+      function burst(x, y, color) {
+        for (var i = 0; i < 10; i++) {
+          var a = Math.random() * Math.PI * 2;
+          var s = rand(60, 260);
+          G.particles.push({
+            x: x, y: y,
+            vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60,
+            life: rand(0.3, 0.55), t: 0,
+            size: rand(3, 7), color: color
+          });
+        }
+      }
+
+      function hitBlock(b, idx) {
+        b.hp--;
+        if (b.hp <= 0) {
+          burst(b.x + b.w / 2, b.y + b.h / 2, b.color);
+          G.blocks.splice(idx, 1);
+          sfxPop();
+          updateHud();
+          if (!G.blocks.length) {
+            G.wave++;
+            genWave(G.wave);
+          }
+        } else {
+          sfxCrack();
+        }
+      }
+
+      function stepBall(dt) {
+        var r = ballR();
+        var b = G.ball;
+        var dist = Math.sqrt(b.vx * b.vx + b.vy * b.vy) * dt;
+        var steps = Math.max(1, Math.ceil(dist / (r * 0.6)));
+        var sdt = dt / steps;
+        for (var s = 0; s < steps; s++) {
+          b.x += b.vx * sdt;
+          b.y += b.vy * sdt;
+          // Walls + ceiling
+          if (b.x < r) { b.x = r; b.vx = Math.abs(b.vx); sfxTick(); }
+          else if (b.x > W - r) { b.x = W - r; b.vx = -Math.abs(b.vx); sfxTick(); }
+          if (b.y < r) { b.y = r; b.vy = Math.abs(b.vy); sfxTick(); }
+          // Blocks
+          for (var i = G.blocks.length - 1; i >= 0; i--) {
+            var bl = G.blocks[i];
+            var nx = Math.max(bl.x, Math.min(b.x, bl.x + bl.w));
+            var ny = Math.max(bl.y, Math.min(b.y, bl.y + bl.h));
+            var ddx = b.x - nx, ddy = b.y - ny;
+            var d2 = ddx * ddx + ddy * ddy;
+            if (d2 < r * r) {
+              var d = Math.sqrt(d2);
+              var ox, oy;
+              if (d > 0.001) { ox = ddx / d; oy = ddy / d; }
+              else {
+                // Center inside the block: push out along smallest exit.
+                var left = b.x - bl.x, right = bl.x + bl.w - b.x;
+                var top = b.y - bl.y, bot = bl.y + bl.h - b.y;
+                var m = Math.min(left, right, top, bot);
+                ox = 0; oy = 0;
+                if (m === left) ox = -1; else if (m === right) ox = 1;
+                else if (m === top) oy = -1; else oy = 1;
+              }
+              var dot = b.vx * ox + b.vy * oy;
+              if (dot < 0) {
+                b.vx -= 2 * dot * ox;
+                b.vy -= 2 * dot * oy;
+              }
+              b.x = nx + ox * (r + 0.5);
+              b.y = ny + oy * (r + 0.5);
+              hitBlock(bl, i);
+              break;
+            }
+          }
+          if (G.state !== "fly") return;
+        }
+        // Lost below the screen
+        if (b.y - r > H + 24) {
+          G.state = "wait";
+          G.waitT = 0.55;
+        }
+      }
+
+      function update(dt) {
+        if (G.state === "aim" || G.state === "fly" || G.state === "wait") {
+          G.waveTime += dt;
+          var sp = descendSpeed() * dt;
+          var line = stringY();
+          for (var i = 0; i < G.blocks.length; i++) {
+            G.blocks[i].y += sp;
+            if (G.blocks[i].y + G.blocks[i].h >= line) { gameOver(); break; }
+          }
+        }
+        if (G.state === "fly") stepBall(dt);
+        if (G.state === "wait") {
+          G.waitT -= dt;
+          if (G.waitT <= 0) nockBall();
+        }
+        for (var j = G.particles.length - 1; j >= 0; j--) {
+          var p = G.particles[j];
+          p.t += dt;
+          if (p.t >= p.life) { G.particles.splice(j, 1); continue; }
+          p.vy += 620 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        }
+      }
+
+      // ---------- Drawing ----------
+      function rr(x, y, w, h, rad) {
+        rad = Math.min(rad, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function drawBlock(b) {
+        rr(b.x, b.y, b.w, b.h, 6);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+        if (b.maxHp === 2) {
+          // Tougher block: bright rim + center rivet diamond.
+          rr(b.x + 2.5, b.y + 2.5, b.w - 5, b.h - 5, 4);
+          ctx.strokeStyle = "rgba(255,255,255,.75)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          var cx = b.x + b.w / 2, cy = b.y + b.h / 2, s = 5;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - s); ctx.lineTo(cx + s, cy); ctx.lineTo(cx, cy + s); ctx.lineTo(cx - s, cy);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(255,255,255,.85)";
+          ctx.fill();
+          if (b.hp === 1) {
+            // Cracked after the first hit.
+            ctx.strokeStyle = "rgba(20,8,40,.65)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(b.x + b.w * 0.18, b.y + 3);
+            ctx.lineTo(b.x + b.w * 0.42, b.y + b.h * 0.45);
+            ctx.lineTo(b.x + b.w * 0.34, b.y + b.h - 4);
+            ctx.moveTo(b.x + b.w * 0.42, b.y + b.h * 0.45);
+            ctx.lineTo(b.x + b.w * 0.68, b.y + b.h * 0.6);
+            ctx.lineTo(b.x + b.w * 0.82, b.y + 3);
+            ctx.stroke();
+          }
+        }
+      }
+
+      function drawBow() {
+        var cx = bowCx(), cy = stringY(), half = bowHalf();
+        var tipL = { x: cx - half, y: cy - 6 };
+        var tipR = { x: cx + half, y: cy - 6 };
+        var notch = (G.state === "aim" && G.pulling)
+          ? { x: G.pullX, y: G.pullY }
+          : { x: cx, y: cy };
+        // String (behind the limbs at the tips, V to the notch when pulled)
+        ctx.strokeStyle = "#f5f0e6";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(tipL.x, tipL.y);
+        ctx.lineTo(notch.x, notch.y);
+        ctx.lineTo(tipR.x, tipR.y);
+        ctx.stroke();
+        // Limbs: one smooth arc bulging below the string.
+        ctx.strokeStyle = "#e0a458";
+        ctx.lineWidth = 9;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(tipL.x, tipL.y);
+        ctx.quadraticCurveTo(cx, cy + half * 0.62, tipR.x, tipR.y);
+        ctx.stroke();
+        ctx.strokeStyle = "#b57e35";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(tipL.x, tipL.y);
+        ctx.quadraticCurveTo(cx, cy + half * 0.62, tipR.x, tipR.y);
+        ctx.stroke();
+        // Grip
+        ctx.fillStyle = "#7a4a21";
+        rr(cx - 7, cy + half * 0.30 - 6, 14, 20, 5);
+        ctx.fill();
+      }
+
+      function drawAimGuide() {
+        var cx = bowCx(), cy = stringY();
+        var dx = cx - G.pullX, dy = cy - G.pullY;
+        var pull = Math.sqrt(Math.pow(G.pullX - cx, 2) + Math.pow(G.pullY - cy, 2));
+        if (pull < 26 || dy > -8) return;
+        var len = Math.sqrt(dx * dx + dy * dy);
+        var ux = dx / len, uy = dy / len;
+        var maxSin = Math.sin(62 * Math.PI / 180);
+        if (Math.abs(ux) > maxSin) {
+          ux = (ux < 0 ? -1 : 1) * maxSin;
+          uy = -Math.sqrt(1 - ux * ux);
+        }
+        var x = G.pullX, y = G.pullY;
+        var step = 17, total = 15;
+        ctx.fillStyle = "rgba(255,255,255,.8)";
+        for (var i = 1; i <= total; i++) {
+          x += ux * step; y += uy * step;
+          if (x < 6) { x = 6; ux = Math.abs(ux); }
+          if (x > W - 6) { x = W - 6; ux = -Math.abs(ux); }
+          if (y < 6) break;
+          ctx.globalAlpha = 0.75 * (1 - i / (total + 2));
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      function drawBall(x, y) {
+        var r = ballR();
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x - r * 0.32, y - r * 0.32, r * 0.34, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(37,19,71,.18)";
+        ctx.fill();
+      }
+
+      function draw() {
+        ctx.fillStyle = "#251347";
+        ctx.fillRect(0, 0, W, H);
+        if (G.state === "start") return;
+
+        for (var i = 0; i < G.blocks.length; i++) drawBlock(G.blocks[i]);
+
+        for (var j = 0; j < G.particles.length; j++) {
+          var p = G.particles[j];
+          ctx.globalAlpha = 1 - p.t / p.life;
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        drawBow();
+
+        if (G.state === "aim") {
+          if (G.pulling) drawAimGuide();
+          var bx = G.pulling ? G.pullX : bowCx();
+          var by = G.pulling ? G.pullY : stringY();
+          drawBall(bx, by);
+        } else if (G.state === "fly") {
+          drawBall(G.ball.x, G.ball.y);
+        }
+
+        if (G.state === "over") {
+          ctx.fillStyle = "rgba(18,8,38,.72)";
+          ctx.fillRect(0, 0, W, H);
+          ctx.fillStyle = "#ffffff";
+          ctx.textAlign = "center";
+          ctx.font = "800 34px ui-rounded, system-ui, sans-serif";
+          ctx.fillText("GAME OVER", W / 2, H * 0.42);
+          ctx.font = "600 16px ui-rounded, system-ui, sans-serif";
+          ctx.fillStyle = "rgba(255,255,255,.85)";
+          ctx.fillText("You reached wave " + G.wave, W / 2, H * 0.42 + 34);
+          ctx.fillText("Tap to restart", W / 2, H * 0.42 + 62);
+        }
+      }
+
+      // ---------- Main loop ----------
+      var lastT = 0;
+      function frame(ts) {
+        if (!lastT) lastT = ts;
+        var dt = Math.min((ts - lastT) / 1000, 0.033);
+        lastT = ts;
+        if (G.state !== "start") update(dt);
+        draw();
+        requestAnimationFrame(frame);
+      }
+
+      // ---------- Boot ----------
+      document.getElementById("startBtn").addEventListener("click", function () {
+        initAudio();
+        sfxThwack();
+        document.getElementById("startScreen").style.display = "none";
+        hudEl.style.display = "flex";
+        startGame();
+      });
+      window.addEventListener("resize", resize);
+      resize();
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
