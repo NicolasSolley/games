@@ -39,7 +39,7 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. When the last pin of a level sticks, it lands with a deeper stick sound and a soft chime, and the finished wheel holds for a beat while that sound rings out in full before the next level starts; hitting a stuck pin restarts at level 1. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every new run deals a completely fresh set of levels, so the same level number never plays the same way twice, and every level is dealt on a difficulty floor that climbs with its number — no level comes out empty for its depth. From one level to the next the wheel's pace is dealt fresh around a curve that climbs with the level number: some levels spin slow, some spin fast, though the pace never changes during a level. Now and then a level deals a big queue of pins, up around thirty to shoot, where the challenge is fitting them all in by placing them close together. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. The socket never sits on or over a pin that is already stuck: it is always placed in a clear gap between pins, and if a pin lands too close to it, it moves to the nearest clear gap, so there is always a fair shot at it. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel are its sections, and a numbered badge on each arc shows how many pins are left to break that section — not just the total left for the whole boss. A badge showing a check mark means that section is already broken. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. When the last pin of a level sticks, it lands with a deeper stick sound and a soft chime, and the finished wheel holds for a beat while that sound rings out in full before the next level starts; hitting a stuck pin restarts at level 1. Every level starts with at least one pin already stuck in the wheel as part of its difficulty — just one on level 1, climbing to around six on the deepest levels. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every new run deals a completely fresh set of levels, so the same level number never plays the same way twice, and every level is dealt on a difficulty floor that climbs with its number — no level comes out empty for its depth. From one level to the next the wheel's pace is dealt fresh around a curve that climbs with the level number: some levels spin slow, some spin fast, though the pace never changes during a level. Now and then a level deals a big queue of pins, up around thirty to shoot, where the challenge is fitting them all in by placing them close together. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. The socket never sits on or over a pin that is already stuck: it is always placed in a clear gap between pins, and if a pin lands too close to it, it moves to the nearest clear gap, so there is always a fair shot at it. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel are its sections, and a numbered badge on each arc shows how many pins are left to break that section — not just the total left for the whole boss. A badge showing a check mark means that section is already broken. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
 
 <script>
 (function () {
@@ -374,7 +374,12 @@
     function genLayout(n) {
       var r = mulberry32(((n * 40503 + 12345) ^ runSeed) >>> 0); // its own stream, separate from the theme's
       var ts = 6 + Math.floor((n - 1) * 0.35) + (n > 1 ? Math.floor(r() * 3) : 0);
-      var pr = Math.floor((n - 1) * 0.32) + (n > 2 ? Math.floor(r() * 2) : 0);
+      // Every level starts with pins ALREADY stuck in the wheel —
+      // at least one, always: level 1 deals exactly one, and the
+      // guaranteed count climbs with depth up to about six, with a
+      // small random extra deep in a run. Those pins are part of
+      // the level's difficulty from the very first shot.
+      var pr = Math.min(1 + Math.floor((n - 1) * 0.28), 6) + (n > 4 ? Math.floor(r() * 2) : 0);
       var base;
       if (n <= 20) base = 40 + (n - 1) * 2.35;
       else if (n <= 30) base = 84.6 + (n - 20) * 3;
@@ -429,7 +434,7 @@
         var minArc = 2 * Math.asin(Math.min(1, (2 * HEAD_R * 0.94 * csFit) / (2 * (56 + PIN_LEN))));
         var fitMax = Math.floor((Math.PI * 2) / minArc) - 2;
         if (total > fitMax) total = fitMax;
-        pr = Math.floor(r() * 4); // 0–3 already stuck — the crowd is the player's to place
+        pr = 1 + Math.floor(r() * 3); // 1–3 already stuck — even a crowd level starts with a pin in the wheel
         ts = total - pr;
       }
       return { toShoot: ts, pre: pr, speed: sp, dir: dr, crowd: crowd };
@@ -468,7 +473,7 @@
     // fit-checked when it was dealt, so it keeps the wider cap)
     var cap = boss ? 30 : (crowdLevel ? 30 : 23);
     while (pre + toShoot > cap && toShoot > 8) toShoot--;
-    while (pre + toShoot > cap && pre > 0) pre--;
+    while (pre + toShoot > cap && pre > 1) pre--; // the fit cap never strips a level of its last pre-placed pin
     // Steady speed for the whole level — no breathing, no mid-level
     // direction flips, and no speeding up as pins land. Difficulty
     // only steps up BETWEEN levels (higher base speed, more pins),
