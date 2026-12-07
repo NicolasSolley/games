@@ -1974,18 +1974,21 @@
         prevDotX = dot.x;
         var damp = Math.exp(-3.4 * dtS); // drift a little, then settle — soft and loose, not rigid
         shoveStepId++;
-        // ---- Shove response (angle-sensitive) ----
+        // ---- Shove response (steerable) ----
         // SET (never add) the velocity components the dot controls,
         // at most once per shape per step. Normal: 1.45x closing so
         // the shape outruns the dot instead of riding it. Lateral:
-        // deflection away from the side the dot approached on,
-        // SCALED by how off-centre the contact is — dead-centre
-        // goes straight, increasingly off-centre veers increasingly
-        // sideways — plus 0.6x the dot's tangential velocity and a
-        // spin-coupled drift, so a triangle that starts turning
-        // while still being pushed veers off the dot's path: you
-        // cannot bulldoze it in a straight line across the map
-        // unless you keep hitting it square.
+        // only a SMALL deflection away from the side the dot
+        // approached on, scaled by how off-centre the contact is,
+        // plus part of the dot's tangential velocity — and the
+        // spin imparted to a triangle is kept gentle, with the
+        // driven triangle easing back toward point-up while the
+        // push lasts (see the settle pass below). Pushing is a
+        // plough, not a pinball: a triangle the dot is driving
+        // travels mostly where the dot pushes it — straight up
+        // the path, carrying red circles with it — instead of
+        // spinning off sideways the moment contact is a few
+        // pixels off-centre.
         function applyDotShove(d, hit, dotCx, dotCy) {
           if (!hit || d._shoveStep === shoveStepId) return;
           d._shoveStep = shoveStepId;
@@ -2006,18 +2009,14 @@
           var spin = 0;
           if (d.kind === "tri") {
             var cross = leverX * dotVY - leverY * dotVX;
-            var spinLever = cross / (br * br) * 1.9;
-            var spinOff = -offNorm * closingEff / br * 1.15;
-            var baseSpin = dotTan * 0.006;
-            spin = clamp(spinLever + spinOff + baseSpin, -6.5, 6.5);
-            // Strong, visible turn DURING the push: a clearly
-            // off-centre hit must already be spinning hard while
-            // contact lasts, not only after it breaks free.
-            if (Math.abs(offNorm) > 0.32 && Math.abs(spin) < 1.9) spin = (spinOff !== 0 ? Math.sign(spinOff) : Math.sign(spin || 1)) * 1.9;
+            var spinLever = cross / (br * br) * 0.55;
+            var spinOff = -offNorm * closingEff / br * 0.3;
+            var baseSpin = dotTan * 0.002;
+            spin = clamp(spinLever + spinOff + baseSpin, -2.4, 2.4);
             d.vr = spin;
           }
           var vnT = 1.45 * closingEff;
-          var vtT = -offNorm * 1.35 * closingEff + 0.6 * dotTan + spin * br * 0.22;
+          var vtT = -offNorm * 0.4 * closingEff + 0.45 * dotTan + spin * br * 0.08;
           d.vx = nx * vnT + tx * vtT;
           d.vy = ny * vnT + ty * vtT;
           d._shoveT = 0.4;
@@ -2107,6 +2106,12 @@
             d.y += (d.vy || 0) * dtS;
             var dmp = inGrace ? Math.exp(-1.5 * dtS) : damp;
             d.vx *= dmp; d.vy *= dmp;
+            // While a shape is dot-driven, its SIDEWAYS drift
+            // bleeds off faster than its forward travel, so a
+            // pushed shape tracks the push direction — mostly
+            // straight up the path — instead of skating off at
+            // whatever angle the last contact gave it.
+            if (inGrace) d.vx *= Math.exp(-1.8 * dtS);
             if (Math.abs(d.vx) < 4) d.vx = 0;
             if (Math.abs(d.vy) < 4) d.vy = 0;
           }
@@ -2332,6 +2337,16 @@
             var target = Math.round((d.drot || 0) / Math.PI) * Math.PI;
             d.drot = (d.drot || 0) + (target - (d.drot || 0)) * 0.4;
             d.vr = 0;
+          } else if (d._shoveT > 0) {
+            // While the dot is actively driving this triangle it
+            // settles back toward point-up / point-down and its
+            // spin bleeds off fast, so it ploughs straight up the
+            // path — the wedge the player aims with — instead of
+            // tumbling away mid-push and taking the red circle it
+            // was shoving with it.
+            var target2 = Math.round((d.drot || 0) / Math.PI) * Math.PI;
+            d.drot = (d.drot || 0) + (target2 - (d.drot || 0)) * 0.3;
+            d.vr = (d.vr || 0) * 0.55;
           }
         }
 
