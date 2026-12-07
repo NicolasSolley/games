@@ -39,7 +39,7 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. Every pin you land makes the wheel spin faster, and later levels spin faster still. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1.</p>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. Every pin you land makes the wheel spin faster, and later levels spin faster still. Clearing a level bursts the stuck pins off in a confetti shower and starts the next one right away; hitting a stuck pin restarts at level 1. Every tenth level is a boss wheel: bigger, faster, and packed with pins. The colours change theme every few levels.</p>
 
 <script>
 (function () {
@@ -48,9 +48,9 @@
   // ---------- Fixed logical playfield (size-proof: same game at any screen size / zoom) ----------
   var LW = 400, LH = 720;
   var CX = 200, CY = 238;          // wheel centre (logical)
-  var WHEEL_R = 56;                // centre circle radius
   var PIN_LEN = 108;               // line length from wheel edge to pin head centre
-  var ORBIT_R = WHEEL_R + PIN_LEN; // pin head orbit radius = 164
+  var wheelR = 56;                 // centre circle radius (bigger on boss levels)
+  var orbitR = wheelR + PIN_LEN;   // pin head orbit radius
   var HEAD_R = 16;                 // pin head radius
   var QUEUE_X = 200;
   var QUEUE_TOP = 486;
@@ -58,9 +58,21 @@
   var FLY_TIME = 0.085;            // seconds for a shot to travel
   var MIN_CHORD = HEAD_R * 2 * 0.94; // collision distance between pin heads
 
-  var BG = '#EFEAD9';
-  var INK = '#111111';
+  // ---------- Themes (rotate every 3 levels; boss levels override the wheel) ----------
+  var THEMES = [
+    { name: 'paper', bg: '#EFEAD9', ink: '#111111', hud: '#8a8474', confetti: ['#111111', '#D63031', '#E1B12C', '#2E86DE', '#10AC84'] },
+    { name: 'neon',  bg: '#0D0D1A', ink: '#2DFFCE', hud: '#5f7a8c', confetti: ['#2DFFCE', '#FF2E88', '#FFE93D', '#4D7CFF', '#B44DFF'] },
+    { name: 'gold',  bg: '#FBF3DC', ink: '#9A6B00', hud: '#a68a4b', confetti: ['#D4A017', '#9A6B00', '#F2C94C', '#B3541E', '#FFF3C4'] },
+    { name: 'ice',   bg: '#E8F4FA', ink: '#1565C0', hud: '#6d93b8', confetti: ['#1565C0', '#4FC3F7', '#FFFFFF', '#00ACC1', '#283593'] }
+  ];
+  var BOSS_FILL = '#A31621';       // boss wheel colour, whatever the theme
+  var BOSS_RING = '#5E0B12';
+
+  var BG = THEMES[0].bg;
+  var INK = THEMES[0].ink;
   var RED = '#D63031';
+  var theme = THEMES[0];
+  var isBoss = false;
 
   var canvas = document.getElementById('game');
   var ctx = canvas.getContext('2d');
@@ -124,20 +136,30 @@
 
   // ---------- Level design ----------
   function levelConfig(L) {
+    var boss = (L % 10 === 0); // every 10th level is a boss wheel
     var toShoot = Math.min(6 + Math.floor((L - 1) * 0.6), 17);
     if (L > 10) toShoot = Math.min(toShoot + Math.floor((L - 10) * 0.5), 19);
     var pre = 0;
     if (L >= 3) pre = Math.min(2 + Math.floor((L - 3) * 0.55), 8);
     if (L > 12) pre = Math.min(pre + Math.floor((L - 12) * 0.4), 10);
-    // keep the wheel physically fittable
-    while (pre + toShoot > 23 && toShoot > 8) toShoot--;
-    while (pre + toShoot > 23 && pre > 0) pre--;
+    if (boss) {
+      // Boss battle: a bigger wheel already packed with pins, and more
+      // pins to land than a normal level at this depth.
+      pre = Math.min(pre + 6, 14);
+      toShoot = Math.min(toShoot + 4, 16);
+    }
+    // keep the wheel physically fittable (the boss wheel is bigger,
+    // so more pins fit around it)
+    var cap = boss ? 30 : 23;
+    while (pre + toShoot > cap && toShoot > 8) toShoot--;
+    while (pre + toShoot > cap && pre > 0) pre--;
     // Base speed: gentle early, steep late — levels 1-5 stay learnable,
     // then the curve bends up hard so later levels are a different game.
     var speedDeg;
     if (L <= 5) speedDeg = 44 + L * 5.5;
     else if (L <= 12) speedDeg = 71.5 + (L - 5) * 9;
     else speedDeg = Math.min(134.5 + (L - 12) * 7.5, 235);
+    if (boss) speedDeg *= 1.22; // boss wheels spin faster still
     var dir = (Math.floor((L - 1) / 3) % 2 === 0) ? 1 : -1; // flips every 3 levels
     if (L === 2) dir = 1;
     var vary = L >= 7;    // speed breathes in/out (earlier + stronger later)
@@ -150,7 +172,7 @@
     var stickRamp = 0.04 + Math.min((L - 1) * 0.005, 0.065);
     // Later levels also judge collisions a touch tighter.
     var chordScale = 1 + Math.min((L - 1) * 0.008, 0.16);
-    return { toShoot: toShoot, pre: pre, speed: speedDeg * Math.PI / 180, dir: dir, vary: vary, varyAmp: varyAmp, flip: flip, flipInterval: flipInterval, stickRamp: stickRamp, chordScale: chordScale };
+    return { boss: boss, toShoot: toShoot, pre: pre, speed: speedDeg * Math.PI / 180, dir: dir, vary: vary, varyAmp: varyAmp, flip: flip, flipInterval: flipInterval, stickRamp: stickRamp, chordScale: chordScale };
   }
 
   // ---------- Game state ----------
@@ -165,10 +187,67 @@
   var shake = 0;
   var flashRed = 0;
   var stuck = 0;           // pins landed this level — drives faster-every-stick
+  var particles = [];      // confetti + burst pin heads; survive the level change
+
+  // Confetti clear: every stuck pin bursts off the wheel and a shower of
+  // confetti goes up with it. Purely visual — the next level has already
+  // started underneath, so the celebration never costs the player time.
+  function burstConfetti() {
+    var cols = theme.confetti;
+    for (var i = 0; i < pins.length; i++) {
+      var a = pins[i].rel + rotation;
+      var px = CX + Math.cos(a) * orbitR;
+      var py = CY + Math.sin(a) * orbitR;
+      var sp = 130 + Math.random() * 190;
+      particles.push({
+        kind: 'pin', x: px, y: py,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60,
+        rot: a, vr: (Math.random() - 0.5) * 9,
+        num: pins[i].num, life: 0, ttl: 0.85 + Math.random() * 0.35
+      });
+    }
+    for (var k = 0; k < 46; k++) {
+      var ca = Math.random() * Math.PI * 2;
+      var cs = 60 + Math.random() * 300;
+      particles.push({
+        kind: 'rect', x: CX + (Math.random() - 0.5) * 40, y: CY + (Math.random() - 0.5) * 40,
+        vx: Math.cos(ca) * cs, vy: Math.sin(ca) * cs - 150,
+        rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 14,
+        w: 5 + Math.random() * 6, h: 3 + Math.random() * 4,
+        color: cols[k % cols.length], life: 0, ttl: 0.9 + Math.random() * 0.6
+      });
+    }
+    if (particles.length > 320) particles.splice(0, particles.length - 320);
+  }
+
+  function updateParticles(dt) {
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.life += dt;
+      if (p.life >= p.ttl) { particles.splice(i, 1); continue; }
+      p.vy += 520 * dt;                    // gravity
+      var drag = p.kind === 'rect' ? 0.55 : 0.25;
+      p.vx -= p.vx * drag * dt;
+      p.vy -= p.vy * (p.kind === 'rect' ? 0.35 : 0) * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+    }
+  }
 
   function setupLevel(L) {
     level = L;
     cfg = levelConfig(L);
+    // Theme rotates every 3 levels; boss levels keep the theme backdrop
+    // but get their own bigger, red wheel.
+    theme = THEMES[Math.floor((L - 1) / 3) % THEMES.length];
+    BG = theme.bg;
+    INK = theme.ink;
+    isBoss = !!cfg.boss;
+    wheelR = isBoss ? 74 : 56;
+    orbitR = wheelR + PIN_LEN;
+    document.body.style.background = BG;
+    hudBest.style.color = theme.hud;
     rotation = -Math.PI / 2;
     elapsed = 0;
     pins = [];
@@ -223,7 +302,7 @@
     var minChord = MIN_CHORD * cfg.chordScale;
     for (var i = 0; i < pins.length; i++) {
       var diff = Math.atan2(Math.sin(rel - pins[i].rel), Math.cos(rel - pins[i].rel));
-      var chord = 2 * ORBIT_R * Math.abs(Math.sin(diff / 2));
+      var chord = 2 * orbitR * Math.abs(Math.sin(diff / 2));
       if (chord < minChord) { hit = pins[i]; break; }
     }
     if (hit) {
@@ -238,9 +317,11 @@
     pins.push({ rel: rel, num: num, bad: false });
     stuck++;
     if (queue.length === 0) {
-      // Level clear: the next level starts in this same frame — no delay, no text.
+      // Level clear: the stuck pins burst off in a confetti shower, and
+      // the next level starts in this same frame — no delay, no text.
       if (level > best) { best = level; saveBest(); }
       sndClear();
+      burstConfetti();
       setupLevel(level + 1);
     } else {
       sndStick();
@@ -312,31 +393,51 @@
         var as = pins[s].rel + rotation;
         ctx.beginPath();
         ctx.strokeStyle = pins[s].bad ? RED : INK;
-        ctx.moveTo(CX + Math.cos(as) * WHEEL_R, CY + Math.sin(as) * WHEEL_R);
-        ctx.lineTo(CX + Math.cos(as) * ORBIT_R, CY + Math.sin(as) * ORBIT_R);
+        ctx.moveTo(CX + Math.cos(as) * wheelR, CY + Math.sin(as) * wheelR);
+        ctx.lineTo(CX + Math.cos(as) * orbitR, CY + Math.sin(as) * orbitR);
         ctx.stroke();
       }
       for (var j = 0; j < pins.length; j++) {
         var a2 = pins[j].rel + rotation;
-        drawPinHead(CX + Math.cos(a2) * ORBIT_R, CY + Math.sin(a2) * ORBIT_R, pins[j].num, pins[j].bad);
+        drawPinHead(CX + Math.cos(a2) * orbitR, CY + Math.sin(a2) * orbitR, pins[j].num, pins[j].bad);
       }
 
-      // centre circle
+      // centre circle — boss wheels are bigger, deep red, and ringed;
+      // no label text, the look alone says boss
+      if (isBoss) {
+        ctx.beginPath();
+        ctx.arc(CX, CY, wheelR + 9, 0, Math.PI * 2);
+        ctx.strokeStyle = BOSS_FILL;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+      }
       ctx.beginPath();
-      ctx.arc(CX, CY, WHEEL_R, 0, Math.PI * 2);
-      ctx.fillStyle = INK;
+      ctx.arc(CX, CY, wheelR, 0, Math.PI * 2);
+      ctx.fillStyle = isBoss ? BOSS_FILL : INK;
       ctx.fill();
-      ctx.fillStyle = '#fff';
+      if (isBoss) {
+        ctx.beginPath();
+        ctx.arc(CX, CY, wheelR - 7, 0, Math.PI * 2);
+        ctx.strokeStyle = BOSS_RING;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+      ctx.fillStyle = isBoss ? '#fff' : BG;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = '900 44px Arial, Helvetica, sans-serif';
-      ctx.fillText(String(level), CX, CY - 8);
-      ctx.font = '800 11px Arial, Helvetica, sans-serif';
-      ctx.fillText('L E V E L', CX, CY + 24);
+      ctx.font = '900 ' + (isBoss ? 52 : 44) + 'px Arial, Helvetica, sans-serif';
+      // Boss wheels carry no label text at all — the bigger size, deep
+      // red fill, and rings are the whole signal. The number sits
+      // centred on a boss wheel since there's no label under it.
+      ctx.fillText(String(level), CX, CY + (isBoss ? 1 : -8));
+      if (!isBoss) {
+        ctx.font = '800 11px Arial, Helvetica, sans-serif';
+        ctx.fillText('L E V E L', CX, CY + 24);
+      }
 
       // flying pin
       if (fly) {
-        var targetY = CY + ORBIT_R;
+        var targetY = CY + orbitR;
         var p = Math.min(fly.t / FLY_TIME, 1);
         var fy = fly.fromY + (targetY - fly.fromY) * p;
         drawPinHead(QUEUE_X, fy, fly.num, false);
@@ -351,6 +452,23 @@
         var qy = QUEUE_TOP + q * QUEUE_GAP;
         if (qy > LH + HEAD_R) break;
         drawPinHead(QUEUE_X, qy, show[q], false);
+      }
+
+      // confetti + burst pin heads from the last clear, fading as they fall
+      for (var pt = 0; pt < particles.length; pt++) {
+        var p = particles[pt];
+        var fade = 1 - p.life / p.ttl;
+        ctx.save();
+        ctx.globalAlpha = Math.max(fade, 0);
+        if (p.kind === 'pin') {
+          drawPinHead(p.x, p.y, p.num, false);
+        } else {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        }
+        ctx.restore();
       }
     }
 
@@ -376,6 +494,7 @@
       fly.t += dt;
       if (fly.t >= FLY_TIME) landPin();
     }
+    updateParticles(dt);
     if (shake > 0) shake = Math.max(0, shake - dt * 30);
     if (flashRed > 0) flashRed = Math.max(0, flashRed - dt * 1.6);
 
