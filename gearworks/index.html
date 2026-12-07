@@ -1,0 +1,1244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>Gearworks</title>
+    <style>
+      :root {
+        --font-display: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        --bg: #e9edf1;
+        --panel: #f4f6f8;
+        --ink: #1c2733;
+        --ink-dim: #5a6b7a;
+        --line: #c3ced8;
+        --accent: #b97f16;
+        --accent-ink: #7c550a;
+        --good: #1d9e57;
+        --bad: #d64545;
+        --shadow: 0 10px 30px rgba(28, 39, 51, .18);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #10141a;
+          --panel: #171d26;
+          --ink: #e8eef5;
+          --ink-dim: #93a5b8;
+          --line: #2b3646;
+          --accent: #e0a83c;
+          --accent-ink: #f0bc55;
+          --good: #3ecf7f;
+          --bad: #ff6b6b;
+          --shadow: 0 10px 30px rgba(0, 0, 0, .5);
+        }
+      }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body {
+        margin: 0; padding: 0; height: 100%; overflow: hidden;
+        position: fixed; inset: 0; width: 100%;
+        background: var(--bg); color: var(--ink);
+        font-family: var(--font-display);
+        overscroll-behavior: none; touch-action: none;
+      }
+      #app { position: absolute; inset: 0; }
+      canvas { position: absolute; inset: 0; display: block; touch-action: none; }
+
+      /* ---------- HUD ---------- */
+      #hud {
+        position: absolute; top: 0; left: 0; right: 0;
+        display: flex; align-items: flex-start; gap: 10px;
+        padding: calc(10px + env(safe-area-inset-top)) 12px 0 14px;
+        pointer-events: none; z-index: 5;
+      }
+      #hud .title-block { min-width: 0; flex: 1 1 auto; }
+      #level-kicker {
+        font-family: var(--font-mono); font-size: 11px; font-weight: 600;
+        letter-spacing: .14em; text-transform: uppercase; color: var(--accent-ink);
+        white-space: nowrap;
+      }
+      #level-name {
+        font-family: var(--font-display);
+        font-size: clamp(19px, 3.4vw, 27px); font-weight: 800; letter-spacing: -0.015em; line-height: 1.08;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      #level-goal {
+        font-size: clamp(12px, 2vw, 14px); color: var(--ink-dim); font-weight: 500;
+        margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      #best-level {
+        font-family: var(--font-mono); font-size: 10.5px; font-weight: 600;
+        letter-spacing: .14em; color: var(--ink-dim); margin-top: 3px; white-space: nowrap;
+      }
+      /* ---------- Toast (level tip) ---------- */
+      #toast {
+        position: absolute; left: 50%; bottom: calc(148px + env(safe-area-inset-bottom));
+        transform: translateX(-50%) translateY(8px);
+        max-width: min(92vw, 560px); text-align: center;
+        background: var(--panel); color: var(--ink);
+        border: 1.5px solid var(--line); border-radius: 14px;
+        padding: 10px 16px; font-size: 14.5px; font-weight: 600; line-height: 1.35;
+        box-shadow: var(--shadow); opacity: 0; pointer-events: none;
+        transition: opacity .35s ease, transform .35s ease; z-index: 6;
+      }
+      #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+      @media (max-width: 640px) {
+        #hud { padding-left: 10px; padding-right: 10px; gap: 6px; }
+        #level-kicker { font-size: 10px; letter-spacing: .08em; }
+        #level-name { font-size: 19px; }
+        #level-goal { display: none; }
+        #toast { bottom: calc(140px + env(safe-area-inset-bottom)); font-size: 13.5px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+
+      <div id="hud">
+        <div class="title-block">
+          <div id="level-kicker">Level 1 of 10</div>
+          <div id="level-name">First Turn</div>
+          <div id="level-goal">Get every copper gear turning.</div>
+          <div id="best-level" style="display:none"></div>
+        </div>
+      </div>
+
+      <div id="toast"></div>
+
+    </div>
+
+    <script>
+      "use strict";
+      /* ================================================================
+         GEARWORKS — a drag-and-mesh gear puzzle.
+         Drag loose gears from the tray onto pegs. A gear only turns when
+         it meshes with the chain driven by the brass motor gear. Get
+         every copper target gear turning to clear the level. Three
+         gears locked in a triangle jam the whole line.
+         ================================================================ */
+
+      // ---------- Virtual playfield (identical at any screen size) ----------
+      // Base layout is portrait, 740x1100. On taller/wider screens the
+      // virtual space grows so the game always fills the screen edge to
+      // edge; level coordinates live in base space, offset by
+      // (boardDX, boardDY).
+      var BASE_W = 740, BASE_H = 1100;
+      var VW = BASE_W, VH = BASE_H;
+      var boardDX = 0, boardDY = 0;
+      var TRAY_H = 116;
+      var trayY = 612;                 // recomputed by resize()
+      var TOL = 6;                     // meshing distance tolerance (virtual px)
+      var SNAP_DIST = 78;              // pointer-to-peg snap distance
+
+      var SIZES = {
+        S: { r: 34, teeth: 10, name: "Small" },
+        M: { r: 48, teeth: 14, name: "Medium" },
+        L: { r: 66, teeth: 18, name: "Large" }
+      };
+
+      // LEVELS_START
+      var LEVELS = [
+        {
+          name: "First Turn",
+          tip: "Drag the loose gear onto the peg above the brass motor gear so the chain reaches the copper gear.",
+          driver: { x: 370, y: 640, size: "M" },
+          pegs: [[370, 544], [466, 544]],
+          targets: [{ x: 370, y: 448, size: "M" }],
+          inv: { M: 1 },
+          sol: { 0: "M" }
+        },
+        {
+          name: "Pick Your Size",
+          tip: "Gear size matters — only the right size bridges the gap.",
+          driver: { x: 370, y: 700, size: "S" },
+          pegs: [[370, 618], [452, 618]],
+          targets: [{ x: 370, y: 536, size: "S" }],
+          inv: { M: 1, S: 1 },
+          sol: { 0: "M" }
+        },
+        {
+          name: "Around the Bend",
+          tip: "Chains can turn corners. Mesh gear to gear, step by step.",
+          driver: { x: 320, y: 780, size: "M" },
+          pegs: [[320, 684], [416, 684], [320, 588]],
+          targets: [{ x: 416, y: 588, size: "M" }],
+          inv: { M: 3 },
+          sol: { 0: "M", 1: "M" }
+        },
+        {
+          name: "The Big Wheel",
+          tip: "One big wheel can carry the drive a long way.",
+          driver: { x: 370, y: 760, size: "S" },
+          pegs: [[370, 660], [470, 660]],
+          targets: [{ x: 370, y: 528, size: "L" }],
+          inv: { L: 1, M: 1 },
+          sol: { 0: "L" }
+        },
+        {
+          name: "Twin Targets",
+          tip: "One chain can feed two targets — branch it.",
+          driver: { x: 370, y: 800, size: "M" },
+          pegs: [[370, 704], [370, 608]],
+          targets: [{ x: 370, y: 512, size: "M" }, { x: 466, y: 704, size: "M" }],
+          inv: { M: 2, S: 1 },
+          sol: { 0: "M", 1: "M" }
+        },
+        {
+          name: "Jam Trap",
+          tip: "Careful: three gears locked in a triangle jam the whole line. If it jams, pull one out.",
+          driver: { x: 340, y: 700, size: "M" },
+          pegs: [[340, 604], [423, 652]],
+          targets: [{ x: 340, y: 508, size: "M" }],
+          inv: { M: 2 },
+          sol: { 0: "M" }
+        },
+        {
+          name: "Long Haul",
+          tip: "Mix sizes to stretch the chain up the whole bench, then branch across at the top.",
+          driver: { x: 320, y: 760, size: "L" },
+          pegs: [[320, 646], [320, 564], [320, 464], [434, 382]],
+          targets: [{ x: 434, y: 464, size: "M" }, { x: 434, y: 314, size: "S" }],
+          inv: { M: 1, S: 2, L: 1 },
+          sol: { 0: "M", 1: "S", 2: "L", 3: "S" }
+        },
+        {
+          name: "Split Drive",
+          tip: "The big motor sits in the middle. Feed targets above, below, and to the side.",
+          driver: { x: 370, y: 520, size: "L" },
+          pegs: [[370, 406], [370, 310], [370, 620]],
+          targets: [{ x: 274, y: 406, size: "M" }, { x: 370, y: 228, size: "S" }, { x: 370, y: 720, size: "L" }],
+          inv: { M: 2, S: 1 },
+          sol: { 0: "M", 1: "M", 2: "S" }
+        },
+        {
+          name: "The Gauntlet",
+          tip: "Up, across, and up again. Watch the low peg near the chain — it's a jam waiting to happen.",
+          driver: { x: 280, y: 820, size: "M" },
+          pegs: [[280, 738], [380, 738], [380, 624], [462, 624], [436, 702]],
+          targets: [{ x: 462, y: 542, size: "M" }],
+          inv: { S: 2, L: 1, M: 2 },
+          sol: { 0: "S", 1: "L", 2: "M", 3: "S" }
+        },
+        {
+          name: "Grand Works",
+          tip: "Everything you've learned: a tower above the motor and two wings below it, all off one motor.",
+          driver: { x: 370, y: 520, size: "L" },
+          pegs: [[256, 520], [256, 602], [484, 520], [484, 602], [370, 388]],
+          targets: [{ x: 256, y: 702, size: "L" }, { x: 484, y: 702, size: "L" }, { x: 370, y: 274, size: "M" }],
+          inv: { M: 2, S: 2, L: 1 },
+          sol: { 0: "M", 1: "S", 2: "M", 3: "S", 4: "L" }
+        }
+      ];
+      // LEVELS_END
+
+      // ---------- Palette (follows system light/dark) ----------
+      var darkMQ = window.matchMedia("(prefers-color-scheme: dark)");
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var animNow = 0;
+      // Cached page background (the --bg custom property). Reading it
+      // via getComputedStyle forces a style recalculation, so it is
+      // read once here and re-read only when the theme changes
+      // (setPalette, via the darkMQ listener) or on resize — never
+      // inside the frame loop, which uses cachedBg directly.
+      // themeGen bumps on every palette swap so theme-keyed caches
+      // (gradients below) know when to rebuild.
+      var cachedBg = "#111";
+      var themeGen = 0;
+      function refreshBgCache() {
+        var v = "";
+        try { v = getComputedStyle(document.documentElement).getPropertyValue("--bg"); } catch (e) { v = ""; }
+        if (v) cachedBg = v;
+      }
+      refreshBgCache();
+      var PAL = {};
+      function setPalette() {
+        if (darkMQ.matches) {
+          PAL = {
+            boardTop: "#232e3d", boardBot: "#161d28", boardLine: "rgba(140,170,205,0.07)",
+            panelEdge: "#39485e", peg: "#0d1219", pegRing: "#5a718c", pegGlow: "#e0a83c",
+            trayTop: "#1b2431", trayBot: "#131a24", trayLine: "#2e3d52", slotRing: "#3c4f6a",
+            steel1: "#c7d2de", steel2: "#8496ab", steel3: "#54687f", steelEdge: "#2c3949",
+            hub: "#31435a", bolt: "#141c27",
+            brass1: "#f4cd6d", brass2: "#d9a441", brass3: "#9c711f", brassEdge: "#6d4e12",
+            copper1: "#f0a878", copper2: "#cf7340", copper3: "#96502a", copperEdge: "#5f3319",
+            lampOff: "#5a3423", lampOn: "#46e58c", good: "#3ecf7f", bad: "#ff6b6b",
+            warn: "#f0bc55", ghost: "rgba(240,188,85,0.9)", spark: "#ffd97a",
+            textDim: "#93a5b8"
+          };
+        } else {
+          PAL = {
+            boardTop: "#f7fafc", boardBot: "#dde5ec", boardLine: "rgba(60,90,130,0.08)",
+            panelEdge: "#aebdd0", peg: "#ffffff", pegRing: "#7d92ab", pegGlow: "#b97f16",
+            trayTop: "#eef3f7", trayBot: "#dde5ec", trayLine: "#bccadb", slotRing: "#a7bacd",
+            steel1: "#eef3f8", steel2: "#b3c2d2", steel3: "#7e93a9", steelEdge: "#54687f",
+            hub: "#8fa4bb", bolt: "#40536b",
+            brass1: "#f7d67c", brass2: "#dfa92f", brass3: "#a97a1c", brassEdge: "#77560f",
+            copper1: "#f4b183", copper2: "#d97c44", copper3: "#a35427", copperEdge: "#6e3a1a",
+            lampOff: "#8a5a40", lampOn: "#12b76a", good: "#1d9e57", bad: "#d64545",
+            warn: "#b97f16", ghost: "rgba(185,127,22,0.9)", spark: "#e8a812",
+            textDim: "#5a6b7a"
+          };
+        }
+        themeGen++;
+        refreshBgCache();
+      }
+      setPalette();
+      if (darkMQ.addEventListener) darkMQ.addEventListener("change", setPalette);
+
+      // ---------- Canvas setup ----------
+      var canvas = document.getElementById("game");
+      var ctx = canvas.getContext("2d");
+      var view = { scale: 1, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 };
+
+      function resize() {
+        var w = window.innerWidth, h = window.innerHeight;
+        view.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(w * view.dpr);
+        canvas.height = Math.round(h * view.dpr);
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
+        view.w = w; view.h = h;
+        // Grow the virtual space to match the screen's aspect so the
+        // playfield always reaches every edge — no bars, any window.
+        var aspect = w / Math.max(1, h);
+        if (aspect >= BASE_W / BASE_H) {
+          VH = BASE_H;
+          VW = Math.min(1680, Math.round(BASE_H * aspect));
+          boardDX = (VW - BASE_W) / 2; boardDY = 0;
+        } else {
+          VW = BASE_W;
+          VH = Math.min(1560, Math.round(BASE_W / aspect));
+          boardDX = 0; boardDY = Math.round((VH - BASE_H) * 0.40);
+        }
+        trayY = VH - TRAY_H - 12;
+        view.scale = Math.min(w / VW, h / VH);
+        view.ox = (w - VW * view.scale) / 2;
+        view.oy = (h - VH * view.scale) / 2;
+        refreshBgCache();
+      }
+      window.addEventListener("resize", resize);
+      window.addEventListener("orientationchange", resize);
+      resize();
+
+      function toVirtual(clientX, clientY) {
+        var rect = canvas.getBoundingClientRect();
+        return {
+          x: (clientX - rect.left - view.ox) / view.scale,
+          y: (clientY - rect.top - view.oy) / view.scale
+        };
+      }
+
+      // ---------- Audio (synthesized, no assets) ----------
+      var audioCtx = null;
+      function ensureAudio() {
+        if (!audioCtx) {
+          try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+        } else if (audioCtx.state === "closed") {
+          // OS closed the context while backgrounded: drop it and make a fresh one.
+          audioCtx = null;
+          try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          // A rejected resume is not an error (iOS may refuse while backgrounded):
+          // swallow it silently and retry on the next gesture or tab return.
+          try { var pr = audioCtx.resume(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) {}
+        }
+      }
+      // Quietly retry the resume when the tab comes back to the foreground.
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) ensureAudio(); });
+      window.addEventListener("pageshow", function () { ensureAudio(); });
+      function tone(freq, dur, type, vol, when, slideTo) {
+        if (!audioCtx) return;
+        var t0 = audioCtx.currentTime + (when || 0);
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type || "sine";
+        o.frequency.setValueAtTime(freq, t0);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(vol || 0.15, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t0); o.stop(t0 + dur + 0.05);
+      }
+      function noiseBurst(dur, vol, freq) {
+        if (!audioCtx) return;
+        var t0 = audioCtx.currentTime;
+        var len = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
+        var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        var d = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        var src = audioCtx.createBufferSource(); src.buffer = buf;
+        var f = audioCtx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = freq || 900;
+        var g = audioCtx.createGain(); g.gain.value = vol || 0.2;
+        src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+        src.start(t0);
+      }
+      // ---------- Haptics (no-op where vibration is unsupported) ----------
+      function buzz(pattern) {
+        try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+      }
+
+      var SFX = {
+        pickup: function () { tone(340, 0.06, "triangle", 0.10); },
+        place: function (size) {
+          if (size === "S") {
+            // Small gear: bright, high click — light and snappy.
+            noiseBurst(0.06, 0.20, 1250); tone(220, 0.09, "sine", 0.17, 0, 118); tone(1860, 0.05, "triangle", 0.07, 0.01);
+          } else if (size === "L") {
+            // Large gear: deeper, heavier thunk with extra low body.
+            noiseBurst(0.11, 0.30, 420); tone(92, 0.16, "sine", 0.28, 0, 48); tone(64, 0.15, "sine", 0.18, 0.01, 42); tone(680, 0.05, "triangle", 0.04, 0.01);
+          } else {
+            // Medium gear: the original mid click.
+            noiseBurst(0.09, 0.25, 700); tone(140, 0.12, "sine", 0.22, 0, 70); tone(1250, 0.05, "triangle", 0.06, 0.01);
+          }
+        },
+        remove: function () { tone(500, 0.07, "triangle", 0.10, 0, 240); },
+        engage: function (size, isFinalTarget) {
+          if (size === "S") {
+            // Small gear engaging: bright high chirp.
+            tone(1180, 0.08, "triangle", 0.08); tone(1760, 0.10, "triangle", 0.06, 0.05);
+          } else if (size === "L") {
+            // Large gear engaging: deeper, heavier engage with body.
+            tone(520, 0.10, "triangle", 0.10); tone(780, 0.12, "triangle", 0.07, 0.05); tone(260, 0.12, "sine", 0.10, 0, 170);
+          } else {
+            // Medium gear: the original mid engage.
+            tone(880, 0.08, "triangle", 0.08); tone(1320, 0.1, "triangle", 0.06, 0.05);
+          }
+          if (isFinalTarget) {
+            // Last target gear in the chain: a slightly brighter chime
+            // layered on top of the engage click, a beat before the win.
+            tone(1567.98, 0.14, "sine", 0.10, 0.06); tone(2093, 0.18, "sine", 0.09, 0.11);
+          }
+        },
+        jam: function () { tone(95, 0.3, "sawtooth", 0.16, 0, 60); noiseBurst(0.22, 0.12, 500); },
+        invalid: function () { tone(180, 0.09, "square", 0.06); },
+        win: function () { var n = [523.25, 659.25, 783.99, 1046.5]; for (var i = 0; i < n.length; i++) tone(n[i], 0.22, "triangle", 0.13, i * 0.09); },
+        click: function () { tone(660, 0.04, "triangle", 0.07); }
+      };
+
+      // ---------- Game state ----------
+      var state = {
+        level: 0,
+        placements: {},        // pegIndex -> sizeKey
+        completed: {},         // levelIndex -> true
+        won: false, winTimer: 0,
+        jam: false, jamPairs: [],
+        drivePower: 0,
+        shake: 0
+      };
+
+      // Runtime gear objects for the current level.
+      var driverGear = null, targetGears = [], placedGears = {}; // pegIndex -> gear obj
+      var allGears = []; // driver + targets + placed (rebuilt on change)
+
+      function makeGear(x, y, sizeKey, kind, pegIndex) {
+        var s = SIZES[sizeKey];
+        return {
+          x: x, y: y, size: sizeKey, r: s.r, teeth: s.teeth, kind: kind,
+          peg: (pegIndex === undefined ? -1 : pegIndex),
+          angle: Math.random() * Math.PI * 2,
+          spinning: false, dir: 1, wasSpinning: false
+        };
+      }
+
+      function loadLevel(idx, keepToast) {
+        state.level = idx;
+        state.placements = {};
+        state.won = false; state.winTimer = 0;
+        deadEndHintShown = false;
+        var L = LEVELS[idx];
+        driverGear = makeGear(L.driver.x, L.driver.y, L.driver.size, "driver");
+        driverGear.angle = 0; driverGear.spinning = true;
+        targetGears = L.targets.map(function (t) { return makeGear(t.x, t.y, t.size, "target"); });
+        placedGears = {};
+        recompute();
+        // HUD
+        document.getElementById("level-kicker").textContent = "Level " + (idx + 1) + " of " + LEVELS.length;
+        document.getElementById("level-name").textContent = L.name;
+        document.getElementById("level-goal").textContent =
+          "Get " + (L.targets.length > 1 ? "all " + L.targets.length + " copper gears" : "the copper gear") + " turning.";
+        updateBestDisplay();
+        if (!keepToast) showToast(L.tip);
+      }
+
+      function trayCounts() {
+        var L = LEVELS[state.level];
+        var counts = {};
+        for (var k in L.inv) counts[k] = L.inv[k];
+        for (var p in state.placements) counts[state.placements[p]]--;
+        return counts;
+      }
+
+      // Expand inventory into tray slots: [{size, used}] in stable order.
+      function traySlots() {
+        var L = LEVELS[state.level];
+        var counts = trayCounts();
+        var slots = [];
+        ["S", "M", "L"].forEach(function (k) {
+          var total = L.inv[k] || 0;
+          for (var i = 0; i < total; i++) slots.push({ size: k, used: i >= counts[k] });
+        });
+        return slots;
+      }
+
+      function traySlotPos(i, n) {
+        var spacing = Math.min(150, (BASE_W - 120) / Math.max(1, n));
+        var totalW = spacing * (n - 1);
+        return { x: VW / 2 - totalW / 2 + i * spacing, y: trayY + TRAY_H / 2 };
+      }
+
+      // ---------- Meshing / spin solver ----------
+      function meshes(a, b) {
+        var dx = a.x - b.x, dy = a.y - b.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        return Math.abs(d - (a.r + b.r)) <= TOL;
+      }
+      function overlaps(a, b) {
+        var dx = a.x - b.x, dy = a.y - b.y;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        return d < (a.r + b.r) - 16;
+      }
+
+      // Build hypothetical gear list: fixed gears + a placements map.
+      function buildGearList(placementsMap) {
+        var L = LEVELS[state.level];
+        var list = [driverGear].concat(targetGears);
+        for (var p in placementsMap) {
+          var peg = L.pegs[p];
+          list.push(makeGear(peg[0], peg[1], placementsMap[p], "placed", parseInt(p, 10)));
+        }
+        return list;
+      }
+
+      // BFS spin propagation. Returns {spinning:Set(idx), jam:bool, jamPairs:[]}
+      function solveSpin(list) {
+        var n = list.length;
+        var adj = [];
+        var i, j;
+        for (i = 0; i < n; i++) adj.push([]);
+        for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) {
+          if (meshes(list[i], list[j])) { adj[i].push(j); adj[j].push(i); }
+        }
+        var parity = new Array(n).fill(null);
+        parity[0] = 1;
+        var queue = [0], jam = false, jamPairs = [];
+        while (queue.length) {
+          var u = queue.shift();
+          for (var q = 0; q < adj[u].length; q++) {
+            var v = adj[u][q];
+            if (parity[v] === null) { parity[v] = -parity[u]; queue.push(v); }
+            else if (parity[v] !== -parity[u]) {
+              jam = true;
+              var key = Math.min(u, v) + "-" + Math.max(u, v);
+              if (!jamPairs.some(function (pr) { return pr.key === key; })) jamPairs.push({ a: u, b: v, key: key });
+            }
+          }
+        }
+        var spinning = new Set();
+        if (!jam) for (i = 0; i < n; i++) if (parity[i] !== null) spinning.add(i);
+        return { spinning: spinning, parity: parity, jam: jam, jamPairs: jamPairs, adj: adj };
+      }
+
+      function recompute() {
+        var L = LEVELS[state.level];
+        // Rebuild placed gear objects, preserving angles where possible.
+        var next = {};
+        for (var p in state.placements) {
+          var peg = L.pegs[p];
+          var old = placedGears[p];
+          var g = makeGear(peg[0], peg[1], state.placements[p], "placed", parseInt(p, 10));
+          if (old && old.size === g.size) g.angle = old.angle;
+          next[p] = g;
+        }
+        placedGears = next;
+        allGears = [driverGear].concat(targetGears);
+        for (var k in placedGears) allGears.push(placedGears[k]);
+
+        var wasJam = state.jam;
+        var res = solveSpin(allGears);
+        state.jam = res.jam;
+        state.jamPairs = res.jamPairs.map(function (pr) { return [allGears[pr.a], allGears[pr.b]]; });
+
+        var newlyEngagedGears = [];
+        allGears.forEach(function (g, i) {
+          var spin = res.spinning.has(i);
+          g.dir = res.parity[i] || 1;
+          if (spin && !g.wasSpinning) {
+            // Snap tooth phase against an already-spinning mesh neighbour.
+            for (var q = 0; q < res.adj[i].length; q++) {
+              var nb = allGears[res.adj[i][q]];
+              if (nb.wasSpinning || nb.kind === "driver") {
+                var phi = Math.atan2(g.y - nb.y, g.x - nb.x);
+                g.angle = -(nb.teeth / g.teeth) * nb.angle + (1 + nb.teeth / g.teeth) * phi + Math.PI / g.teeth;
+                break;
+              }
+            }
+            if (g.kind !== "driver") newlyEngagedGears.push(g);
+            if (g.kind !== "driver" && !reducedMotion) burst(g.x, g.y, 10, PAL.spark);
+          }
+          g.spinning = spin;
+          g.wasSpinning = spin;
+        });
+        if (state.jam && !wasJam) { SFX.jam(); state.shake = reducedMotion ? 0 : 9; }
+        else if (newlyEngagedGears.length) {
+          // Pitch the engage by the gear that just engaged — prefer a
+          // target gear when several engage at once, as it is the one
+          // the player is listening for.
+          var engageGear = newlyEngagedGears[0];
+          for (var ei = 0; ei < newlyEngagedGears.length; ei++) {
+            if (newlyEngagedGears[ei].kind === "target") { engageGear = newlyEngagedGears[ei]; break; }
+          }
+          var isFinalTarget = newlyEngagedGears.some(function (g) { return g.kind === "target"; }) &&
+            targetGears.length > 0 && targetGears.every(function (g) { return g.spinning; });
+          SFX.engage(engageGear.size, isFinalTarget);
+          buzz([25, 45, 25]); // a gear meshed and started a chain turning
+        }
+      }
+
+      function allTargetsSpinning() {
+        return targetGears.every(function (g) { return g.spinning; });
+      }
+
+      // ---------- Dead-end check ----------
+      // With the current placements fixed, can the remaining tray gears
+      // on the still-empty pegs still complete the level? Exhaustive
+      // search over the empty pegs using the game's exact mesh/jam
+      // solver (buildGearList + solveSpin). The space is tiny — a
+      // handful of pegs, three sizes — so this runs synchronously
+      // after every placement or removal.
+      function boardSolvable() {
+        var L = LEVELS[state.level];
+        var counts = trayCounts();
+        var emptyPegs = [];
+        var i;
+        for (i = 0; i < L.pegs.length; i++) {
+          if (state.placements[i] === undefined) emptyPegs.push(i);
+        }
+        var assign = {};
+        for (var p in state.placements) assign[p] = state.placements[p];
+        var sizes = ["S", "M", "L"];
+        // The solver only reads x/y/r, so hypothetical gears are shared
+        // lightweight stand-ins, one per peg per size — no allocation
+        // churn while searching.
+        var fixedList = [driverGear].concat(targetGears);
+        var protos = L.pegs.map(function (peg) {
+          var o = {};
+          for (var s = 0; s < sizes.length; s++) {
+            o[sizes[s]] = { x: peg[0], y: peg[1], r: SIZES[sizes[s]].r };
+          }
+          return o;
+        });
+
+        function wins() {
+          var list = fixedList.slice();
+          for (var p in assign) list.push(protos[p][assign[p]]);
+          var a, b;
+          // A gear dropped into another gear's space can never actually
+          // be placed (dropValidity rejects it), so such an assignment
+          // does not count as a way out.
+          for (a = 0; a < list.length; a++) for (b = a + 1; b < list.length; b++) {
+            if (overlaps(list[a], list[b])) return false;
+          }
+          var res = solveSpin(list);
+          if (res.jam) return false;
+          for (var t = 0; t < targetGears.length; t++) {
+            if (!res.spinning.has(1 + t)) return false;
+          }
+          return true;
+        }
+        function dfs(k) {
+          if (wins()) return true;
+          if (k >= emptyPegs.length) return false;
+          var peg = emptyPegs[k];
+          // Try filling the peg before leaving it empty: solutions use
+          // most pegs, so the winning branch is usually found fast.
+          for (var s = 0; s < sizes.length; s++) {
+            if (counts[sizes[s]] > 0) {
+              counts[sizes[s]]--;
+              assign[peg] = sizes[s];
+              if (dfs(k + 1)) return true;
+              delete assign[peg];
+              counts[sizes[s]]++;
+            }
+          }
+          return dfs(k + 1); // leave this peg empty
+        }
+        return dfs(0);
+      }
+
+      var deadEndHintShown = false;
+      function checkDeadEnd() {
+        if (state.won) return;
+        if (boardSolvable()) {
+          if (deadEndHintShown) { hideToast(); deadEndHintShown = false; }
+        } else {
+          deadEndHintShown = true;
+          showToast("That layout can't work — drag a gear back and try another spot.");
+        }
+      }
+
+      // ---------- Best level (persisted) ----------
+      var bestLevel = 0;
+      try { bestLevel = parseInt(localStorage.getItem("gearworks-best"), 10) || 0; } catch (e) { bestLevel = 0; }
+      function updateBestDisplay() {
+        var el = document.getElementById("best-level");
+        if (!el) return;
+        if (bestLevel > 0) { el.textContent = "BEST LEVEL " + bestLevel; el.style.display = ""; }
+        else el.style.display = "none";
+      }
+      function recordBest(reached) {
+        if (reached > bestLevel) {
+          bestLevel = reached;
+          try { localStorage.setItem("gearworks-best", String(bestLevel)); } catch (e) {}
+        }
+        updateBestDisplay();
+      }
+
+      // ---------- Particles ----------
+      var particles = [];
+      function burst(x, y, n, color) {
+        for (var i = 0; i < n; i++) {
+          var a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 130;
+          particles.push({
+            x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30,
+            life: 0.5 + Math.random() * 0.4, t: 0, color: color, r: 1.5 + Math.random() * 2.2
+          });
+        }
+      }
+      function winBurst() {
+        targetGears.forEach(function (g) { burst(g.x, g.y, 26, PAL.lampOn); burst(g.x, g.y, 14, PAL.spark); });
+      }
+
+      // ---------- Toast ----------
+      var toastTimer = 0;
+      function showToast(msg) {
+        var el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove("show"); }, 4600);
+      }
+      function hideToast() { document.getElementById("toast").classList.remove("show"); }
+
+      // ---------- Drawing ----------
+      // A gear outline depends only on radius + tooth count (three
+      // sizes exist), so each outline is built once as a Path2D and
+      // reused every frame instead of re-walking every tooth.
+      var gearPathCache = {};
+      function gearPath(c, r, teeth) {
+        var key = r + ":" + teeth;
+        var hit = gearPathCache[key];
+        if (hit) return hit;
+        var toothH = Math.max(5, r * 0.17);
+        var rTip = r + toothH * 0.55, rRoot = r - toothH * 0.45;
+        var step = (Math.PI * 2) / teeth;
+        var path = new Path2D();
+        for (var i = 0; i < teeth; i++) {
+          var a = i * step;
+          var pts = [
+            [rRoot, a], [rTip, a + step * 0.22], [rTip, a + step * 0.52], [rRoot, a + step * 0.74]
+          ];
+          for (var q = 0; q < pts.length; q++) {
+            var px = Math.cos(pts[q][1]) * pts[q][0], py = Math.sin(pts[q][1]) * pts[q][0];
+            if (i === 0 && q === 0) path.moveTo(px, py); else path.lineTo(px, py);
+          }
+        }
+        path.closePath();
+        hit = { path: path, rTip: rTip, rRoot: rRoot };
+        gearPathCache[key] = hit;
+        return hit;
+      }
+
+      // Gradients that depend only on the theme and a size/length are
+      // built once and reused across frames; themeGen (bumped by
+      // setPalette on every theme swap) invalidates stale entries.
+      var gradCache = {};
+      function cachedGradient(key, make) {
+        var hit = gradCache[key];
+        if (hit && hit.gen === themeGen) return hit.grad;
+        var grad = make();
+        gradCache[key] = { gen: themeGen, grad: grad };
+        return grad;
+      }
+
+      function drawGear(c, g, opts) {
+        opts = opts || {};
+        var scale = opts.scale || 1;
+        var alpha = (opts.alpha === undefined ? 1 : opts.alpha);
+        c.save();
+        c.translate(g.x, g.y);
+        c.scale(scale, scale);
+        c.globalAlpha = alpha;
+        // Soft warm glow pulse around any gear that is currently turning —
+        // strongest on the brass driver, gentler on targets and placed gears.
+        // Static (no pulse) when the user prefers reduced motion.
+        if (g.spinning) {
+          var isDriverGlow = g.kind === "driver";
+          var pulse = reducedMotion ? 1 : (0.84 + 0.16 * Math.sin(animNow * 0.004 + (g.x + g.y) * 0.012));
+          var glowR = (g.r + 16) * (isDriverGlow ? 1.62 : 1.38) * pulse;
+          var glowA = (isDriverGlow ? 0.52 : 0.34) * pulse;
+          var gg = c.createRadialGradient(0, 0, g.r * 0.35, 0, 0, glowR);
+          gg.addColorStop(0, "rgba(255,198,64," + glowA.toFixed(3) + ")");
+          gg.addColorStop(0.55, "rgba(255,172,42," + (glowA * 0.52).toFixed(3) + ")");
+          gg.addColorStop(1, "rgba(255,172,42,0)");
+          c.save();
+          c.fillStyle = gg;
+          c.beginPath(); c.arc(0, 0, glowR, 0, Math.PI * 2); c.fill();
+          c.restore();
+        }
+        if (opts.shadow) {
+          c.save();
+          c.translate(3, 6); c.globalAlpha = alpha * 0.25;
+          c.fillStyle = "#000"; c.fill(gearPath(c, g.r, g.teeth).path);
+          c.restore();
+        }
+        c.rotate(g.angle);
+        var cols;
+        if (g.kind === "driver") cols = [PAL.brass1, PAL.brass2, PAL.brass3, PAL.brassEdge];
+        else if (g.kind === "target") cols = [PAL.copper1, PAL.copper2, PAL.copper3, PAL.copperEdge];
+        else cols = [PAL.steel1, PAL.steel2, PAL.steel3, PAL.steelEdge];
+
+        var dims = gearPath(c, g.r, g.teeth);
+        var grad = cachedGradient("body:" + g.kind + ":" + g.size, function () {
+          var gr = c.createRadialGradient(-g.r * 0.3, -g.r * 0.3, g.r * 0.1, 0, 0, dims.rTip);
+          gr.addColorStop(0, cols[0]); gr.addColorStop(0.65, cols[1]); gr.addColorStop(1, cols[2]);
+          return gr;
+        });
+        c.fillStyle = grad; c.fill(dims.path);
+        c.lineWidth = 1.6; c.strokeStyle = cols[3]; c.stroke(dims.path);
+
+        // Rim
+        c.beginPath(); c.arc(0, 0, dims.rRoot - 2, 0, Math.PI * 2);
+        c.lineWidth = 2; c.strokeStyle = cols[3]; c.globalAlpha = alpha * 0.55; c.stroke();
+        c.globalAlpha = alpha;
+
+        // Spokes: punched holes (skipped on the smallest gear)
+        var hubR = Math.max(9, g.r * 0.24);
+        if (g.r >= 40) {
+          var spokes = g.teeth >= 16 ? 6 : 5;
+          var ringR = (dims.rRoot + hubR) / 2 + 2, holeR = (dims.rRoot - hubR) * 0.26;
+          c.fillStyle = cols[2];
+          for (var i = 0; i < spokes; i++) {
+            var a = (i / spokes) * Math.PI * 2;
+            c.beginPath(); c.arc(Math.cos(a) * ringR, Math.sin(a) * ringR, holeR, 0, Math.PI * 2); c.fill();
+          }
+        } else {
+          c.beginPath(); c.arc(0, 0, dims.rRoot - 5, 0, Math.PI * 2);
+          c.lineWidth = 3; c.strokeStyle = cols[2]; c.stroke();
+        }
+
+        // Hub + bolt
+        c.beginPath(); c.arc(0, 0, hubR, 0, Math.PI * 2);
+        var hg = cachedGradient("hub:" + g.kind + ":" + g.size, function () {
+          var gr = c.createRadialGradient(-hubR * 0.3, -hubR * 0.3, 1, 0, 0, hubR);
+          gr.addColorStop(0, cols[0]); gr.addColorStop(1, cols[2]);
+          return gr;
+        });
+        c.fillStyle = hg; c.fill();
+        c.lineWidth = 1.5; c.strokeStyle = cols[3]; c.stroke();
+        c.beginPath(); c.arc(0, 0, Math.max(3.4, hubR * 0.36), 0, Math.PI * 2);
+        c.fillStyle = PAL.bolt; c.fill();
+
+        // Sheen
+        c.beginPath(); c.arc(0, 0, dims.rRoot - 3, Math.PI * 1.05, Math.PI * 1.55);
+        c.lineWidth = 3; c.strokeStyle = "rgba(255,255,255,0.20)"; c.stroke();
+        c.restore();
+
+        // Target lamp / driver bolt are drawn unrotated
+        if (g.kind === "target") {
+          c.save(); c.translate(g.x, g.y); c.globalAlpha = alpha;
+          var lampR = Math.max(4.5, g.r * 0.13);
+          var lx = Math.cos(-Math.PI / 2) * (g.r * 0.62), ly = Math.sin(-Math.PI / 2) * (g.r * 0.62);
+          if (g.spinning) {
+            // Brighter, more golden lamp once the target is actually
+            // spinning: a large warm halo with a pulsing bright core.
+            var lampPulse = reducedMotion ? 1 : (0.86 + 0.14 * Math.sin(animNow * 0.005 + g.x * 0.02));
+            var haloR = lampR * 5.2 * lampPulse;
+            var glow = c.createRadialGradient(lx, ly, 0, lx, ly, haloR);
+            glow.addColorStop(0, "rgba(255,214,80,0.92)");
+            glow.addColorStop(0.28, "rgba(255,186,48,0.55)");
+            glow.addColorStop(1, "rgba(255,170,32,0)");
+            c.fillStyle = glow; c.beginPath(); c.arc(lx, ly, haloR, 0, Math.PI * 2); c.fill();
+          }
+          c.beginPath(); c.arc(lx, ly, lampR, 0, Math.PI * 2);
+          c.fillStyle = g.spinning ? "#ffcf2e" : PAL.lampOff; c.fill();
+          c.lineWidth = 1.6; c.strokeStyle = PAL.copperEdge; c.stroke();
+          if (g.spinning) {
+            c.beginPath(); c.arc(lx - lampR * 0.28, ly - lampR * 0.28, lampR * 0.38, 0, Math.PI * 2);
+            c.fillStyle = "rgba(255,246,200,0.95)"; c.fill();
+          }
+          c.restore();
+        }
+        if (g.kind === "driver") {
+          c.save(); c.translate(g.x, g.y); c.globalAlpha = alpha;
+          c.beginPath();
+          var s = g.r * 0.30;
+          c.moveTo(s * 0.18, -s); c.lineTo(-s * 0.52, s * 0.14); c.lineTo(-s * 0.02, s * 0.14);
+          c.lineTo(-s * 0.18, s); c.lineTo(s * 0.52, -s * 0.14); c.lineTo(s * 0.02, -s * 0.14);
+          c.closePath();
+          c.fillStyle = PAL.bolt; c.globalAlpha = alpha * 0.78; c.fill();
+          c.restore();
+        }
+      }
+
+      function drawBoard(now) {
+        var panelBottom = trayY - 12;
+        // Board panel
+        var bg = cachedGradient("board:" + panelBottom, function () {
+          var gr = ctx.createLinearGradient(0, 0, 0, panelBottom);
+          gr.addColorStop(0, PAL.boardTop); gr.addColorStop(1, PAL.boardBot);
+          return gr;
+        });
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, VW, panelBottom);
+        // Blueprint grid
+        ctx.strokeStyle = PAL.boardLine; ctx.lineWidth = 1; ctx.beginPath();
+        for (var gx = 0; gx <= VW; gx += 40) { ctx.moveTo(gx + 0.5, 0); ctx.lineTo(gx + 0.5, panelBottom); }
+        for (var gy = 0; gy <= panelBottom; gy += 40) { ctx.moveTo(0, gy + 0.5); ctx.lineTo(VW, gy + 0.5); }
+        ctx.stroke();
+        // Below-board surround
+        ctx.fillStyle = PAL.trayBot; ctx.fillRect(0, panelBottom, VW, VH - panelBottom);
+      }
+
+      function drawTray(now) {
+        var x0 = 26, x1 = VW - 26, y0 = trayY, y1 = trayY + TRAY_H;
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 18);
+        var tg = cachedGradient("tray:" + y0 + ":" + y1, function () {
+          var gr = ctx.createLinearGradient(0, y0, 0, y1);
+          gr.addColorStop(0, PAL.trayTop); gr.addColorStop(1, PAL.trayBot);
+          return gr;
+        });
+        ctx.fillStyle = tg; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = PAL.trayLine; ctx.stroke();
+        ctx.fillStyle = PAL.textDim;
+        ctx.font = "600 11px ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+        ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+        ctx.fillText("PARTS TRAY — DRAG A GEAR ONTO A PEG", x0 + 16, y0 + 20);
+        ctx.restore();
+
+        var slots = traySlots();
+        slots.forEach(function (slot, i) {
+          var p = traySlotPos(i, slots.length);
+          ctx.save();
+          ctx.beginPath(); ctx.arc(p.x, p.y + 6, SIZES[slot.size].r * 0.74 + 7, 0, Math.PI * 2);
+          ctx.strokeStyle = PAL.slotRing; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]); ctx.stroke();
+          ctx.setLineDash([]);
+          if (!slot.used && !(drag && drag.fromTray === i)) {
+            var ghost = { x: p.x, y: p.y + 6, size: slot.size, r: SIZES[slot.size].r, teeth: SIZES[slot.size].teeth, kind: "placed", angle: slotAngles[slot.size] || 0 };
+            drawGear(ctx, ghost, { scale: 0.74 });
+          } else if (slot.used) {
+            ctx.fillStyle = PAL.textDim; ctx.globalAlpha = 0.5;
+            ctx.font = "600 10px ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace"; ctx.textAlign = "center";
+            ctx.fillText("ON BOARD", p.x, p.y + 10);
+            ctx.globalAlpha = 1;
+          }
+          ctx.restore();
+        });
+      }
+      var slotAngles = { S: 0.4, M: 1.1, L: 2.0 };
+
+      function drawPegs(now) {
+        var L = LEVELS[state.level];
+        L.pegs.forEach(function (peg, i) {
+          var occupied = state.placements[i] !== undefined;
+          ctx.save();
+          ctx.beginPath(); ctx.arc(peg[0], peg[1], 10, 0, Math.PI * 2);
+          ctx.fillStyle = PAL.peg; ctx.fill();
+          ctx.lineWidth = 2; ctx.strokeStyle = PAL.pegRing; ctx.stroke();
+          ctx.beginPath(); ctx.arc(peg[0], peg[1], 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = PAL.pegRing; ctx.fill();
+          if (!occupied && drag) {
+            var d = Math.hypot(drag.x - peg[0], drag.y - peg[1]);
+            if (d <= SNAP_DIST + 30) {
+              var isHover = (hoverPeg() === i);
+              ctx.beginPath(); ctx.arc(peg[0], peg[1], SIZES[drag.size].r + 10, 0, Math.PI * 2);
+              ctx.strokeStyle = isHover ? dragValidityColor() : PAL.pegRing;
+              ctx.globalAlpha = isHover ? 0.95 : 0.4;
+              ctx.lineWidth = isHover ? 3 : 1.5;
+              ctx.setLineDash([7, 6]); ctx.stroke(); ctx.setLineDash([]);
+            }
+          }
+          ctx.restore();
+        });
+      }
+
+      // ---------- Drag & drop ----------
+      var drag = null; // {size, fromPeg(-1=tray), fromTray(slotIdx), x, y, pointerId, downAt, downX, downY}
+      var lastTap = { peg: -1, at: 0 };
+
+      function hoverPeg() {
+        if (!drag) return -1;
+        var L = LEVELS[state.level];
+        var best = -1, bestD = SNAP_DIST;
+        L.pegs.forEach(function (peg, i) {
+          if (state.placements[i] !== undefined && i !== drag.fromPeg) return;
+          var d = Math.hypot(drag.x - peg[0], drag.y - peg[1]);
+          if (d < bestD) { bestD = d; best = i; }
+        });
+        return best;
+      }
+
+      // Validity of dropping the dragged gear on peg i: "ok" | "idle" | "jam" | "overlap"
+      function dropValidity(pegIdx) {
+        if (pegIdx < 0) return "none";
+        var L = LEVELS[state.level];
+        var test = {};
+        for (var p in state.placements) if (parseInt(p, 10) !== drag.fromPeg) test[p] = state.placements[p];
+        test[pegIdx] = drag.size;
+        var list = buildGearList(test);
+        var placed = list[list.length - 1];
+        for (var i = 0; i < list.length - 1; i++) if (overlaps(placed, list[i])) return "overlap";
+        var res = solveSpin(list);
+        if (res.jam) return "jam";
+        var idx = list.length - 1;
+        return res.spinning.has(idx) ? "ok" : "idle";
+      }
+      function dragValidityColor() {
+        var v = dropValidity(hoverPeg());
+        if (v === "ok") return PAL.good;
+        if (v === "jam" || v === "overlap") return PAL.bad;
+        return PAL.warn;
+      }
+
+      function drawDrag(now) {
+        if (!drag) return;
+        var hp = hoverPeg();
+        var ghost = { x: drag.x, y: drag.y, size: drag.size, r: SIZES[drag.size].r, teeth: SIZES[drag.size].teeth, kind: "placed", angle: dragAngle };
+        // Mesh preview lines
+        if (hp >= 0) {
+          var peg = LEVELS[state.level].pegs[hp];
+          ghost.x = peg[0]; ghost.y = peg[1];
+          ctx.save();
+          ctx.strokeStyle = dragValidityColor(); ctx.lineWidth = 2.5; ctx.setLineDash([6, 6]);
+          allGears.forEach(function (g) {
+            if (drag.fromPeg >= 0 && g.peg === drag.fromPeg) return;
+            if (meshes(ghost, g)) { ctx.beginPath(); ctx.moveTo(ghost.x, ghost.y); ctx.lineTo(g.x, g.y); ctx.stroke(); }
+          });
+          ctx.restore();
+        }
+        drawGear(ctx, ghost, { scale: 1.04, shadow: true, alpha: 0.96 });
+        // Validity ring
+        ctx.save();
+        ctx.beginPath(); ctx.arc(ghost.x, ghost.y, ghost.r + 13, 0, Math.PI * 2);
+        ctx.strokeStyle = hp >= 0 ? dragValidityColor() : PAL.pegRing;
+        ctx.globalAlpha = 0.75; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.restore();
+      }
+      var dragAngle = 0.7;
+
+      function pointerPos(e) { return toVirtual(e.clientX, e.clientY); }
+      // Board-space position (level coordinates) for a pointer event.
+      function boardPos(e) {
+        var p = pointerPos(e);
+        return { x: p.x - boardDX, y: p.y - boardDY, rawY: p.y };
+      }
+
+      canvas.addEventListener("pointerdown", function (e) {
+        // One finger at a time: a second pointer must never steal,
+        // replace, or cancel a drag already in flight — the gear being
+        // dragged was already removed from the board when its drag
+        // started, so overwriting `drag` would make it vanish and
+        // softlock the level.
+        if (drag) return;
+        ensureAudio();
+        hideToast();
+        var bp = boardPos(e);
+        var p = { x: bp.x, y: bp.y };
+        if (state.won) return;
+        // Placed gear? Pick the NEAREST occupied peg whose gear covers
+        // the tap — with close pegs, the first match in peg order can
+        // be the farther gear.
+        var L = LEVELS[state.level];
+        var hitPeg = -1, hitPegD = Infinity;
+        for (var i = 0; i < L.pegs.length; i++) {
+          if (state.placements[i] === undefined) continue;
+          var peg = L.pegs[i];
+          var pd = Math.hypot(p.x - peg[0], p.y - peg[1]);
+          if (pd <= SIZES[state.placements[i]].r + 12 && pd < hitPegD) { hitPegD = pd; hitPeg = i; }
+        }
+        if (hitPeg >= 0) {
+          // Double-tap a placed gear: send it back to the tray.
+          var nowMs = performance.now();
+          if (lastTap.peg === hitPeg && nowMs - lastTap.at < 350) {
+            delete state.placements[hitPeg];
+            recompute(); SFX.remove();
+            checkDeadEnd();
+            lastTap.peg = -1;
+            return;
+          }
+          lastTap = { peg: hitPeg, at: nowMs };
+          drag = { size: state.placements[hitPeg], fromPeg: hitPeg, fromTray: -1, x: p.x, y: p.y, pointerId: e.pointerId };
+          delete state.placements[hitPeg];
+          recompute();
+          SFX.pickup();
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+          e.preventDefault();
+          return;
+        }
+        // Tray slot? (raw virtual space — the tray is not board-offset)
+        var rp = pointerPos(e);
+        if (rp.y >= trayY - 6) {
+          var slots = traySlots();
+          var hitSlot = -1, hitSlotD = Infinity;
+          for (var s = 0; s < slots.length; s++) {
+            if (slots[s].used) continue;
+            var sp = traySlotPos(s, slots.length);
+            var sd = Math.hypot(rp.x - sp.x, rp.y - (sp.y + 6));
+            if (sd <= SIZES[slots[s].size].r * 0.74 + 14 && sd < hitSlotD) { hitSlotD = sd; hitSlot = s; }
+          }
+          if (hitSlot >= 0) {
+            drag = { size: slots[hitSlot].size, fromPeg: -1, fromTray: hitSlot, x: p.x, y: p.y, pointerId: e.pointerId };
+            SFX.pickup();
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+            e.preventDefault();
+            return;
+          }
+        }
+      });
+
+      canvas.addEventListener("pointermove", function (e) {
+        if (!drag || e.pointerId !== drag.pointerId) return;
+        var bp = boardPos(e);
+        drag.x = bp.x; drag.y = bp.y;
+        e.preventDefault();
+      });
+
+      function endDrag(e, cancelled) {
+        if (!drag || (e && e.pointerId !== drag.pointerId)) return;
+        var d = drag; drag = null;
+        if (cancelled) {
+          if (d.fromPeg >= 0) { state.placements[d.fromPeg] = d.size; recompute(); }
+          checkDeadEnd();
+          return;
+        }
+        var p = pointerPos(e);
+        // Dropped on the tray: return the gear.
+        if (p.y >= trayY - 4) {
+          if (d.fromPeg >= 0) { recompute(); SFX.remove(); }
+          checkDeadEnd();
+          return;
+        }
+        // Need a fresh drag object to evaluate the drop.
+        drag = d;
+        var hp = hoverPeg();
+        var validity = dropValidity(hp);
+        drag = null;
+        if (hp >= 0 && validity !== "overlap") {
+          state.placements[hp] = d.size;
+          buzz(15); // light snap onto the peg; a mesh in recompute() supersedes it with the double-buzz
+          recompute();
+          SFX.place(d.size);
+          if (!reducedMotion) burst(LEVELS[state.level].pegs[hp][0], LEVELS[state.level].pegs[hp][1], 6, PAL.spark);
+        } else {
+          if (hp >= 0 && validity === "overlap") SFX.invalid();
+          if (d.fromPeg >= 0) { state.placements[d.fromPeg] = d.size; recompute(); }
+        }
+        checkDeadEnd();
+      }
+      canvas.addEventListener("pointerup", function (e) { endDrag(e, false); });
+      canvas.addEventListener("pointercancel", function (e) { endDrag(e, true); });
+
+      // ---------- Main loop ----------
+      var lastT = 0;
+      function frame(now) {
+        requestAnimationFrame(frame);
+        animNow = now || 0;
+        var dt = Math.min(0.05, (now - lastT) / 1000 || 0.016);
+        lastT = now;
+
+        // Drive power eases toward 1 (or 0 when jammed) so gears spin up/down smoothly.
+        var target = state.jam ? 0 : 1;
+        state.drivePower += (target - state.drivePower) * Math.min(1, dt * 5);
+        if (Math.abs(target - state.drivePower) < 0.002) state.drivePower = target;
+        var omega = 1.5 * state.drivePower; // driver rad/s
+        var dTeeth = driverGear.teeth;
+        allGears.forEach(function (g) {
+          if (g.spinning || g.kind === "driver") {
+            if (!(state.jam)) g.angle += omega * (dTeeth / g.teeth) * g.dir * dt;
+          }
+        });
+        if (state.shake > 0.2) state.shake *= Math.pow(0.001, dt); else state.shake = 0;
+
+        // Win check: all targets turning, sustained 0.3s so a one-frame
+        // accidental mesh cannot win. On a confirmed win the next level
+        // loads in this same frame — no card, no waiting. Spark
+        // particles are not cleared by loadLevel, so the win burst
+        // plays on over the fresh level.
+        if (!state.won && !state.jam && allTargetsSpinning() && Object.keys(state.placements).length > 0) {
+          state.winTimer += dt;
+          if (state.winTimer > 0.3) {
+            state.completed[state.level] = true;
+            SFX.win();
+            buzz([30, 55, 30, 55, 30]); // level clear: short triple-buzz
+            if (!reducedMotion) winBurst();
+            recordBest(state.level + 2 <= LEVELS.length ? state.level + 2 : LEVELS.length);
+            loadLevel(state.level < LEVELS.length - 1 ? state.level + 1 : 0);
+          }
+        } else if (!allTargetsSpinning()) {
+          state.winTimer = 0;
+        }
+
+        // ----- render -----
+        ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+        ctx.clearRect(0, 0, view.w, view.h);
+        ctx.fillStyle = cachedBg;
+        ctx.fillRect(0, 0, view.w, view.h);
+        ctx.translate(view.ox, view.oy);
+        ctx.scale(view.scale, view.scale);
+        if (state.shake > 0) ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+
+        drawBoard(now);
+        ctx.save();
+        ctx.translate(boardDX, boardDY);
+        drawPegs(now);
+        // Fixed + placed gears (skip the one being dragged)
+        allGears.forEach(function (g) {
+          if (drag && drag.fromPeg >= 0 && g.peg === drag.fromPeg) return;
+          drawGear(ctx, g, { shadow: true });
+        });
+        // Jam warning links
+        if (state.jam) {
+          ctx.save();
+          ctx.strokeStyle = PAL.bad; ctx.lineWidth = 4; ctx.globalAlpha = 0.65 + 0.3 * Math.sin(now * 0.02);
+          ctx.setLineDash([10, 7]);
+          state.jamPairs.forEach(function (pr) {
+            ctx.beginPath(); ctx.moveTo(pr[0].x, pr[0].y); ctx.lineTo(pr[1].x, pr[1].y); ctx.stroke();
+          });
+          ctx.setLineDash([]);
+          ctx.fillStyle = PAL.bad;
+          ctx.font = "700 17px ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"; ctx.textAlign = "center";
+          ctx.fillText("JAMMED — the gears are locked against each other", BASE_W / 2, 92);
+          ctx.restore();
+        }
+        // Particles
+        particles = particles.filter(function (pt) {
+          pt.t += dt;
+          if (pt.t >= pt.life) return false;
+          pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 260 * dt;
+          ctx.save();
+          ctx.globalAlpha = 1 - pt.t / pt.life;
+          ctx.fillStyle = pt.color;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          return true;
+        });
+        drawDrag(now);
+        ctx.restore();
+        drawTray(now);
+      }
+
+      // Prevent page scroll/zoom gestures from fighting the game.
+      document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+      document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+      loadLevel(0);
+      requestAnimationFrame(frame);
+    </script>
+  </body>
+</html>
