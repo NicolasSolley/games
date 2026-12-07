@@ -227,6 +227,15 @@
         }
       })();
 
+      var motes = [];
+      (function () {
+        var seed = 149;
+        function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+        for (var i = 0; i < 26; i++) {
+          motes.push({ wx: rnd() * 2600, y: 60 + rnd() * 560, r: 0.8 + rnd() * 1.6, f: 0.35 + rnd() * 0.3, a: 0.08 + rnd() * 0.12, p: rnd() * 6.28 });
+        }
+      })();
+
       // ---------- Game state ----------
       var S;
       var deaths = 0;          // deaths across runs this page load
@@ -374,10 +383,25 @@
           // Now the rise is gentler (-950 accel) and capped at the forward
           // speed, so it always climbs at ~45 deg — fast, but at an angle,
           // like the fall. It still scales up as the run speeds up.
-          var grav = S.holding ? -950 : 1560;
+          // Fall recovery (Dec 6, Nick): releasing used to drop the ball so
+          // fast (1560 accel, 1180 cap) that holding again could not pull
+          // it back up before the floor — a 780 px/s fall needed ~320 px
+          // to stop, more than the corridor half-width. The fall is
+          // gentler now (1000 accel, 720 cap) and a hold while falling
+          // gets a strong pull-out boost that fades as the fall is
+          // arrested, so the ball curves back up in time. The steady
+          // rise is unchanged: still capped at the forward speed, so it
+          // still climbs at ~45 deg once it is rising.
+          var grav;
+          if (S.holding) {
+            grav = -950;
+            if (S.vy > 0) grav -= 2400 * Math.min(1, S.vy / 720);
+          } else {
+            grav = 1000;
+          }
           S.vy += grav * dt;
           if (S.holding && S.vy < -S.speed) S.vy = -S.speed;
-          if (S.vy > 1180) S.vy = 1180;
+          if (S.vy > 720) S.vy = 720;
           S.ballY += S.vy * dt;
         } else {
           // resting at the corridor centre until the first press
@@ -525,6 +549,18 @@
           ctx.fill();
         }
 
+        // dust motes drifting in the corridor — drawn before the walls, so
+        // the walls occlude any mote outside the corridor
+        for (var mi = 0; mi < motes.length; mi++) {
+          var mo = motes[mi];
+          var mspan = VW + 240;
+          var mx = ((mo.wx - S.camX * mo.f) % mspan + mspan) % mspan - 120;
+          var my = mo.y + Math.sin(t * 0.4 + mo.p) * 8;
+          ctx.beginPath(); ctx.arc(mx, my, mo.r, 0, 6.284);
+          ctx.fillStyle = 'rgba(255,255,255,' + (mo.a * (0.7 + 0.3 * Math.sin(t + mo.p))).toFixed(3) + ')';
+          ctx.fill();
+        }
+
         // ---- tunnel walls: solid shapes in a deeper green than the sky,
         // with a pale crest line on the deadly edge so it reads at a glance.
         var wallC = mix(themeColor('duneMid'), [14, 70, 22], 0.35);
@@ -553,6 +589,63 @@
         fg2.addColorStop(0, css(wallC2));
         fg2.addColorStop(1, css(mix(wallC, [10, 50, 20], 0.25)));
         ctx.fillStyle = fg2; ctx.fill();
+
+        // diagonal stripes on both walls (Tiny Wings look), clipped to
+        // each wall shape; alpha follows the theme's stripes value
+        var stripeA = themeVal('stripes');
+        if (stripeA > 0.02) {
+          ctx.strokeStyle = css(themeColor('crest'), 0.10 * stripeA);
+          ctx.lineWidth = 13;
+          ctx.lineCap = 'butt';
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(visL - 2, visT - 2);
+          ctx.lineTo(visL + visW + 2, visT - 2);
+          for (var cxx = VW + 10; cxx >= -6; cxx -= 7) ctx.lineTo(cxx, ceilY(S.camX + cxx));
+          ctx.closePath();
+          ctx.clip();
+          for (var st1 = -visH; st1 < visW + visH; st1 += 52) {
+            ctx.beginPath();
+            ctx.moveTo(visL + st1, visT - 2);
+            ctx.lineTo(visL + st1 + 110, visT + visH + 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(visL - 2, visT + visH + 2);
+          ctx.lineTo(visL + visW + 2, visT + visH + 2);
+          for (var fxx = VW + 10; fxx >= -6; fxx -= 7) ctx.lineTo(fxx, floorY(S.camX + fxx));
+          ctx.closePath();
+          ctx.clip();
+          for (var st2 = -visH; st2 < visW + visH; st2 += 52) {
+            ctx.beginPath();
+            ctx.moveTo(visL + st2, visT - 2);
+            ctx.lineTo(visL + st2 + 110, visT + visH + 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // soft shadow just inside the corridor along both deadly edges —
+        // a depth cue that also makes the edge read at a glance
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (var shx = -6; shx <= VW + 10; shx += 7) {
+          var shy = ceilY(S.camX + shx) + 9;
+          if (shx === -6) ctx.moveTo(shx, shy); else ctx.lineTo(shx, shy);
+        }
+        ctx.strokeStyle = 'rgba(10,50,20,0.16)';
+        ctx.lineWidth = 14;
+        ctx.stroke();
+        ctx.beginPath();
+        for (var shx2 = -6; shx2 <= VW + 10; shx2 += 7) {
+          var shy2 = floorY(S.camX + shx2) - 9;
+          if (shx2 === -6) ctx.moveTo(shx2, shy2); else ctx.lineTo(shx2, shy2);
+        }
+        ctx.strokeStyle = 'rgba(10,50,20,0.16)';
+        ctx.lineWidth = 14;
+        ctx.stroke();
 
         // pale crest lines on both deadly edges
         ctx.lineCap = 'round';
