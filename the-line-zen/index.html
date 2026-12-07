@@ -1134,13 +1134,39 @@
         return !(neg && pos);
       }
 
-      // Death is judged against the exact polygon that gets drawn, so what
-      // the player sees is what counts — with NO grace: any touch of red
-      // kills instantly. The dot survives only while the WHOLE dot is on
-      // the cream: its centre must be inside the polygon AND at least a
-      // full dot radius away from every polygon edge. If any part of the
-      // dot overlaps the red field, or any part touches a red circle
-      // (centre distance < hazard radius + dot radius), it dies that frame.
+      // The drawn centre and radius of the launcher cannon RIGHT
+      // NOW: the body shakes as its charge builds and swells from
+      // 20*SX to ~23.2*SX at full charge, so a static circle at the
+      // cannon's anchor point does NOT match what is on screen —
+      // the death test judging that static circle could kill on
+      // empty air a few px past the drawn body (and spare real
+      // overlaps on the other side). The renderer and the death
+      // test both read this one helper, so what kills is exactly
+      // what is drawn. Returned y is in WORLD coordinates (the
+      // screen shake is y-down, so it subtracts in world space).
+      function launcherDraw() {
+        if (!launcher) return null;
+        var charge = launcher.charge || 0;
+        var shake = charge > 0.55 ? (charge - 0.55) / 0.45 : 0;
+        var shX = shake * 2.4 * SX * Math.sin(runTime * 72);
+        var shY = shake * 1.8 * SX * Math.cos(runTime * 61);
+        var recoil = (launcher.flash || 0) / 0.16;
+        if (recoil > 1) recoil = 1;
+        var bodyR = 20 * SX * (1 + 0.16 * charge) * (1 - 0.10 * recoil);
+        return { x: launcher.x + shX, y: launcher.y - shY, r: bodyR, shX: shX, shY: shY, charge: charge };
+      }
+
+      // Death is judged against the exact polygon that gets drawn, so
+      // what the player sees is what counts. The dot's CENTRE must be
+      // inside the cream — that test has no grace at all. The EDGE
+      // test has a small one (~3px): the dot only dies once it
+      // overlaps the red field by MORE than the grace, because a
+      // hairline graze of 0.2–1px is literally invisible at play
+      // speed and reads as dying to nothing in an empty stretch
+      // (reproduced in sim: minD 11.4–12.3 against a 12.5 radius on
+      // corner cuts). Past the grace the overlap is a visible touch
+      // of red, and the death reads fair. Red circles, spikes,
+      // spinners and the rest still kill on any touch, as before.
       function checkDeath() {
         var py = camY, px = dot.x;
         var poly = getPoly();
@@ -1167,7 +1193,7 @@
               if (d < minD) minD = d;
             }
           }
-          onPath = wn !== 0 && minD >= dot.r;
+          onPath = wn !== 0 && minD >= dot.r - 3 * SX; // ~3px visible-overlap grace on the edge only; centre-inside (wn) stays strict
         }
         if (!onPath) return true;
         for (var k = 0; k < hazards.length; k++) {
@@ -1207,12 +1233,16 @@
           var pdx = px - pb.x, pdy = py - pb.y;
           if (Math.sqrt(pdx * pdx + pdy * pdy) < pb.r + dot.r) return true;
         }
-        // The cannon itself is red too — same any-touch rule. It
-        // only ever spawns hugging one wall of a wide stretch, so a
-        // clear lane always remains on the other side of it.
+        // The cannon itself is red too — same any-touch rule, but
+        // judged against the DRAWN body (launcherDraw): the
+        // shaken, charge-swollen circle the player actually sees,
+        // not the static 20*SX circle at its anchor. It only ever
+        // spawns hugging one wall of a wide stretch, so a clear
+        // lane always remains on the other side of it.
         if (launcher) {
-          var ldx = px - launcher.x, ldy = py - launcher.y;
-          if (Math.sqrt(ldx * ldx + ldy * ldy) < 20 * SX + dot.r) return true;
+          var ldw = launcherDraw();
+          var ldx = px - ldw.x, ldy = py - ldw.y;
+          if (Math.sqrt(ldx * ldx + ldy * ldy) < ldw.r + dot.r) return true;
         }
         // Closing-box walls: deadly red bars, same any-touch rule —
         // but only once they have fully materialised. The first
@@ -2013,6 +2043,51 @@
             b.vr = clamp((b.vr || 0) + clamp(crB / (brB * brB) * 1.6, -3.5, 3.5), -6.5, 6.5);
           }
         }
+        // ---- Knock-aside (blue shoves red OUT of the lane) ----
+        // A dead-centre shove used to be a pure forward push: the
+        // contact normal points straight up the path, the impulse
+        // exchange is purely forward, and the dot keeps re-setting
+        // the blue shape's forward velocity every frame — so the
+        // red circle rode ahead of the triangle at scroll speed,
+        // 0px sideways, locked ~one diameter ahead forever: dot,
+        // triangle and red travelling as one train, the red never
+        // leaving the dot's lane (reproduced in sim: 999px forward
+        // over 8s, 0px sideways). Blue shapes exist to move red
+        // stuff OUT OF THE WAY, so a real shove (closing speed, or
+        // any contact while the shape is dot-driven) now also
+        // knocks the red SIDEWAYS, toward whichever path edge is
+        // nearer, at a speed scaled to the shove with a solid
+        // floor — and the red keeps some forward speed too, so it
+        // slides diagonally clear instead of becoming a wall the
+        // triangle grinds against. The knock sets a short grace
+        // (_knockT) during which the red's drift damping is much
+        // lighter, so it actually travels to the side and comes to
+        // rest APART from the triangle instead of being re-caught
+        // head-on next frame: knocked aside, separated, left
+        // behind at the edge — never carried along. Resting
+        // contacts (a pile settling) stay under the threshold and
+        // don't blast anything.
+        function knockRedAside(driver, h, hit) {
+          if (!hit || h.falling) return;
+          var rvx = (driver.vx || 0) - (h.vx || 0), rvy = (driver.vy || 0) - (h.vy || 0);
+          var closing = rvx * hit.nx + rvy * hit.ny;
+          if (driver._shoveT > 0) closing = Math.max(closing, speed() * 0.9);
+          if (closing < 30 * SY) return;
+          var pa = pathAtY(h.y);
+          if (!pa) return;
+          var toLeft = h.x - (pa.x - pa.w / 2);
+          var toRight = (pa.x + pa.w / 2) - h.x;
+          var side;
+          if (Math.abs(toLeft - toRight) < 2 * SX) side = (h.x - dot.x) >= 0 ? 1 : -1; // dead centre: either edge clears the lane
+          else side = toLeft < toRight ? -1 : 1;
+          var lat = clamp(closing * 0.95, 300 * SY, 660 * SY);
+          if (side < 0) { if ((h.vx || 0) > -lat) h.vx = -lat; }
+          else if ((h.vx || 0) < lat) h.vx = lat;
+          var fwd = closing * 0.45;
+          if ((h.vy || 0) < fwd) h.vy = fwd;
+          h.dynamic = true;
+          h._knockT = 0.5;
+        }
 
         // 1. Integrate: anything with velocity keeps travelling.
         var i, j, k, d, h;
@@ -2057,7 +2132,13 @@
           if (hsp > hmax) { h.vx *= hmax / hsp; h.vy *= hmax / hsp; }
           h.x += (h.vx || 0) * dtS;
           h.y += (h.vy || 0) * dtS;
-          h.vx *= damp; h.vy *= damp;
+          // A freshly knocked-aside red keeps most of its sideways
+          // speed for half a second (see knockRedAside), so the
+          // deflection carries it clear of the lane before the
+          // normal heavy drift damping takes over and settles it.
+          if (h._knockT > 0) h._knockT -= dtS;
+          var hdamp = h._knockT > 0 ? Math.exp(-1.1 * dtS) : damp;
+          h.vx *= hdamp; h.vy *= hdamp;
           if (Math.abs(h.vx) < 4) h.vx = 0;
           if (Math.abs(h.vy) < 4) h.vy = 0;
         }
@@ -2119,8 +2200,11 @@
             }
           }
           // Shape -> red circle: the circle takes the shape's
-          // momentum and slides away; from this hit on, the circle
-          // is a free body too and obeys every wall itself.
+          // momentum — and, on the impulse pass, the knock-aside:
+          // it is deflected sideways out of the dot's lane toward
+          // the nearest edge (see knockRedAside), not just pushed
+          // forward in front of the shape. From this hit on, the
+          // circle is a free body too and obeys every wall itself.
           for (i = 0; i < decors.length; i++) {
             d = decors[i];
             if (!isPushable(d)) continue;
@@ -2129,7 +2213,8 @@
               if (h.falling) continue;
               if (Math.abs(h.y - d.y) > boundRadius(d) + h.r) continue;
               if (Math.abs(h.x - d.x) > boundRadius(d) + h.r) continue;
-              if (resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.1, it === 0)) h.dynamic = true;
+              var shHit = resolvePair(d, h, 1 / bodyMass(d), 1 / bodyMass(h), 0.1, it === 0);
+              if (shHit) { h.dynamic = true; if (it === 0) knockRedAside(d, h, shHit); }
             }
           }
           // Red circle -> red circle, but only once at least one of
@@ -2145,7 +2230,20 @@
               if (!ha.dynamic && !hb.dynamic && !ha.vx && !ha.vy && !hb.vx && !hb.vy) continue;
               if (Math.abs(hb.y - ha.y) > ha.r + hb.r) continue;
               if (Math.abs(hb.x - ha.x) > ha.r + hb.r) continue;
-              if (resolvePair(ha, hb, 1 / bodyMass(ha), 1 / bodyMass(hb), 0.1, it === 0)) { ha.dynamic = true; hb.dynamic = true; }
+              var rrHit = resolvePair(ha, hb, 1 / bodyMass(ha), 1 / bodyMass(hb), 0.1, it === 0);
+              if (rrHit) {
+                ha.dynamic = true; hb.dynamic = true;
+                // A moving red knocks the red it hits aside too
+                // (the faster one drives), so a shoved red can't
+                // just collect the next red into a forward train
+                // of reds rolling ahead of the blue shape.
+                if (it === 0) {
+                  var haSp = Math.sqrt((ha.vx || 0) * (ha.vx || 0) + (ha.vy || 0) * (ha.vy || 0));
+                  var hbSp = Math.sqrt((hb.vx || 0) * (hb.vx || 0) + (hb.vy || 0) * (hb.vy || 0));
+                  if (haSp >= hbSp) knockRedAside(ha, hb, rrHit);
+                  else knockRedAside(hb, ha, { nx: -rrHit.nx, ny: -rrHit.ny, depth: rrHit.depth });
+                }
+              }
             }
           }
           // Statics and walls last in each pass, so containment
@@ -3135,14 +3233,13 @@
             // drawn to that shot's stored target — the exact line
             // the ball will travel. The next shot pulses; the one
             // after it waits dimmer behind it.
-            var charge = launcher.charge || 0;
+            // Drawn position comes from launcherDraw() — the same
+            // shaken, swelling body the death test judges, so the
+            // two can never drift apart again.
+            var ld = launcherDraw();
+            var charge = ld.charge;
             var nextAim = (launcher.aims && launcher.shots < launcher.aims.length) ? launcher.aims[launcher.shots] : null;
-            // Shake grows in the last stretch of the wind-up — a
-            // visible shudder that says "firing RIGHT now".
-            var shake = charge > 0.55 ? (charge - 0.55) / 0.45 : 0;
-            var shX = shake * 2.4 * SX * Math.sin(runTime * 72);
-            var shY = shake * 1.8 * SX * Math.cos(runTime * 61);
-            var cxp = launcher.x + shX, cyp = ly + shY;
+            var cxp = ld.x, cyp = ly + ld.shY;
             if (launcher.aims && launcher.shots < launcher.aims.length) {
               ctx.save();
               ctx.strokeStyle = RED;
@@ -3227,9 +3324,11 @@
               ctx.stroke();
               ctx.restore();
             }
-            // Body swells with charge, dips with recoil on firing.
+            // Body swells with charge, dips with recoil on firing
+            // (radius from launcherDraw, same as the death test).
             var recoil = (launcher.flash || 0) / 0.16;
-            var bodyR = 20 * SX * (1 + 0.16 * charge) * (1 - 0.10 * recoil);
+            if (recoil > 1) recoil = 1;
+            var bodyR = ld.r;
             ctx.fillStyle = RED;
             ctx.beginPath();
             ctx.arc(cxp, cyp, bodyR, 0, Math.PI * 2);
