@@ -382,6 +382,7 @@
           fever: false,
           runCoins: 0,
           heat: 0,                // builds SLOWLY the longer you stay fast — fire is earned over time, not off one slope
+          earned: false,          // true once the ball has touched down on a slope — heat (and all fire) can only start after the first landing, never on the opening bow flight
           ringT: 0,               // timer for meteor shockwave rings
           spiral: 0,              // orbiting spark angle at supernova stage
           fireStage: 0,           // current fire stage 0..5
@@ -805,22 +806,21 @@
           S.trail[i].x -= S.speed * dt * (S.state === 'play' ? 1 : 0);
           if (S.trail[i].life <= 0 || S.trail[i].x < -30) S.trail.splice(i, 1);
         }
-        // Fire stages — EARNED over time, never off one slope
-        // (Nick, Dec 7). Heat is the slow accumulator: it builds
-        // only while the ball is actually fast (speedF > 0.15) at
-        // ~0.05–0.17/s, so it takes ~6–10s of sustained fast play
-        // to fill, and it drains fast (0.20/s) the moment the ball
-        // slows. Fire is weighted mostly toward heat (0.65) and
-        // only a little toward instant speed (0.35), so a single
-        // big slope can only ever light IGNITE briefly — BLAZE and
-        // above need a real run of chained dives behind them.
+        // Fire stages — EARNED over time, never off one slope and
+        // NEVER on the opening bow flight (Nick, Dec 7). Heat is
+        // the slow accumulator and the ONLY source of fire: raw
+        // speed alone can never light a flame. Heat builds only
+        // after the first touchdown (S.earned) while the ball is
+        // actually fast (speedF > 0.15) at ~0.05–0.17/s, so it
+        // takes ~6–10s of sustained fast play to fill, and it
+        // drains fast (0.20/s) the moment the ball slows.
         //  0 emberless  1 IGNITE small flames  2 BLAZE long tongues
         //  3 INFERNO blue-root plasma  4 METEOR molten + rings
         //  5 SUPERNOVA white-hot corona + orbiting sparks
         var speedF = Math.max(0, Math.min(1, (S.speed - 470) / 730));
-        if (S.state === 'play' && speedF > 0.15) S.heat = Math.min(1, S.heat + dt * (0.05 + speedF * 0.12));
+        if (S.state === 'play' && S.earned && speedF > 0.15) S.heat = Math.min(1, S.heat + dt * (0.05 + speedF * 0.12));
         else S.heat = Math.max(0, S.heat - dt * 0.20);
-        var fireF = Math.max(0, Math.min(1, speedF * 0.35 + S.heat * 0.65));
+        var fireF = S.heat;
         var stage = fireF <= 0.02 ? 0 : fireF < 0.22 ? 1 : fireF < 0.42 ? 2 : fireF < 0.62 ? 3 : fireF < 0.84 ? 4 : 5;
         if (stage > (S.fireStage || 0) && stage >= 2 && S.state === 'play') {
           var stageNames = ['', '', 'BLAZE!', 'INFERNO!', 'METEOR!', 'SUPERNOVA!'];
@@ -925,6 +925,10 @@
       }
 
       function land(wx, gy) {
+        // First touchdown on a slope: the run is underway now, so
+        // heat may start building — never before (the opening bow
+        // flight shows a plain white ball, zero fire).
+        S.earned = true;
         // Landing quality is judged by WHERE on the slope the ball touches
         // down (the zones are never drawn — they only shape the physics).
         // The zones are deliberately GENEROUS — the maps are meant to be
@@ -1517,7 +1521,7 @@
         var trailC = themeColor('trail');
         var trailA = Math.max(0, Math.min(1, (S.speed - 350) / 200));
         var fireStageNow = S.fireStage || 0;
-        var fireNow = Math.max(0, Math.min(1, (S.speed - 470) / 730 * 0.35 + (S.heat || 0) * 0.65));
+        var fireNow = (S.heat || 0); // fire colouring comes from earned heat only — raw speed never colours the trail
         if (S.trail.length > 1 && trailA > 0.02) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
@@ -1687,7 +1691,7 @@
           ctx.restore();
         }
         if (S.state !== 'crashed') {
-          var fire = Math.max(0, Math.min(1, (S.speed - 470) / 730 * 0.35 + (S.heat || 0) * 0.65));
+          var fire = (S.heat || 0); // flames/halo/corona come from earned heat only — raw speed never lights the ball
           var fStage = S.fireStage || 0;
           var rf = zoom < 1 ? Math.min(1.75, Math.pow(1 / zoom, 0.5)) : 1;
           var BR = BALL_R * rf;
