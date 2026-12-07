@@ -90,14 +90,17 @@
   }
   #verdictDigit.yes { text-shadow: 0 0 40px rgba(120, 255, 150, 0.28), 0 0 12px rgba(120,255,150,0.18); }
   #verdictDigit.no  { text-shadow: 0 0 40px rgba(255, 110, 110, 0.30), 0 0 12px rgba(255,110,110,0.18); }
-  #verdictDigit.printing { animation: printJitter 0.09s steps(2) infinite; }
-  @keyframes printJitter { 0% { transform: translateY(0);} 50% { transform: translateY(0.6px);} 100% { transform: translateY(-0.4px);} }
-  #printHead {
-    position: absolute; left: 50%; transform: translateX(-50%);
-    width: min(58%, 190px); height: 3px; border-radius: 2px;
-    background: rgba(255,255,255,0.85);
-    box-shadow: 0 0 16px rgba(255,255,255,0.55), 0 0 4px rgba(255,255,255,0.9);
+  #digitBox { position: relative; display: inline-block; line-height: 1; }
+  #printBar {
+    position: absolute; left: -8px; right: -8px; top: -2px; height: 4px; border-radius: 2px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.10), rgba(255,255,255,0.30), rgba(255,255,255,0.10));
+    box-shadow: 0 0 12px rgba(255,255,255,0.25);
     opacity: 0; pointer-events: none;
+  }
+  #printNozzle {
+    position: absolute; top: -3px; left: 0; width: 14px; height: 10px; border-radius: 3px;
+    background: #fff;
+    box-shadow: 0 0 14px rgba(255,255,255,0.8), 0 0 4px rgba(255,255,255,1);
   }
   #verdictWord {
     margin-top: 10px; font-size: 15px; letter-spacing: 0.5em; text-indent: 0.5em; font-weight: 700;
@@ -256,8 +259,10 @@
       </div>
       <div class="monoState hidden" id="stateVerdict">
         <div id="verdictWrap">
-          <div id="verdictDigit">1</div>
-          <div id="printHead"></div>
+          <div id="digitBox">
+            <div id="verdictDigit">1</div>
+            <div id="printBar"><div id="printNozzle"></div></div>
+          </div>
           <div id="verdictWord">YES</div>
           <div id="verdictNote">THE VERDICT IS FINAL</div>
         </div>
@@ -315,7 +320,7 @@
       cancelBtn = $('cancelBtn'), chipsEl = $('chips'),
       stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
       digitEl = $('verdictDigit'), wordEl = $('verdictWord'), noteEl = $('verdictNote'),
-      printHead = $('printHead');
+      digitBox = $('digitBox'), printBar = $('printBar'), printNozzle = $('printNozzle');
 
   var SAMPLES = [
     'Raise taxes on billionaires',
@@ -325,6 +330,47 @@
     'Give everyone Fridays off',
     'Outlaw loud chewing'
   ];
+
+  /* ---------- the verdict: generated on the spot, never hardcoded ---------- */
+  // No question -> answer table, no fixed rejections. The verdict is
+  // computed fresh from the request's own words, mixed with the mood of
+  // this session (a salt fixed while the page is open) and the day, so the
+  // same question asked twice in one sitting gets the same digit, but on
+  // another day — or a fresh load — Mothership may be in a different mood.
+  var SESSION_SALT = (Math.random() * 0xFFFFFFFF) >>> 0;
+  function fnv1a(str) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return h >>> 0;
+  }
+  function fmix32(h) {
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16; return h >>> 0;
+  }
+  function decideVerdict(request) {
+    var norm = request.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    var words = norm ? norm.split(' ') : [''];
+    var h = fnv1a(norm);
+    var vowels = 0, sum = 0;
+    for (var i = 0; i < norm.length; i++) {
+      sum += norm.charCodeAt(i);
+      if ('aeiou'.indexOf(norm[i]) !== -1) vowels++;
+    }
+    var now = new Date();
+    var daySeed = now.getFullYear() * 372 + (now.getMonth() + 1) * 31 + now.getDate();
+    var mix = h
+      ^ Math.imul(words.length + 1, 0x9e3779b1)
+      ^ Math.imul(norm.length + 7, 0x85ebca6b)
+      ^ Math.imul(vowels + 3, 0x27d4eb2d)
+      ^ Math.imul(sum + 11, 0x165667b1)
+      ^ Math.imul(daySeed, 0x9e3779b1)
+      ^ SESSION_SALT;
+    return (fmix32(mix >>> 0) & 1) ? 1 : 0;
+  }
 
   /* ---------- audio ---------- */
   var actx = null;
@@ -441,7 +487,21 @@
         t0 += 90 + Math.random() * 90;
       }
     }
-    var gags = [r2chirp, modem, floppy, blips];
+    function beeps() {
+    // random computer beeps: random pitches, random pattern — fake
+    // advanced processing. The sounds are random; the verdict is not.
+    var n = 5 + Math.floor(Math.random() * 5), t0 = 0;
+    for (var i = 0; i < n; i++) {
+      (function (delay) {
+        later(function () {
+          tone(350 + Math.random() * 2100, 0.04 + Math.random() * 0.09,
+            Math.random() < 0.5 ? 'square' : 'sine', 0.06 + Math.random() * 0.05);
+        }, delay);
+      })(t0);
+      t0 += 45 + Math.random() * 110;
+    }
+  }
+  var gags = [beeps, r2chirp, beeps, modem, floppy, blips];
     function schedule() {
       if (!live) return;
       gags[Math.floor(Math.random() * gags.length)]();
@@ -465,9 +525,12 @@
   }
   function stopStatusCycle() { if (statusTimer) { clearInterval(statusTimer); statusTimer = null; } }
 
-  /* Printer sound: low mechanical whirr + dot-matrix chatter. Returns a stop fn. */
+  /* Printer sound: whirr + dot-matrix chatter + carriage-return clunks
+     and paper-feed ticks. Returns { stop, feed } — call feed() on every
+     line feed so the machine clunks as the paper judders forward. */
   function startPrinterSound() {
-    var c = audio(); if (!c) return function () {};
+    var none = { stop: function () {}, feed: function () {} };
+    var c = audio(); if (!c) return none;
     var master = c.createGain(); master.gain.value = 0; master.connect(c.destination);
     master.gain.linearRampToValueAtTime(0.10, c.currentTime + 0.15);
     // whirr: looped noise through a bandpass, slowly wobbling
@@ -485,6 +548,35 @@
     src.connect(bp); bp.connect(master);
     hum.connect(humG); humG.connect(master);
     src.start(); hum.start(); lfo.start();
+    var live = true;
+    function feedTick(delayMs, vol, freq) {
+      setTimeout(function () {
+        if (!live) return;
+        var t = c.currentTime;
+        var n = c.createBufferSource(); n.buffer = buf;
+        var f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2.5;
+        var g = c.createGain();
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+        n.connect(f); f.connect(g); g.connect(master);
+        n.start(t); n.stop(t + 0.05);
+      }, delayMs);
+    }
+    function feed() {
+      if (!live) return;
+      // carriage return: low mechanical clunk
+      var t = c.currentTime;
+      var o = c.createOscillator(), g = c.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(150, t);
+      o.frequency.exponentialRampToValueAtTime(55, t + 0.1);
+      g.gain.setValueAtTime(0.22, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+      o.connect(g); g.connect(master);
+      o.start(t); o.stop(t + 0.15);
+      // paper feed: two quick ticks as the sheet judders forward
+      feedTick(45, 0.14, 1200);
+      feedTick(95, 0.10, 900);
+    }
     // chatter: short filtered noise ticks at irregular intervals
     var chatterOn = true;
     function tick() {
@@ -502,10 +594,13 @@
       setTimeout(tick, 28 + Math.random() * 55);
     }
     tick();
-    return function stop() {
-      chatterOn = false;
-      master.gain.linearRampToValueAtTime(0, c.currentTime + 0.12);
-      setTimeout(function () { try { src.stop(); hum.stop(); lfo.stop(); } catch (e) {} }, 200);
+    return {
+      feed: feed,
+      stop: function () {
+        live = false; chatterOn = false;
+        master.gain.linearRampToValueAtTime(0, c.currentTime + 0.12);
+        setTimeout(function () { try { src.stop(); hum.stop(); lfo.stop(); } catch (e) {} }, 200);
+      }
     };
   }
 
@@ -720,46 +815,57 @@
     if (procStop) { procStop(); procStop = null; }
     stopStatusCycle();
     state = 'printing';
-    var verdict = Math.random() < 0.5 ? 0 : 1;
+    var verdict = decideVerdict(currentRequest);
     var isYes = verdict === 1;
     showState('verdict');
     digitEl.textContent = String(verdict);
     digitEl.classList.toggle('yes', isYes);
     digitEl.classList.toggle('no', !isYes);
-    digitEl.classList.add('printing');
     wordEl.textContent = isYes ? 'YES' : 'NO';
     wordEl.classList.toggle('yes', isYes);
     wordEl.classList.toggle('no', !isYes);
     wordEl.classList.remove('show');
     noteEl.classList.remove('show');
-    // print: reveal top-to-bottom over ~2.6s with a moving print head
-    var DURATION = 2600;
+    digitEl.style.transform = '';
+    // the print: 12 lines, ~2.8s. The carriage sweeps back and forth
+    // across each line, the paper judders forward a line at a time,
+    // and every line feed lands with a clunk.
+    var LINES = 12;
+    var DURATION = 2800;
     var start = performance.now();
-    var stopSound = startPrinterSound();
-    var wrap = digitEl.getBoundingClientRect();
-    printHead.style.opacity = '1';
+    var printer = startPrinterSound();
+    var lastLine = -1;
+    printBar.style.opacity = '1';
     function frame(now) {
       var t = Math.min(1, (now - start) / DURATION);
-      // slight dot-matrix stepping: progress in small holds
-      var stepped = Math.floor(t * 46) / 46;
-      var remaining = (1 - stepped) * 100;
-      digitEl.style.clipPath = 'inset(0 0 ' + remaining.toFixed(2) + '% 0)';
-      var h = wrap.height;
-      printHead.style.top = (stepped * h - 2) + 'px';
+      var line = Math.min(LINES - 1, Math.floor(t * LINES));
+      if (line !== lastLine) {
+        lastLine = line;
+        if (line > 0) printer.feed();
+      }
+      var stepped = line / LINES;
+      digitEl.style.clipPath = 'inset(0 0 ' + ((1 - stepped) * 100).toFixed(2) + '% 0)';
+      var box = digitBox.getBoundingClientRect();
+      var barW = printBar.getBoundingClientRect().width;
+      printBar.style.top = (stepped * box.height - 2) + 'px';
+      var passT = (t * LINES) - line;
+      var sweep = passT < 0.5 ? passT * 2 : 2 - passT * 2;
+      printNozzle.style.left = (sweep * (barW - 14)) + 'px';
+      digitEl.style.transform = 'translate(' + (Math.random() * 1 - 0.5).toFixed(1) + 'px,' + (line * 0.5 + Math.random() * 0.6 - 0.3).toFixed(1) + 'px)';
       if (t < 1) {
         printRaf = requestAnimationFrame(frame);
       } else {
-        finishPrint(verdict, isYes, stopSound);
+        finishPrint(verdict, isYes, printer);
       }
     }
     printRaf = requestAnimationFrame(frame);
   }
 
-  function finishPrint(verdict, isYes, stopSound) {
-    if (stopSound) stopSound();
+  function finishPrint(verdict, isYes, printer) {
+    if (printer) printer.stop();
     digitEl.style.clipPath = 'inset(0 0 0% 0)';
-    digitEl.classList.remove('printing');
-    printHead.style.opacity = '0';
+    digitEl.style.transform = '';
+    printBar.style.opacity = '0';
     boop();
     state = 'verdict';
     setTimeout(function () {
@@ -802,6 +908,7 @@
     if (!q) return;
     if (q === 'asking') { openSheet(); reqInput.value = 'Raise taxes on billionaires'; }
     else if (q === 'delib') { state = 'deliberating'; showState('delib'); setChamberButtons('none'); }
+    else if (q === 'printing') { currentRequest = 'Raise taxes on billionaires'; startPrint(); }
     else if (q === 'verdict') {
       currentRequest = 'Raise taxes on billionaires';
       state = 'verdict';
