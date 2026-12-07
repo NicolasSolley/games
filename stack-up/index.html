@@ -127,7 +127,9 @@
       }
       .combo.on { opacity: 1; transform: translateY(0) scale(1); }
 
-      /* ---------- Start overlay / hint ---------- */
+      /* ---------- Start overlay: frosted glass over the live tower behind it ----------
+         Translucent navy tint + blur, so the sky and tower show through softly
+         blurred. One Start button and nothing else; the tap unlocks audio. */
       .start-overlay {
         position: absolute;
         inset: 0;
@@ -138,22 +140,10 @@
         text-align: center;
         padding: 24px;
         z-index: 4;
+        background: rgba(18, 35, 59, 0.35);
+        -webkit-backdrop-filter: blur(18px) saturate(1.4);
+        backdrop-filter: blur(18px) saturate(1.4);
         transition: opacity 0.35s ease, visibility 0.35s ease;
-      }
-      .start-overlay h1 {
-        margin: 0;
-        font-size: clamp(48px, 12vw, 76px);
-        font-weight: 900;
-        letter-spacing: 0.01em;
-        line-height: 1;
-        text-shadow: 0 2px 18px rgba(0, 0, 0, 0.12);
-      }
-      .start-overlay p {
-        margin: 12px 0 0;
-        font-size: 16px;
-        font-weight: 700;
-        color: var(--ink-soft);
-        max-width: 300px;
       }
       .start-btn {
         margin-top: 30px;
@@ -286,9 +276,9 @@
         <div class="combo" id="comboEl">PERFECT ×2</div>
       </div>
 
+      <!-- START — one button, nothing else: frosted glass over the live tower behind it.
+           The tap dismisses it and unlocks audio, same as before. -->
       <div class="start-overlay" id="startOverlay">
-        <h1>STACK UP</h1>
-        <p>Drop the blocks. Don't let the tower shrink to nothing.</p>
         <button class="start-btn" id="startBtn">Start</button>
       </div>
 
