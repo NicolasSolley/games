@@ -451,11 +451,12 @@
         // Now the rise is gentler (-950 accel) and capped at the forward
         // speed, so it always climbs at ~45 deg — fast, but at an angle,
         // like the fall. It still scales up as the run speeds up.
-        // Release fall, TONED DOWN (Dec 6, Nick): he likes the downward
+        // Release fall, MIDDLE GROUND (Dec 7, Nick): he likes the downward
         // pull on release, but the old fall (1000 accel, 720 cap) ripped
         // the ball straight to the ground the moment he let go. The fall
-        // is gentler now (650 accel, 520 cap) — the pull is still there,
-        // it just eases down instead of dropping like a stone.
+        // was softened to 650 accel / 520 cap — and that went too far, the
+        // game got way too easy. Now 850 accel / 640 cap: heavier pull
+        // than the softening, still short of the original rip.
         // Fall recovery (Dec 6, Nick): releasing used to drop the ball so
         // fast that holding again could not pull it back up before the
         // floor. A hold while falling gets a strong pull-out boost that
@@ -465,13 +466,13 @@
         var grav;
         if (S.holding) {
           grav = -950;
-          if (S.vy > 0) grav -= 2400 * Math.min(1, S.vy / 520);
+          if (S.vy > 0) grav -= 2400 * Math.min(1, S.vy / 640);
         } else {
-          grav = 650;
+          grav = 850;
         }
         S.vy += grav * dt;
         if (S.holding && S.vy < -S.speed) S.vy = -S.speed;
-        if (S.vy > 520) S.vy = 520;
+        if (S.vy > 640) S.vy = 640;
         S.ballY += S.vy * dt;
 
         // distance score
