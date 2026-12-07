@@ -923,7 +923,11 @@
     document.documentElement.style.backgroundColor = themeBg;
     document.documentElement.style.backgroundImage = themeBgUrl;
     var bgEl = document.getElementById('bg');
-    if (bgEl) { bgEl.style.backgroundColor = themeBg; bgEl.style.backgroundImage = themeBgUrl; }
+    // the same light wash the canvas paints over the scene, so the strips
+    // match the stage's tint at the seam (the CSS cover / center-bottom
+    // sizing already applies to both layers)
+    var wash = theme === 'night' ? 'rgba(19,26,58,.12)' : (theme === 'snow' ? 'rgba(190,220,245,.10)' : 'rgba(126,200,232,.10)');
+    if (bgEl) { bgEl.style.backgroundColor = themeBg; bgEl.style.backgroundImage = themeBgUrl === 'none' ? 'none' : 'linear-gradient(' + wash + ',' + wash + '), ' + themeBgUrl; }
     var tcMeta = document.querySelector('meta[name="theme-color"]');
     if (tcMeta) tcMeta.setAttribute('content', themeBg);
     reset();
