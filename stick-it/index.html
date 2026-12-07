@@ -39,7 +39,7 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. Tap fast to fire a burst: every tap shoots at once, and pins launched together spread out as they fly so a burst into a big open gap can all land — but a burst aimed at a tight gap can still clip a pin and end the run. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is a different world: new background pattern, new wheel design, new pin shapes. Every fifth level is a boss battle: a big spiked wheel in three phases — each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. The three arcs around a boss wheel show the phases left to beat.</p>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel show how much of it is left to beat.</p>
 
 <script>
 (function () {
@@ -56,40 +56,150 @@
   var QUEUE_TOP = 486;
   var QUEUE_GAP = 47;
   var FLY_TIME = 0.085;            // seconds for a shot to travel
-  var MIN_CHORD = HEAD_R * 2 * 0.94; // collision distance between pin heads
 
-  // ---------- Themes: a different WORLD every level, not just a colour ----------
-  // Each theme changes the whole construction of the scene: the background
-  // pattern (grid, dots, sun rays, hatch, rings, crosshatch), the wheel's
-  // build (solid disc, ring, double ring, gear, hexagon, dashed, halo),
-  // the pin head shape (circle, square, diamond, hexagon, triangle), the
-  // spoke weight and dash, and the number typeface. Themes cycle one per
-  // level, so no two levels in a row ever look alike. Boss levels keep the
-  // level's backdrop and pin shapes but grow their own spiked red wheel.
-  //   pattern: none | grid | dots | rays | diag | rings | cross | polka
-  //   wheel:   solid | ring | double | gear | hex | dashed | halo
-  //   pin:     circle | square | diamond | hex | triangle
-  var THEMES = [
-    { name: 'paper',     bg: '#EFEAD9', ink: '#141414', hud: '#8a8474', pattern: 'none',  pat: 'rgba(20,20,20,0.07)',    wheel: 'solid',  pin: 'circle',   spokeW: 2.5, spokeDash: null,     glow: false, font: 'Arial, Helvetica, sans-serif' },
-    { name: 'blueprint', bg: '#14406E', ink: '#EAF4FF', hud: '#9db8d6', pattern: 'grid',  pat: 'rgba(234,244,255,0.13)', wheel: 'ring',   pin: 'circle',   spokeW: 2,   spokeDash: [7, 6],   glow: false, font: "'Courier New', Courier, monospace" },
-    { name: 'neon',      bg: '#0B0B16', ink: '#2DFFCE', hud: '#5f7a8c', pattern: 'dots',  pat: 'rgba(45,255,206,0.12)',  wheel: 'double', pin: 'circle',   spokeW: 2,   spokeDash: null,     glow: true,  font: 'Arial, Helvetica, sans-serif' },
-    { name: 'gold',      bg: '#FAF0D2', ink: '#96690A', hud: '#a68a4b', pattern: 'rays',  pat: 'rgba(150,105,10,0.07)',  wheel: 'gear',   pin: 'diamond',  spokeW: 3,   spokeDash: null,     glow: false, font: 'Georgia, "Times New Roman", serif' },
-    { name: 'ice',       bg: '#E6F3FA', ink: '#1565C0', hud: '#6d93b8', pattern: 'diag',  pat: 'rgba(21,101,192,0.08)',  wheel: 'hex',    pin: 'square',   spokeW: 2.5, spokeDash: null,     glow: false, font: 'Arial, Helvetica, sans-serif' },
-    { name: 'chalk',     bg: '#2B2B2E', ink: '#F2EFE6', hud: '#9a978c', pattern: 'dots',  pat: 'rgba(242,239,230,0.10)', wheel: 'dashed', pin: 'circle',   spokeW: 2.5, spokeDash: [9, 7],   glow: false, font: "'Trebuchet MS', Verdana, sans-serif" },
-    { name: 'candy',     bg: '#FDE7F1', ink: '#C2245E', hud: '#c07a97', pattern: 'polka', pat: 'rgba(194,36,94,0.09)',   wheel: 'halo',   pin: 'circle',   spokeW: 3.5, spokeDash: null,     glow: false, font: "'Trebuchet MS', Verdana, sans-serif" },
-    { name: 'forest',    bg: '#E9F2E4', ink: '#2E5B33', hud: '#7d9b7a', pattern: 'rings', pat: 'rgba(46,91,51,0.10)',    wheel: 'ring',   pin: 'hex',      spokeW: 2.5, spokeDash: null,     glow: false, font: 'Palatino, Georgia, serif' },
-    { name: 'ember',     bg: '#241028', ink: '#FF9E4F', hud: '#a97ba5', pattern: 'rays',  pat: 'rgba(255,158,79,0.08)',  wheel: 'double', pin: 'diamond',  spokeW: 2.5, spokeDash: null,     glow: true,  font: 'Georgia, "Times New Roman", serif' },
-    { name: 'graphite',  bg: '#ECECEC', ink: '#22252A', hud: '#8b8e94', pattern: 'cross', pat: 'rgba(34,37,42,0.06)',    wheel: 'dashed', pin: 'square',   spokeW: 3,   spokeDash: null,     glow: false, font: 'Verdana, Geneva, sans-serif' },
-    { name: 'deepsea',   bg: '#062A33', ink: '#7FE3D0', hud: '#5d8a94', pattern: 'rings', pat: 'rgba(127,227,208,0.10)', wheel: 'halo',   pin: 'triangle', spokeW: 2.5, spokeDash: null,     glow: true,  font: "'Courier New', Courier, monospace" },
-    { name: 'parchment', bg: '#F3E5C8', ink: '#5B3A1E', hud: '#a08059', pattern: 'cross', pat: 'rgba(91,58,30,0.07)',    wheel: 'gear',   pin: 'hex',      spokeW: 3,   spokeDash: [12, 5],  glow: false, font: 'Georgia, "Times New Roman", serif' }
+  function angDiff(a, b) {
+    return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  }
+
+  // ---------- Procedural themes: a generated WORLD for every level ----------
+  // A seeded RNG (mulberry32) keyed on the level number generates the
+  // whole scene. First it picks a palette MOOD — paper (soft light),
+  // ink (deep dark, glowing), noir (near-black monochrome), vivid
+  // (saturated colour, pale ink), mono (one hue throughout) or candy
+  // (pastel with a deep ink) — so levels differ in feel, not just in
+  // hue. Then it deals the background pattern (grid, dots, sun rays,
+  // hatch, rings, crosshatch, polka, waves, checkerboard, triangles),
+  // the wheel's build (solid disc, ring, double ring, gear, hexagon,
+  // dashed, halo, ticked, sun), the pin head shape (circle, square,
+  // diamond, hexagon, triangle, star, donut), an accent colour used
+  // for two-tone pattern details and an optional wheel rim, the
+  // pattern scale, the spoke weight and dash, and the typeface. The
+  // same level always generates the same world, and a level is never
+  // dealt the same construction as the one before it. Boss levels
+  // keep their generated backdrop and pin shapes but grow their own
+  // spiked red wheel.
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hsl(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    s /= 100; l /= 100;
+    var c = (1 - Math.abs(2 * l - 1)) * s;
+    var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    var m = l - c / 2, r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  }
+  function rgbStr(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }
+  function rgbaStr(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+  var PATTERNS = ['none', 'grid', 'dots', 'rays', 'diag', 'rings', 'cross', 'polka', 'waves', 'checker', 'tri'];
+  var WHEELS = ['solid', 'ring', 'double', 'gear', 'hex', 'dashed', 'halo', 'ticks', 'sun'];
+  var PIN_SHAPES = ['circle', 'square', 'diamond', 'hex', 'triangle', 'star', 'donut'];
+  var THEME_FONTS = [
+    'Arial, Helvetica, sans-serif',
+    "'Courier New', Courier, monospace",
+    'Georgia, "Times New Roman", serif',
+    "'Trebuchet MS', Verdana, sans-serif",
+    'Verdana, Geneva, sans-serif',
+    'Palatino, Georgia, serif'
   ];
+  function pickFrom(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
+  function rawTheme(L) {
+    var rng = mulberry32((L * 2654435761) >>> 0);
+    var arch = pickFrom(rng, ['paper', 'ink', 'vivid', 'mono', 'candy', 'noir']);
+    var hue = Math.floor(rng() * 360);
+    // Boss levels wear a red wheel — keep the backdrop off red so it reads.
+    if (L % 5 === 0 && (hue < 28 || hue > 332)) hue = (hue + 80) % 360;
+    var inkHue = rng() < 0.35 ? (hue + 130 + Math.floor(rng() * 90)) % 360 : hue;
+    var bgHSL, inkHSL, hudHSL, dark = false, glow = false;
+    if (arch === 'ink') {           // deep coloured dark, bright ink, often glowing
+      bgHSL = [hue, 45 + rng() * 25, 7 + rng() * 6];
+      inkHSL = [inkHue, 80 + rng() * 20, 64 + rng() * 14];
+      hudHSL = [inkHue, 35, 60];
+      dark = true; glow = rng() < 0.65;
+    } else if (arch === 'noir') {   // near-black, near-white, almost no colour
+      bgHSL = [hue, 8 + rng() * 10, 6 + rng() * 5];
+      inkHSL = [inkHue, 6 + rng() * 8, 86 + rng() * 8];
+      hudHSL = [inkHue, 8, 55];
+      dark = true;
+    } else if (arch === 'vivid') {  // saturated field, pale ink on top
+      bgHSL = [hue, 68 + rng() * 24, 40 + rng() * 10];
+      inkHSL = [inkHue, 25 + rng() * 20, 94 + rng() * 4];
+      hudHSL = [inkHue, 45, 86];
+    } else if (arch === 'mono') {   // a single hue, light and dark shades of it
+      bgHSL = [hue, 30 + rng() * 20, 84 + rng() * 8];
+      inkHSL = [hue, 62 + rng() * 24, 20 + rng() * 10];
+      hudHSL = [hue, 30, 50];
+    } else if (arch === 'candy') {  // pastel field, deep saturated ink
+      bgHSL = [hue, 55 + rng() * 25, 79 + rng() * 8];
+      inkHSL = [inkHue, 65 + rng() * 25, 28 + rng() * 10];
+      hudHSL = [inkHue, 35, 46];
+    } else {                        // paper: soft light, classic dark ink
+      bgHSL = [hue, 30 + rng() * 28, 86 + rng() * 8];
+      inkHSL = [inkHue, 55 + rng() * 30, 18 + rng() * 12];
+      hudHSL = [inkHue, 26, 52];
+    }
+    var bgC = hsl(bgHSL[0], bgHSL[1], bgHSL[2]);
+    var inkC = hsl(inkHSL[0], inkHSL[1], inkHSL[2]);
+    var accC = hsl((inkHue + 150) % 360, 72, dark ? 66 : 46);
+    // a slightly lifted copy of the background for the radial glow
+    // behind the wheel, so the field has depth instead of one flat wash
+    var bgHiC = hsl(bgHSL[0], bgHSL[1], Math.min(bgHSL[2] + (dark ? 10 : 6), 97));
+    return {
+      arch: arch,
+      bg: rgbStr(bgC),
+      bgHi: rgbStr(bgHiC),
+      ink: rgbStr(inkC),
+      accent: rgbStr(accC),
+      hud: rgbStr(hsl(hudHSL[0], hudHSL[1], hudHSL[2])),
+      pattern: pickFrom(rng, PATTERNS),
+      pat: rgbaStr(inkC, dark ? 0.14 : 0.09),
+      pat2: rgbaStr(accC, dark ? 0.20 : 0.13),
+      inkSoft: rgbaStr(inkC, 0.30),
+      wheel: pickFrom(rng, WHEELS),
+      pin: pickFrom(rng, PIN_SHAPES),
+      spokeW: 2 + Math.floor(rng() * 4) * 0.5,
+      spokeDash: rng() < 0.3 ? [6 + Math.floor(rng() * 7), 4 + Math.floor(rng() * 5)] : null,
+      glow: glow,
+      rim: rng() < 0.45,
+      patScale: 0.85 + rng() * 0.5,
+      font: pickFrom(rng, THEME_FONTS)
+    };
+  }
+  function genTheme(L) {
+    var t = rawTheme(L);
+    if (L > 1) {
+      // never deal the same world as the level before
+      var prev = rawTheme(L - 1);
+      if (t.pattern === prev.pattern && t.wheel === prev.wheel && t.pin === prev.pin) {
+        t.pattern = PATTERNS[(PATTERNS.indexOf(t.pattern) + 3) % PATTERNS.length];
+        t.wheel = WHEELS[(WHEELS.indexOf(t.wheel) + 2) % WHEELS.length];
+      } else if (t.arch === prev.arch && t.pattern === prev.pattern) {
+        t.pattern = PATTERNS[(PATTERNS.indexOf(t.pattern) + 1) % PATTERNS.length];
+      } else if (t.wheel === prev.wheel && t.pin === prev.pin) {
+        t.pin = PIN_SHAPES[(PIN_SHAPES.indexOf(t.pin) + 1) % PIN_SHAPES.length];
+      }
+    }
+    return t;
+  }
   var BOSS_FILL = '#A31621';       // boss wheel colour, whatever the theme
   var BOSS_RING = '#5E0B12';
+  var LAYER_FILL = ['#A31621', '#8C1120', '#660A16']; // layered boss darkens to the core
 
-  var BG = THEMES[0].bg;
-  var INK = THEMES[0].ink;
+  var theme = genTheme(1);
+  var BG = theme.bg;
+  var INK = theme.ink;
   var RED = '#D63031';
-  var theme = THEMES[0];
   var isBoss = false;
 
   var canvas = document.getElementById('game');
@@ -181,77 +291,90 @@
   function sndFail()  { tone(220, 0.28, 'sawtooth', 0.16, 0, 70); }
   // Level clear is the only changed sound: one minimal, short, quiet tick.
   function sndClear() { tone(880, 0.03, 'sine', 0.05); }
-  // Boss phase change: a low thud so the speed-up / flip is heard coming.
+  // Boss phase / layer change: a low thud so the escalation is heard coming.
   function sndPhase() { tone(110, 0.16, 'triangle', 0.26, 0, 55); tone(660, 0.05, 'square', 0.06, 0.02); }
+  // Socket hit on the hole boss: a deep seat-thud with a bright ring on
+  // top, so cracking a layer off the boss sounds different from a stick.
+  function sndHole() { tone(140, 0.15, 'sine', 0.40, 0, 58); tone(1180, 0.08, 'triangle', 0.16, 0.01, 1560); }
+
+  // ---------- Boss roster ----------
+  // Every 5th level is a boss, and the boss is dealt from a roster of
+  // four, seeded by boss number and never the same type twice in a
+  // row — so every boss battle is a different fight:
+  //   phases  — the three-phase wheel: each phase flips the spin,
+  //             steps the speed up and makes stuck pins drift.
+  //   hole    — a glowing socket circles the wheel; land pins IN the
+  //             socket to crack its layers off, three hits to win.
+  //             Misses stick as obstacles, and running out of pins
+  //             before the third hit loses the run.
+  //   layers  — armour in three layers: shell, inner layer, core.
+  //             Beat each layer's quota of pins and it breaks away,
+  //             revealing a smaller, denser, faster wheel beneath.
+  //   counter — half the pre-placed pins are blockers circling the
+  //             wheel the WRONG way on their own orbit; thread shots
+  //             through the moving gaps.
+  var BOSS_TYPES = ['phases', 'hole', 'layers', 'counter'];
+  function bossTypeFor(L) {
+    var idx = Math.floor(L / 5), prev = null, chosen = null;
+    for (var b = 1; b <= idx; b++) {
+      var r = mulberry32((b * 7919 + 13) >>> 0);
+      var opts = [];
+      for (var i = 0; i < BOSS_TYPES.length; i++) if (BOSS_TYPES[i] !== prev) opts.push(BOSS_TYPES[i]);
+      chosen = opts[Math.floor(r() * opts.length)];
+      prev = chosen;
+    }
+    return chosen;
+  }
 
   // ---------- Level design ----------
   function levelConfig(L) {
     var boss = (L % 5 === 0); // every 5th level is a boss wheel
 
-    // Hand-tuned opening: every early level changes at least two things
-    // from the one before it, so no two levels in a row feel the same.
-    // Level 2 in particular used to mirror level 1 (same pin count, no
-    // pre-placed pins, same direction) — now it spins the other way,
-    // starts with a pin already stuck, and asks for one more pin.
-    //   L1: 6 to shoot, empty wheel, clockwise, slow
-    //   L2: 7 to shoot, 1 pre-placed, counter-clockwise
-    //   L3: 8 to shoot, 2 pre-placed, clockwise again, a touch faster
-    //   L4: 8 to shoot, 3 pre-placed, counter-clockwise
-    //   L5: first boss — bigger red wheel, 7 pre-placed, 12 to shoot, three phases
-    var EARLY = {
-      1: { toShoot: 6, pre: 0, speed: 40, dir: 1 },
-      2: { toShoot: 7, pre: 1, speed: 43, dir: -1 },
-      3: { toShoot: 8, pre: 2, speed: 46, dir: 1 },
-      4: { toShoot: 8, pre: 3, speed: 49, dir: -1 },
-      5: { toShoot: 12, pre: 7, speed: 52, dir: 1 },
-      6: { toShoot: 9, pre: 3, speed: 52, dir: 1 },
-      7: { toShoot: 9, pre: 4, speed: 55, dir: -1 },
-      8: { toShoot: 10, pre: 4, speed: 58, dir: 1 },
-      9: { toShoot: 10, pre: 5, speed: 61, dir: -1 },
-      10: { toShoot: 10, pre: 6, speed: 62, dir: 1 },
-      11: { toShoot: 10, pre: 5, speed: 64, dir: 1 },
-      12: { toShoot: 11, pre: 5, speed: 67, dir: -1 },
-      // Two formula levels pinned by hand: the growth formula below
-      // gave 13->14 and 27->28 identical pin counts and direction,
-      // differing only in speed, so those pairs played the same.
-      // 14 keeps its formula speed/direction but starts with one
-      // extra pin stuck; 28 trades one pin to shoot for one extra
-      // pre-placed pin. Every consecutive pair through level 30 now
-      // differs in at least two of: pins to shoot, pre-placed pins,
-      // speed, direction.
-      14: { toShoot: 11, pre: 6, speed: 71.4, dir: 1 },
-      28: { toShoot: 13, pre: 10, speed: 108.6, dir: -1 }
-    };
-
-    var toShoot, pre, speedDeg, dir;
-    if (EARLY[L]) {
-      toShoot = EARLY[L].toShoot;
-      pre = EARLY[L].pre;
-      speedDeg = EARLY[L].speed;
-      dir = EARLY[L].dir;
-    } else {
-      // Past the opening, counts grow slowly — roughly one extra pin
-      // every three levels, so crowding never spikes either.
-      toShoot = Math.min(11 + Math.floor((L - 12) * 0.35), 18);
-      pre = Math.min(5 + Math.floor((L - 12) * 0.3), 10);
-      // Speed curve flattened hard after player feedback that level 6
-      // already felt unplayable: only ~2-3 deg/s per level through
-      // level 20, a mild bend after that, and a much lower ceiling —
-      // so a run can climb into the teens and twenties before the
-      // wheel gets genuinely wild.
-      if (L <= 20) speedDeg = 67 + (L - 12) * 2.2;
-      else if (L <= 30) speedDeg = 84.6 + (L - 20) * 3;
-      else speedDeg = Math.min(114.6 + (L - 30) * 4, 175);
-      dir = (Math.floor((L - 1) / 2) % 2 === 0) ? 1 : -1; // flips every 2 levels
-      if (boss) {
+    // Procedurally generated layout: a seeded RNG keyed on the level
+    // number deals the pin counts, the speed and the direction — the
+    // hand-set level table is gone. Counts grow slowly with depth
+    // (roughly one extra pin every three levels, so crowding never
+    // spikes) and the speed keeps the flattened curve — about
+    // 2-3 deg/s a level early on, a mild bend later, a low ceiling —
+    // with a small generated wobble, so a run climbs into the teens
+    // and twenties before the wheel gets genuinely wild, and no
+    // level is dealt the level before's recipe.
+    function genLayout(n) {
+      var r = mulberry32((n * 40503 + 12345) >>> 0); // its own stream, separate from the theme's
+      var ts = 6 + Math.floor((n - 1) * 0.35) + (n > 1 ? Math.floor(r() * 3) - 1 : 0);
+      var pr = Math.floor((n - 1) * 0.32) + (n > 2 ? Math.floor(r() * 3) - 1 : 0);
+      var base;
+      if (n <= 20) base = 40 + (n - 1) * 2.35;
+      else if (n <= 30) base = 84.6 + (n - 20) * 3;
+      else base = Math.min(114.6 + (n - 30) * 4, 175);
+      var sp = base + (n > 1 ? r() * 6 - 3 : 0);
+      var dr = r() < 0.5 ? 1 : -1;
+      if (n % 5 === 0) {
         // Boss battle: a bigger wheel already packed with pins, and
         // many more pins to land than a normal level at this depth.
-        // The first boss (level 5, from the table above) is set by
-        // hand; these later ones stack on top of the normal curve.
-        pre = Math.min(pre + 5, 14);
-        toShoot = Math.min(toShoot + 4, 18);
-        speedDeg *= 1.15; // boss wheels spin faster — and then the phases bite
+        pr = Math.min(pr + 5, 14);
+        ts = Math.min(ts + 4, 18);
+        sp *= 1.15; // boss wheels spin faster — and then their mechanics bite
       }
+      if (ts > 18) ts = 18;
+      if (ts < 5) ts = 5;
+      if (pr < 0) pr = 0;
+      if (n % 5 !== 0 && pr > 10) pr = 10;
+      return { toShoot: ts, pre: pr, speed: sp, dir: dr };
+    }
+    var lay = genLayout(L);
+    if (L > 1) {
+      // never deal the same recipe twice in a row
+      var prevLay = genLayout(L - 1);
+      if (lay.toShoot === prevLay.toShoot && lay.pre === prevLay.pre && lay.dir === prevLay.dir) lay.dir = -lay.dir;
+    }
+    var toShoot = lay.toShoot, pre = lay.pre, speedDeg = lay.speed, dir = lay.dir;
+    var bossType = boss ? bossTypeFor(L) : null;
+    if (boss) {
+      // each roster type tunes its own fight
+      if (bossType === 'hole') { pre = 6; toShoot = 9; }        // 9 pins, 3 must find the socket
+      else if (bossType === 'layers') { pre = 5; toShoot = 12; } // 4 pins per layer, 3 layers
+      else if (bossType === 'counter') { pre = 10; }             // half of them orbit backwards
     }
     // keep the wheel physically fittable (the boss wheel is bigger,
     // so more pins fit around it)
@@ -259,10 +382,10 @@
     while (pre + toShoot > cap && toShoot > 8) toShoot--;
     while (pre + toShoot > cap && pre > 0) pre--;
     // Steady speed for the whole level — no breathing, no mid-level
-    // direction flips, and no speeding up as pins land. The player
-    // said the wheel changing speed mid-level made it too tough to
-    // judge, so difficulty now only steps up BETWEEN levels (higher
-    // base speed, more pins), never during one.
+    // direction flips, and no speeding up as pins land. Difficulty
+    // only steps up BETWEEN levels (higher base speed, more pins),
+    // never during one. Boss fights are the one exception, and only
+    // in steps at their phase / layer / socket-hit boundaries.
     var vary = false;
     var varyAmp = 0;
     var flip = false;
@@ -271,9 +394,9 @@
     // Collisions only start judging tighter deep into a run.
     var chordScale = 1 + Math.min(Math.max(L - 10, 0) * 0.005, 0.10);
     // A boss judges tighter from the first pin — its gaps are the
-    // narrowest in the game, on top of the moving pins and phases.
+    // narrowest in the game, on top of its mechanics.
     if (boss) chordScale = Math.max(chordScale, 1.14);
-    return { boss: boss, toShoot: toShoot, pre: pre, speed: speedDeg * Math.PI / 180, dir: dir, vary: vary, varyAmp: varyAmp, flip: flip, flipInterval: flipInterval, stickRamp: stickRamp, chordScale: chordScale };
+    return { boss: boss, bossType: bossType, toShoot: toShoot, pre: pre, speed: speedDeg * Math.PI / 180, dir: dir, vary: vary, varyAmp: varyAmp, flip: flip, flipInterval: flipInterval, stickRamp: stickRamp, chordScale: chordScale };
   }
 
   // ---------- Game state ----------
@@ -282,30 +405,58 @@
   var cfg = levelConfig(1);
   var rotation = 0;        // wheel rotation (rad)
   var elapsed = 0;         // time in this level
-  var pins = [];           // stuck pins: { rel: angle relative to wheel, num: number|null, bad: bool }
+  var pins = [];           // stuck pins: { rel | abs(free orbiters), num, bad, r, osc, orb, plug }
   var queue = [];          // numbers still to shoot; queue[0] is next, numbers descend like the screenshot
-  var flies = [];          // pins in flight: { t, dur, num, fromY } — several at once during a burst
+  var flies = [];          // pins in flight: { t, dur, num, fromY } — at most one at a time
   var shake = 0;
   var flashRed = 0;
   var stuck = 0;           // pins landed this level (count only — speed stays steady)
   // ---------- Boss battle state ----------
-  // A boss runs in three phases. Each phase boundary (every third of
-  // the queue landed) flips the spin direction and steps the speed up,
-  // and the stuck pins drift further off their spokes — the gaps you
-  // were tracking literally move. Phase arcs around the wheel show how
-  // much fight is left.
-  var BOSS_PHASE_MULT = [1, 1.2, 1.42];       // speed multiplier per phase
-  var BOSS_OSC_AMP = [0.045, 0.095, 0.155];   // pin drift (rad) per phase
-  var bossPhase = 0;       // 0, 1 or 2 on boss levels
-  var phaseLen = 1;        // pins per phase this boss
-  var bossFlash = 0;       // ring flash on a phase change
+  var BOSS_PHASE_MULT = [1, 1.2, 1.42];       // phases boss: speed multiplier per phase
+  var BOSS_OSC_AMP = [0.045, 0.095, 0.155];   // phases boss: pin drift (rad) per phase
+  var LAYER_R = [88, 74, 60];                 // layers boss: wheel radius per layer
+  var LAYER_PRE = [5, 7, 9];                  // layers boss: pre-placed pins per layer
+  var LAYER_MULT = [1, 1.18, 1.4];            // layers boss: speed multiplier per layer
+  var HOLE_TOL = 0.27;                        // hole boss: socket catch tolerance (rad)
+  var bossType = null;     // null on normal levels, else the roster type
+  var bossPhase = 0;       // phase (phases boss) or layer (layers boss), 0..2
+  var phaseLen = 1;        // pins per phase / per layer this boss
+  var bossFlash = 0;       // ring flash on a phase / layer change
+  var holeRel = 0;         // hole boss: socket angle relative to the wheel
+  var holeHits = 0;        // hole boss: socket hits so far
+  var holeNeed = 3;        // hole boss: socket hits needed to win
+  var layerStuck = 0;      // layers boss: pins landed in the current layer
 
-  // A pin's live angle: its spoke angle plus, on boss levels only, a
-  // slow individual drift so gaps open and close while you aim. Normal
-  // levels never drift — what you see is exactly where the pin is.
-  function pinAngle(p) {
-    if (!isBoss) return p.rel;
-    return p.rel + Math.sin(elapsed * 1.7 + (p.osc || 0)) * BOSS_OSC_AMP[bossPhase];
+  // A pin's live WORLD angle. Normal pins ride the wheel. On the
+  // phases boss they also drift off their spokes, so the gaps move.
+  // Counter-boss blockers are free: they keep their own absolute
+  // angle and circle the wheel the wrong way. Normal levels never
+  // drift — what you see is exactly where the pin is.
+  function liveAngle(p) {
+    if (p.free) return p.abs;
+    var a = p.rel;
+    if (isBoss && bossType === 'phases') {
+      a += Math.sin(elapsed * 1.7 + (p.osc || 0)) * BOSS_OSC_AMP[bossPhase];
+    }
+    return a + rotation;
+  }
+
+  // Pre-placed pins, evenly spread with a generated offset (the
+  // placement is part of the level's procedural generation). On the
+  // phases boss every other one is ARMOURED: a bigger head with a
+  // ring, and a bigger collision body to match.
+  function spawnPre(count, seed, armoured) {
+    var r2 = mulberry32(seed >>> 0);
+    var off = r2() * Math.PI * 2;
+    for (var i = 0; i < count; i++) {
+      pins.push({
+        rel: off + (i / count) * Math.PI * 2,
+        num: null,
+        bad: false,
+        osc: r2() * Math.PI * 2,
+        r: (armoured && i % 2 === 0) ? HEAD_R + 5 : HEAD_R
+      });
+    }
   }
 
   function setupLevel(L) {
@@ -313,11 +464,12 @@
     cfg = levelConfig(L);
     // A fresh theme world every single level; boss levels keep the
     // level's backdrop and pin shapes but grow their own boss wheel.
-    theme = THEMES[(L - 1) % THEMES.length];
+    theme = genTheme(L);
     BG = theme.bg;
     INK = theme.ink;
     isBoss = !!cfg.boss;
-    wheelR = isBoss ? 74 : 56;
+    bossType = cfg.bossType || null;
+    wheelR = isBoss ? (bossType === 'layers' ? LAYER_R[0] : 74) : 56;
     orbitR = wheelR + PIN_LEN;
     document.body.style.background = BG;
     hudBest.style.color = theme.hud;
@@ -326,19 +478,31 @@
     pins = [];
     bossPhase = 0;
     bossFlash = 0;
+    holeHits = 0;
+    layerStuck = 0;
     phaseLen = Math.max(1, Math.ceil(cfg.toShoot / 3));
-    // pre-placed pins (blank, evenly spread with a random offset).
-    // On boss levels every other pre-placed pin is ARMOURED: a bigger
-    // head with a ring, and a bigger collision body to match.
-    var offset = Math.random() * Math.PI * 2;
-    for (var i = 0; i < cfg.pre; i++) {
-      pins.push({
-        rel: offset + (i / cfg.pre) * Math.PI * 2,
-        num: null,
-        bad: false,
-        osc: Math.random() * Math.PI * 2,
-        r: (isBoss && i % 2 === 0) ? HEAD_R + 5 : HEAD_R
-      });
+    var seedBase = (L * 97531 + 7) >>> 0;
+    if (isBoss && bossType === 'counter') {
+      // Half the pre-placed pins are welded to the wheel; the other
+      // half are blockers on their own backwards orbit.
+      var crng = mulberry32(seedBase);
+      var coff = crng() * Math.PI * 2;
+      for (var ci = 0; ci < cfg.pre; ci++) {
+        var ca = coff + (ci / cfg.pre) * Math.PI * 2;
+        if (ci % 2 === 0) {
+          pins.push({ free: true, abs: ca, rate: -(cfg.speed * cfg.dir) * 0.55, num: null, bad: false, orb: true, r: HEAD_R });
+        } else {
+          pins.push({ rel: ca, num: null, bad: false, osc: crng() * Math.PI * 2, r: HEAD_R });
+        }
+      }
+    } else if (isBoss && bossType === 'layers') {
+      spawnPre(LAYER_PRE[0], seedBase, false);
+    } else {
+      spawnPre(cfg.pre, seedBase, isBoss && bossType === 'phases');
+    }
+    if (isBoss && bossType === 'hole') {
+      var hrng = mulberry32((L * 31337 + 3) >>> 0);
+      holeRel = hrng() * Math.PI * 2;
     }
     queue = [];
     for (var n = cfg.toShoot; n >= 1; n--) queue.push(n);
@@ -354,126 +518,151 @@
     // Normal levels: one constant speed for the entire level — set
     // once from the level's base speed and direction, never modulated
     // by elapsed time or by how many pins have landed.
-    // Boss levels are the one exception, and only in steps: the speed
-    // is constant WITHIN a phase, then steps up (and the direction
-    // flips) at each phase boundary, with a thud and a ring flash so
-    // the change never ambushes mid-judgement.
+    // Boss levels step their speed only at their boundaries, steady
+    // within each step: the phases boss at each phase, the layers
+    // boss at each broken layer, the hole boss at each socket hit.
+    // The counter boss never steps — its moving blockers are the fight.
     var sp = cfg.speed * cfg.dir;
     if (isBoss) {
-      sp *= BOSS_PHASE_MULT[bossPhase];
-      if (bossPhase % 2 === 1) sp = -sp;
+      if (bossType === 'phases') {
+        sp *= BOSS_PHASE_MULT[bossPhase];
+        if (bossPhase % 2 === 1) sp = -sp;
+      } else if (bossType === 'layers') {
+        sp *= LAYER_MULT[bossPhase];
+        if (bossPhase === 2) sp = -sp; // the core spins the other way
+      } else if (bossType === 'hole') {
+        sp *= (1 + 0.16 * holeHits);
+        if (holeHits >= holeNeed - 1) sp = -sp; // the last layer spins the other way
+      }
     }
     if (sp > MAX_SPEED) sp = MAX_SPEED;
     else if (sp < -MAX_SPEED) sp = -MAX_SPEED;
     return sp;
   }
 
-  // ---------- Spam-tap rapid fire + the burst fix ----------
-  // Every tap fires immediately, even while other pins are still in
-  // the air — a burst of taps sends a burst of pins. The problem that
-  // creates on a slow wheel: pins launched a split-second apart arrive
-  // at nearly the same wheel angle and kill each other. Three fixes
-  // were simulated (4-tap bursts, 90ms apart, across levels 1-20):
-  //   - launch fan-out (landing offset per pin): spreads the pins but
-  //     decouples where a pin lands from the wheel's rotation, so the
-  //     player's timing judgement stops meaning anything.
-  //   - wheel nudge (extra spin during a burst): works, but breaks
-  //     the steady-speed-within-a-level rule outright.
-  //   - staggered arrivals (WINNER): each pin behind the leader flies
-  //     a little slower so arrivals are spaced by a fixed slice of
-  //     wheel rotation. Sim: un-fixed bursts self-collided 100% of
-  //     the time on every level; staggered bursts land clean into an
-  //     open wheel and into early levels' gaps, and still die when
-  //     fired at a crowded wheel — viable, never guaranteed.
-  // The spread is 0.225 rad of rotation between arrivals — only ~20%
-  // wider than the minimum angle two pin heads need (0.184 rad on a
-  // normal level, 0.21 on a boss) — so burst pins clear EACH OTHER
-  // with a slim margin and nothing more: no collision rule, speed,
-  // or pin count changes, and a lone tap flies exactly as before.
-  var BURST_SPREAD = 0.225; // rad of wheel rotation between burst arrivals
-  function staggerGap() {
-    var sp = Math.abs(currentSpeed());
-    if (sp < 0.01) return 0.12;
-    var g = BURST_SPREAD / sp; // slower wheel -> longer gap, same spread
-    if (g < 0.06) g = 0.06;
-    if (g > 0.34) g = 0.34;
-    return g;
+  // ---------- Shooting: one tap, one pin ----------
+  // A tap only fires when no pin is already in the air, so one tap
+  // can never put two pins in flight and a flying pin is never
+  // joined by a second one.
+  function shoot() {
+    if (queue.length === 0 || flies.length > 0) return;
+    var num = queue.shift();
+    flies.push({ t: 0, dur: FLY_TIME, num: num, fromY: QUEUE_TOP });
+    sndShoot();
   }
 
-  function shoot() {
-    if (queue.length === 0) return;
-    var num = queue.shift();
-    var dur = FLY_TIME;
-    if (flies.length) {
-      // arrive staggerGap() after the last pin still in the air
-      var maxRemain = 0;
-      for (var i = 0; i < flies.length; i++) {
-        var r = flies[i].dur - flies[i].t;
-        if (r > maxRemain) maxRemain = r;
-      }
-      var need = maxRemain + staggerGap();
-      if (need > dur) dur = need;
-    }
-    flies.push({ t: 0, dur: dur, num: num, fromY: QUEUE_TOP });
-    sndShoot();
+  // Death: straight back to level 1, instantly — no fail state, no
+  // waiting. The red flash and shake are set after the reset so they
+  // play over the fresh level 1.
+  function failRun() {
+    sndFail();
+    setupLevel(1);
+    shake = 14;
+    flashRed = 1;
+  }
+
+  function clearLevel() {
+    // Level clear: no particles, no fanfare — the next level just
+    // starts in this same frame, clean and immediate.
+    if (level > best) { best = level; saveBest(); }
+    sndClear();
+    setupLevel(level + 1);
+  }
+
+  // Layers boss: the current layer breaks away — every pin stuck in
+  // it goes with it — and the next, smaller wheel is revealed,
+  // already seeded with its own denser set of pins.
+  function breakLayer() {
+    bossPhase++;
+    wheelR = LAYER_R[bossPhase];
+    orbitR = wheelR + PIN_LEN;
+    pins = [];
+    spawnPre(LAYER_PRE[bossPhase], (level * 131 + bossPhase * 17 + 5) >>> 0, false);
+    layerStuck = 0;
+    bossFlash = 1;
+    shake = Math.max(shake, 8);
+    sndPhase();
   }
 
   function landPin(f) {
     var num = f.num;
-    // world angle at the bottom of the wheel is +90deg (pointing down)
-    var rel = Math.PI / 2 - rotation;
+    // The pin lands at the bottom of the wheel: world angle +90deg.
+    // Its angle relative to the wheel is what gets stored.
+    var landWorld = Math.PI / 2;
+    var rel = landWorld - rotation;
     // Collision check against every stuck pin, judged at the pin's
-    // LIVE angle (boss pins drift) and against each pin's own head
-    // size (armoured boss pins are bigger targets). Tighter on later
-    // levels, tightest of all on a boss.
+    // LIVE angle (drifting phase pins, orbiting blockers) and against
+    // each pin's own head size (armoured pins are bigger targets).
+    // Tighter on later levels, tightest of all on a boss.
     var hit = null;
     for (var i = 0; i < pins.length; i++) {
-      var diff = Math.atan2(Math.sin(rel - pinAngle(pins[i])), Math.cos(rel - pinAngle(pins[i])));
+      var diff = angDiff(landWorld, liveAngle(pins[i]));
       var chord = 2 * orbitR * Math.abs(Math.sin(diff / 2));
       var need = (HEAD_R + (pins[i].r || HEAD_R)) * 0.94 * cfg.chordScale;
       if (chord < need) { hit = pins[i]; break; }
     }
-    if (hit) {
-      // Death: straight back to level 1, instantly — no fail state, no waiting.
-      // The red flash and shake are set after the reset so they play over the fresh level 1.
-      sndFail();
-      setupLevel(1);
-      shake = 14;
-      flashRed = 1;
+    if (hit) { failRun(); return; }
+
+    // Hole boss: a pin that lands in the glowing socket doesn't just
+    // stick — it plugs the socket and cracks a layer off the boss.
+    if (isBoss && bossType === 'hole' && Math.abs(angDiff(rel, holeRel)) <= HOLE_TOL) {
+      pins.push({ rel: holeRel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R, plug: true });
+      stuck++;
+      holeHits++;
+      bossFlash = 1;
+      shake = Math.max(shake, 7);
+      if (holeHits >= holeNeed) { clearLevel(); return; }
+      sndHole();
+      // the socket jumps to a fresh spot, well away from this pin
+      for (var tries = 0; tries < 12; tries++) {
+        var cand = Math.random() * Math.PI * 2;
+        if (Math.abs(angDiff(cand, holeRel)) > 0.9) { holeRel = cand; break; }
+        holeRel = cand;
+      }
+      // that was the last pin and the boss still stands — the run is lost
+      if (queue.length === 0 && flies.length === 0) { failRun(); }
       return;
     }
+
     pins.push({ rel: rel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R });
     stuck++;
-    // Boss phase boundary: the fight escalates — direction flips,
-    // speed steps up, the pins drift further. Signalled with a thud,
-    // a ring flash and a shake so it reads as an event, not a glitch.
-    if (isBoss && (queue.length + flies.length) > 0) {
+
+    if (queue.length === 0 && flies.length === 0) {
+      // Out of pins. On the hole boss that means the socket survived
+      // — a loss, same as a collision. Everywhere else it's a clear.
+      if (isBoss && bossType === 'hole') { failRun(); return; }
+      clearLevel();
+      return;
+    }
+
+    if (isBoss && bossType === 'phases') {
+      // Phase boundary: the fight escalates — direction flips, speed
+      // steps up, the pins drift further. Signalled with a thud, a
+      // ring flash and a shake so it reads as an event, not a glitch.
       var np = Math.min(2, Math.floor(stuck / phaseLen));
       if (np > bossPhase) {
         bossPhase = np;
         bossFlash = 1;
         shake = Math.max(shake, 7);
         sndPhase();
+        return; // the thud replaces the stick sound on a boundary pin
       }
     }
-    if (queue.length === 0 && flies.length === 0) {
-      // Level clear: no burst, no particles — the next level just
-      // starts in this same frame, clean and immediate.
-      if (level > best) { best = level; saveBest(); }
-      sndClear();
-      setupLevel(level + 1);
-    } else {
-      sndStick();
+    if (isBoss && bossType === 'layers') {
+      layerStuck++;
+      if (layerStuck >= phaseLen && bossPhase < 2) { breakLayer(); return; }
     }
+    sndStick();
   }
 
-  // ---------- Input: tap anywhere to shoot — every tap fires ----------
+  // ---------- Input: tap anywhere to shoot ----------
   var lastTap = 0;
   function onTap(e) {
     if (e) e.preventDefault();
     var now = performance.now();
     // 30ms guard only merges the duplicate events one physical tap
-    // produces; genuine spam taps land 50ms+ apart and all fire.
+    // produces (pointerdown, touchstart and click for a single tap),
+    // so one tap can never register as two shots.
     if (now - lastTap < 30) return;
     lastTap = now;
     audio();
@@ -488,7 +677,7 @@
     if (performance.now() - lastPointer > 500) onTap(e);
   });
   window.addEventListener('keydown', function (e) {
-    if (e.code === 'Space' || e.code === 'Enter') {
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
       e.preventDefault(); audio(); shoot();
     }
   });
@@ -499,8 +688,9 @@
 
   // ---------- Drawing ----------
   // Pin head in the theme's shape: circle, rounded square, diamond,
-  // hexagon or triangle. r defaults to HEAD_R; armoured boss pins pass
-  // a bigger r and get an inner ring so they read as heavier.
+  // hexagon, triangle, star or donut. r defaults to HEAD_R; armoured
+  // boss pins pass a bigger r and get an inner ring so they read as
+  // heavier.
   function drawPinHead(x, y, num, isBad, r) {
     r = r || HEAD_R;
     var shape = theme.pin;
@@ -531,6 +721,14 @@
         if (t === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
       }
       ctx.closePath();
+    } else if (shape === 'star') {
+      for (var st = 0; st < 10; st++) {
+        var sa = -Math.PI / 2 + st * Math.PI / 5;
+        var sr = (st % 2 === 0) ? r * 1.16 : r * 0.56;
+        var sx = x + Math.cos(sa) * sr, sy = y + Math.sin(sa) * sr;
+        if (st === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
     } else {
       ctx.arc(x, y, r, 0, Math.PI * 2);
     }
@@ -538,6 +736,13 @@
     ctx.fillStyle = isBad ? RED : INK;
     ctx.fill();
     ctx.shadowBlur = 0;
+    if (shape === 'donut') {
+      // punched centre in the background colour; the number sits in it
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.54, 0, Math.PI * 2);
+      ctx.fillStyle = isBad ? '#fff' : BG;
+      ctx.fill();
+    }
     if (r > HEAD_R) {
       // armoured pin: inner ring in the background colour
       ctx.beginPath();
@@ -547,8 +752,8 @@
       ctx.stroke();
     }
     if (num !== null && num !== undefined) {
-      ctx.fillStyle = isBad ? '#fff' : BG;
-      var fs = (shape === 'triangle') ? (num >= 10 ? 9 : 10.5)
+      ctx.fillStyle = isBad ? '#fff' : (shape === 'donut' ? INK : BG);
+      var fs = (shape === 'triangle' || shape === 'star') ? (num >= 10 ? 9 : 10.5)
              : (num >= 10 ? 13 : 15) * (r / HEAD_R);
       ctx.font = '900 ' + fs + 'px ' + theme.font;
       ctx.textAlign = 'center';
@@ -557,25 +762,30 @@
     }
   }
 
-  // Background pattern for the theme, drawn in logical space.
+  // Background pattern for the theme, drawn in logical space. Most
+  // patterns are one tone; dots, polka and the checkerboard get a
+  // second tone in the theme's accent colour.
   function drawPattern() {
     if (theme.pattern === 'none') return;
+    var ps = theme.patScale;
     ctx.strokeStyle = theme.pat;
     ctx.fillStyle = theme.pat;
     var x, y, i;
     if (theme.pattern === 'grid') {
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (x = 0; x <= LW; x += 40) { ctx.moveTo(x, -30); ctx.lineTo(x, LH + 30); }
-      for (y = 0; y <= LH; y += 40) { ctx.moveTo(-30, y); ctx.lineTo(LW + 30, y); }
+      for (x = 0; x <= LW; x += 40 * ps) { ctx.moveTo(x, -30); ctx.lineTo(x, LH + 30); }
+      for (y = 0; y <= LH; y += 40 * ps) { ctx.moveTo(-30, y); ctx.lineTo(LW + 30, y); }
       ctx.stroke();
     } else if (theme.pattern === 'dots' || theme.pattern === 'polka') {
-      var gap = theme.pattern === 'polka' ? 92 : 38;
+      var gap = (theme.pattern === 'polka' ? 92 : 38) * ps;
       var rr = theme.pattern === 'polka' ? 13 : 2;
-      var row = 0;
+      var row = 0, n = 0;
       for (y = 10; y < LH + 30; y += gap, row++) {
-        for (x = (row % 2 ? gap / 2 : 0) + 8; x < LW + 30; x += gap) {
-          ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill();
+        for (x = (row % 2 ? gap / 2 : 0) + 8; x < LW + 30; x += gap, n++) {
+          ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2);
+          if (n % 5 === 4) { ctx.fillStyle = theme.pat2; ctx.fill(); ctx.fillStyle = theme.pat; }
+          else ctx.fill();
         }
       }
     } else if (theme.pattern === 'rays') {
@@ -590,7 +800,7 @@
     } else if (theme.pattern === 'diag' || theme.pattern === 'cross') {
       ctx.lineWidth = 2;
       ctx.beginPath();
-      for (i = -LH; i < LW + LH; i += 34) {
+      for (i = -LH; i < LW + LH; i += 34 * ps) {
         ctx.moveTo(i, -30); ctx.lineTo(i + LH + 60, LH + 30);
         if (theme.pattern === 'cross') { ctx.moveTo(i, -30); ctx.lineTo(i - LH - 60, LH + 30); }
       }
@@ -599,17 +809,52 @@
       ctx.lineWidth = 2;
       for (i = 0; i < 9; i++) {
         ctx.beginPath();
-        ctx.arc(CX, CY, wheelR + 52 + i * 48, 0, Math.PI * 2);
+        ctx.arc(CX, CY, wheelR + 52 + i * 48 * ps, 0, Math.PI * 2);
         ctx.stroke();
+      }
+    } else if (theme.pattern === 'waves') {
+      ctx.lineWidth = 2;
+      for (y = 8; y < LH + 30; y += 34 * ps) {
+        ctx.beginPath();
+        for (x = -12; x <= LW + 12; x += 12) {
+          var wy = y + Math.sin(x * 0.045 + y * 0.6) * 5;
+          if (x === -12) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+        }
+        ctx.stroke();
+      }
+    } else if (theme.pattern === 'checker') {
+      var cs = 46 * ps, gx, gy;
+      for (gy = 0; gy * cs < LH + cs; gy++) {
+        for (gx = 0; gx * cs < LW + cs; gx++) {
+          if ((gx + gy) % 2 === 0) {
+            ctx.fillStyle = ((gx * 7 + gy * 3) % 11 === 0) ? theme.pat2 : theme.pat;
+            ctx.fillRect(gx * cs, gy * cs, cs, cs);
+          }
+        }
+      }
+      ctx.fillStyle = theme.pat;
+    } else if (theme.pattern === 'tri') {
+      var ts2 = 44 * ps;
+      ctx.lineWidth = 1.5;
+      for (y = 6; y < LH + ts2; y += ts2 * 0.88) {
+        for (x = 4; x < LW + ts2; x += ts2) {
+          ctx.beginPath();
+          ctx.moveTo(x, y - ts2 * 0.42);
+          ctx.lineTo(x + ts2 * 0.46, y + ts2 * 0.36);
+          ctx.lineTo(x - ts2 * 0.46, y + ts2 * 0.36);
+          ctx.closePath();
+          ctx.stroke();
+        }
       }
     }
   }
 
   // The wheel itself, built to the theme's construction. Boss wheels
-  // override: a spiked gear in deep red that visibly turns.
+  // override: a spiked gear in deep red that visibly turns (the
+  // layered boss darkens toward its core as layers break).
   function drawWheel(wr) {
     var style = isBoss ? 'gear' : theme.wheel;
-    var fill = isBoss ? BOSS_FILL : INK;
+    var fill = isBoss ? (bossType === 'layers' ? LAYER_FILL[bossPhase] : BOSS_FILL) : INK;
     if (theme.glow || isBoss) { ctx.shadowColor = fill; ctx.shadowBlur = isBoss ? 16 : 14; }
     ctx.fillStyle = fill;
     ctx.strokeStyle = fill;
@@ -702,6 +947,37 @@
       ctx.arc(CX, CY, wr + 10, 0, Math.PI * 2);
       ctx.lineWidth = 4;
       ctx.stroke();
+    } else if (style === 'ticks') {
+      ctx.beginPath();
+      ctx.arc(CX, CY, wr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // tick marks cut into the rim, rotating with the wheel
+      ctx.strokeStyle = BG;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (var ti = 0; ti < 28; ti++) {
+        var ta2 = rotation + (ti / 28) * Math.PI * 2;
+        ctx.moveTo(CX + Math.cos(ta2) * (wr - 3), CY + Math.sin(ta2) * (wr - 3));
+        ctx.lineTo(CX + Math.cos(ta2) * (wr - 12), CY + Math.sin(ta2) * (wr - 12));
+      }
+      ctx.stroke();
+    } else if (style === 'sun') {
+      // triangular rays around the disc, rotating with the wheel
+      ctx.beginPath();
+      for (var ri = 0; ri < 12; ri++) {
+        var ra2 = rotation + (ri / 12) * Math.PI * 2;
+        var rsp = Math.PI * 2 / 12;
+        ctx.moveTo(CX + Math.cos(ra2 - rsp * 0.20) * (wr - 2), CY + Math.sin(ra2 - rsp * 0.20) * (wr - 2));
+        ctx.lineTo(CX + Math.cos(ra2) * (wr + 16), CY + Math.sin(ra2) * (wr + 16));
+        ctx.lineTo(CX + Math.cos(ra2 + rsp * 0.20) * (wr - 2), CY + Math.sin(ra2 + rsp * 0.20) * (wr - 2));
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(CX, CY, wr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
     } else { // solid
       ctx.beginPath();
       ctx.arc(CX, CY, wr, 0, Math.PI * 2);
@@ -709,6 +985,31 @@
       ctx.shadowBlur = 0;
     }
     ctx.shadowBlur = 0;
+    // some themes ring the wheel with a fine accent rim
+    if (!isBoss && theme.rim && (style === 'solid' || style === 'ticks' || style === 'sun' || style === 'hex')) {
+      ctx.beginPath();
+      ctx.arc(CX, CY, wr + 13, 0, Math.PI * 2);
+      ctx.strokeStyle = theme.accent;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Progress arcs around a boss wheel: lit arcs are what is left to
+  // beat (phases, layers or socket hits), dim ones are beaten.
+  function drawBossArcs(total, beaten) {
+    for (var ph = 0; ph < total; ph++) {
+      var start = -Math.PI / 2 + ph * (Math.PI * 2 / total) + 0.09;
+      var end = -Math.PI / 2 + (ph + 1) * (Math.PI * 2 / total) - 0.09;
+      ctx.beginPath();
+      ctx.arc(CX, CY, wheelR + 24, start, end);
+      ctx.strokeStyle = ph >= beaten ? BOSS_FILL : 'rgba(120,120,120,0.35)';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
   }
 
   function draw() {
@@ -718,6 +1019,14 @@
 
     ctx.translate(offX, offY);
     ctx.scale(scale, scale);
+
+    // soft radial lift behind the wheel — the theme's depth cue
+    var grd = ctx.createRadialGradient(CX, CY, 30, CX, CY, 540);
+    grd.addColorStop(0, theme.bgHi);
+    grd.addColorStop(1, BG);
+    ctx.fillStyle = grd;
+    ctx.fillRect(-80, -80, LW + 160, LH + 160);
+
     if (shake > 0) {
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     }
@@ -727,13 +1036,15 @@
     {
       // stuck pins: each keeps its spoke from the pin head to the
       // circle edge, like the original aa — drawn at the pin's LIVE
-      // angle, so on a boss the spokes visibly sway with the drift.
-      // The spoke is visual only — collision is still just the head.
+      // angle, so drifting and orbiting pins visibly move. The spoke
+      // is visual only — collision is still just the head. Free
+      // orbiters get no spoke: they aren't attached to the wheel.
       ctx.lineWidth = theme.spokeW;
       ctx.lineCap = 'round';
       ctx.setLineDash(theme.spokeDash || []);
       for (var s = 0; s < pins.length; s++) {
-        var as = pinAngle(pins[s]) + rotation;
+        if (pins[s].free) continue;
+        var as = liveAngle(pins[s]);
         ctx.beginPath();
         ctx.strokeStyle = pins[s].bad ? RED : INK;
         ctx.moveTo(CX + Math.cos(as) * wheelR, CY + Math.sin(as) * wheelR);
@@ -742,26 +1053,66 @@
       }
       ctx.setLineDash([]);
       for (var j = 0; j < pins.length; j++) {
-        var a2 = pinAngle(pins[j]) + rotation;
-        drawPinHead(CX + Math.cos(a2) * orbitR, CY + Math.sin(a2) * orbitR, pins[j].num, pins[j].bad, pins[j].r);
+        var a2 = liveAngle(pins[j]);
+        var px2 = CX + Math.cos(a2) * orbitR, py2 = CY + Math.sin(a2) * orbitR;
+        drawPinHead(px2, py2, pins[j].num, pins[j].bad, pins[j].r);
+        if (pins[j].orb) {
+          // counter-boss blocker: white collar so it reads as foreign
+          ctx.beginPath();
+          ctx.arc(px2, py2, (pins[j].r || HEAD_R) + 3.5, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        if (pins[j].plug) {
+          // a pin seated in the boss socket, ringed in the accent
+          ctx.beginPath();
+          ctx.arc(px2, py2, (pins[j].r || HEAD_R) + 3.5, 0, Math.PI * 2);
+          ctx.strokeStyle = theme.accent;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
       }
 
       // The wheel: built to the theme's construction (solid, ring,
       // gear, hexagon...). A boss wheel breathes — a slow pulse on
-      // its radius — and is ringed by three phase arcs: lit arcs are
-      // phases still to survive, dim ones are beaten.
+      // its radius.
       var wr = isBoss ? wheelR + Math.sin(elapsed * 2.4) * 1.8 : wheelR;
       drawWheel(wr);
       if (isBoss) {
-        for (var ph = 0; ph < 3; ph++) {
-          var start = -Math.PI / 2 + ph * (Math.PI * 2 / 3) + 0.09;
-          var end = -Math.PI / 2 + (ph + 1) * (Math.PI * 2 / 3) - 0.09;
+        if (bossType === 'phases' || bossType === 'layers') {
+          drawBossArcs(3, bossPhase);
+        } else if (bossType === 'hole') {
+          drawBossArcs(holeNeed, holeHits);
+          // the socket: a dark hole ringed in white and accent,
+          // pulsing so the eye finds it instantly — land a pin in it
+          var ha3 = holeRel + rotation;
+          var hx3 = CX + Math.cos(ha3) * orbitR, hy3 = CY + Math.sin(ha3) * orbitR;
+          var pulse = HEAD_R + 5 + Math.sin(elapsed * 5) * 1.6;
           ctx.beginPath();
-          ctx.arc(CX, CY, wheelR + 24, start, end);
-          ctx.strokeStyle = ph >= bossPhase ? BOSS_FILL : 'rgba(120,120,120,0.35)';
-          ctx.lineWidth = 6;
-          ctx.lineCap = 'round';
+          ctx.arc(hx3, hy3, pulse, 0, Math.PI * 2);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 3;
           ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(hx3, hy3, pulse + 4.5, 0, Math.PI * 2);
+          ctx.strokeStyle = theme.accent;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(hx3, hy3, HEAD_R - 2, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(18,6,6,0.88)';
+          ctx.fill();
+        } else if (bossType === 'counter') {
+          // the blockers' orbit path, its dashes crawling backwards
+          ctx.beginPath();
+          ctx.arc(CX, CY, orbitR, 0, Math.PI * 2);
+          ctx.strokeStyle = theme.inkSoft;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 10]);
+          ctx.lineDashOffset = elapsed * 26;
+          ctx.stroke();
+          ctx.setLineDash([]);
         }
         if (bossFlash > 0) {
           ctx.beginPath();
@@ -777,15 +1128,14 @@
       var numSize = isBoss ? 52 : (theme.wheel === 'ring' ? 36 : 44);
       ctx.font = '900 ' + numSize + 'px ' + theme.font;
       // Boss wheels carry no label text at all — the spiked red gear,
-      // the breathing pulse and the phase arcs are the whole signal.
+      // the breathing pulse and the progress arcs are the whole signal.
       ctx.fillText(String(level), CX, CY + (isBoss ? 1 : -8));
       if (!isBoss) {
         ctx.font = '800 11px ' + theme.font;
         ctx.fillText('L E V E L', CX, CY + 24);
       }
 
-      // flying pins — a burst reads as a train of pins climbing to
-      // the wheel, the later ones trailing because they fly slower
+      // the flying pin — at most one is ever in the air at a time
       for (var fi = 0; fi < flies.length; fi++) {
         var fl = flies[fi];
         var targetY = CY + orbitR;
@@ -822,11 +1172,14 @@
 
     elapsed += dt;
     rotation += currentSpeed() * dt;
+    // counter-boss blockers circle on their own backwards orbit
+    for (var oi = 0; oi < pins.length; oi++) {
+      if (pins[oi].free) pins[oi].abs += pins[oi].rate * dt;
+    }
     if (flies.length) {
       for (var i = 0; i < flies.length; i++) flies[i].t += dt;
-      // arrivals are strictly ordered by construction, so only the
-      // head of the train can land; a reset inside landPin swaps in a
-      // fresh flies array, which ends this loop on its own
+      // at most one pin is ever in flight; a reset inside landPin
+      // swaps in a fresh flies array, which ends this loop on its own
       while (flies.length && flies[0].t >= flies[0].dur) {
         landPin(flies.shift());
       }
