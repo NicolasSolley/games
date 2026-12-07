@@ -86,12 +86,17 @@
         padding: 6px 10px;
         border-radius: 999px;
       }
+      /* START screen — frosted glass over the live game behind it: translucent
+         deep-purple tint + blur, so the string and blocks show through softly
+         blurred. One START button and nothing else; the tap unlocks audio. */
       #startScreen {
         position: fixed; inset: 0;
         width: 100vw;
         height: 100vh; height: 100dvh;
         display: flex; align-items: center; justify-content: center;
-        background: #251347;
+        background: rgba(37, 19, 71, 0.45);
+        -webkit-backdrop-filter: blur(18px) saturate(1.4);
+        backdrop-filter: blur(18px) saturate(1.4);
       }
       #startBtn {
         min-width: 168px; min-height: 60px;
