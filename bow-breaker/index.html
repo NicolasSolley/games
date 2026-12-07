@@ -384,12 +384,106 @@
         tone(1150, 800, 0.03, "sine", 0.05);
       }
       function sfxPower() { tone(660, 660, 0.09, "sine", 0.18); tone(880, 880, 0.09, "sine", 0.18, 0.07); tone(1320, 1320, 0.14, "sine", 0.20, 0.14); }
+      // Charged-shot glint: a bright sparkle layered on top of the
+      // release twang when a CHARGED piercing shot fires — four
+      // high bell-like notes climbing fast (C7–E7–G7–C8), each with
+      // a shimmering decay, plus a faint octave shimmer on the top
+      // note. Charged shots only; a normal release never plays it.
+      function sfxGlint() {
+        var notes = [2093.00, 2637.02, 3135.96, 4186.01]; // C7 E7 G7 C8
+        for (var gi = 0; gi < notes.length; gi++) {
+          tone(notes[gi], notes[gi] * 0.995, 0.38, "sine", 0.16, gi * 0.05);
+        }
+        tone(4186.01 * 2, 4186.01 * 2 * 0.995, 0.3, "sine", 0.05, 0.15);
+      }
       function sfxMissile() { tone(300, 1180, 0.16, "sawtooth", 0.10); noiseHit(0.14, 0.10, 2600); tone(1180, 1180, 0.10, "sine", 0.16, 0.12); tone(1560, 1560, 0.14, "sine", 0.15, 0.20); }
       function sfxBoom() { tone(150, 36, 0.38, "sine", 0.5); noiseHit(0.3, 0.3, 520); }
       function sfxLose() { tone(320, 70, 0.5, "sawtooth", 0.14); }
       // String snap: a sharp crack — high noise burst plus a body
       // thump dropping away, like a taut cord letting go.
       function sfxCrack() { tone(950, 110, 0.16, "square", 0.10); tone(200, 55, 0.28, "sine", 0.28); noiseHit(0.10, 0.42, 3200); }
+
+      // ---------- Bow of Light shimmer (held piercing shot) ----------
+      // While a real pull is held and the piercing charge builds,
+      // the bow hums with a shiny, glistening shimmer — like the
+      // Bow of Light charging a light arrow: two soft high sine
+      // voices trembling gently, with bright bell-like sparkle
+      // pings twinkling over the top at irregular intervals. It
+      // swells as the charge fills and stops dead on release,
+      // cancel, snap, or game over. It exists ONLY for the held
+      // charge — an idle hold or a slack pull stays silent.
+      var shimmer = null;
+      var SHIMMER_NOTES = [2093.00, 2637.02, 3135.96, 3520.00, 4186.01]; // C7 E7 G7 A7 C8
+      function shimmerPing(dest) {
+        if (!AC) return;
+        var t = AC.currentTime;
+        var f = SHIMMER_NOTES[Math.floor(Math.random() * SHIMMER_NOTES.length)];
+        var o = AC.createOscillator(); o.type = "sine"; o.frequency.value = f;
+        var g = AC.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.5, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+        o.connect(g); g.connect(dest);
+        o.start(t); o.stop(t + 0.45);
+        // Glassy octave harmonic, much quieter.
+        var o2 = AC.createOscillator(); o2.type = "sine"; o2.frequency.value = f * 2;
+        var g2 = AC.createGain();
+        g2.gain.setValueAtTime(0.0001, t);
+        g2.gain.exponentialRampToValueAtTime(0.14, t + 0.012);
+        g2.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        o2.connect(g2); g2.connect(dest);
+        o2.start(t); o2.stop(t + 0.33);
+      }
+      function startShimmer() {
+        if (!AC || shimmer) return;
+        var t = AC.currentTime;
+        var master = AC.createGain();
+        master.gain.setValueAtTime(0.0001, t);
+        master.gain.exponentialRampToValueAtTime(0.04, t + 0.22);
+        master.connect(AC.destination);
+        var nodes = [];
+        // Two sustained glistening voices, each with a slow gain
+        // tremolo so the hum shimmers instead of sitting flat.
+        var voices = [1567.98, 2349.32]; // G6, D7
+        for (var i = 0; i < voices.length; i++) {
+          var o = AC.createOscillator(); o.type = "sine"; o.frequency.value = voices[i];
+          var og = AC.createGain(); og.gain.value = 0.30;
+          var lfo = AC.createOscillator(); lfo.type = "sine"; lfo.frequency.value = 4.6 + i * 1.9;
+          var lg = AC.createGain(); lg.gain.value = 0.17;
+          lfo.connect(lg); lg.connect(og.gain);
+          o.connect(og); og.connect(master);
+          o.start(t); lfo.start(t);
+          nodes.push(o); nodes.push(lfo);
+        }
+        var s = { g: master, nodes: nodes, timer: 0 };
+        // Irregular sparkle: most ticks ping, some stay silent.
+        s.timer = window.setInterval(function () {
+          if (shimmer !== s) return;
+          if (Math.random() < 0.72) shimmerPing(master);
+        }, 130);
+        shimmer = s;
+      }
+      function setShimmerLevel(f) {
+        if (!AC || !shimmer) return;
+        shimmer.g.gain.setTargetAtTime(0.04 + 0.05 * Math.max(0, Math.min(1, f)), AC.currentTime, 0.09);
+      }
+      function stopShimmer() {
+        if (!shimmer) return;
+        var s = shimmer;
+        shimmer = null;
+        window.clearInterval(s.timer);
+        if (!AC) return;
+        var t = AC.currentTime;
+        try {
+          s.g.gain.cancelScheduledValues(t);
+          s.g.gain.setValueAtTime(Math.max(s.g.gain.value, 0.001), t);
+          s.g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        } catch (e) {}
+        window.setTimeout(function () {
+          for (var i = 0; i < s.nodes.length; i++) { try { s.nodes[i].stop(); } catch (e) {} }
+          try { s.g.disconnect(); } catch (e) {}
+        }, 180);
+      }
 
       // ---------- Game state ----------
       // Every regular tile wears the SAME colour now — a dark
@@ -435,7 +529,9 @@
         spamTarget: 1,         // target multiplier the current fire rate is asking for
         cooldownT: 0,          // seconds left on the string reset after a shot
         cooldownDur: 0,        // full length of the current cooldown (drives the sag)
-        heat: 0,               // string heat 0..1 from sustained rapid fire — at 1 the string snaps
+        heat: 0,               // string heat 0..1 from sustained rapid fire — at 1 the string is fully red
+        redT: 0,               // seconds the string has sat fully red — past RED_GRACE it snaps
+        lastShotT: -99,        // global clock time of the last fired volley (drives heat cooling)
         restringT: 0,          // seconds left of the snap lockout (string broken, restringing)
         breakT: 99,            // time since the string snapped (pill flash timing)
         smokeT: 0,             // countdown to the next smoke puff
@@ -801,6 +897,9 @@
         G.cooldownT = 0;
         G.cooldownDur = 0;
         G.heat = 0;
+        G.redT = 0;
+        G.lastShotT = -99;
+        stopShimmer();
         G.restringT = 0;
         G.breakT = 99;
         G.smoke.length = 0;
@@ -829,6 +928,7 @@
         G.overAt = T;
         G.pulling = false;
         stopCreak();
+        stopShimmer();
         sfxLose();
       }
 
@@ -1022,6 +1122,7 @@
         }
         G.pulling = false;
         stopCreak();
+        stopShimmer();
         var wasCharged = G.chargeT >= CHARGE_TIME;
         G.chargeT = 0;
         if (G.state !== "play") return;
@@ -1031,17 +1132,15 @@
         var aim = getAim();
         if (!pullIsReal()) return; // a click or a nudge: string just settles back
         if (G.restringT > 0) return; // string snapped: no firing until it is restrung
-        if (G.cooldownT > 0) {
-          // Release inside the string's reset window: swallowed
-          // entirely — no volley, no shot on the spam clock, no
-          // sound. It does stoke the string's heat, though.
-          G.heat = Math.min(1, G.heat + 0.34);
-          return;
-        }
+        // Firing is NEVER blocked by heat or the colour change: a
+        // real pull always looses its volley, even while the string
+        // is shifting gold → orange → red. The only price of spam
+        // is the heat itself — keep the string pinned red too long
+        // and it snaps (see the red grace in update()).
         launchVolley(aim.len, spots, wasCharged);
       }
       canvas.addEventListener("pointerup", endPull);
-      canvas.addEventListener("pointercancel", function () { G.pulling = false; G.pendingGrab = false; G.chargeT = 0; stopCreak(); });
+      canvas.addEventListener("pointercancel", function () { G.pulling = false; G.pendingGrab = false; G.chargeT = 0; stopCreak(); stopShimmer(); });
 
       // One release fires the WHOLE volley: every ball resting on the
       // string launches at once in a tight fan, and a fresh set is
@@ -1052,9 +1151,11 @@
         // Record this shot for spam tracking — one release counts as
         // one shot, whether it launched one ball or a triple volley.
         G.shotTimes.push(T);
-        // String cooldown: after every shot the string needs a
-        // reset — 0.3s at normal fire, stretching to 0.7s at full
-        // spam. Releases inside the window are swallowed (endPull).
+        G.lastShotT = T;
+        // String cooldown: VISUAL ONLY now. After a shot the string
+        // sags and dims briefly while it "resets" (0.3s at normal
+        // fire, up to 0.7s at full spam) — but it never swallows a
+        // release any more. Spam away; the heat is the only brake.
         G.cooldownDur = 0.3 + ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)) * 0.4;
         G.cooldownT = G.cooldownDur;
         // Fired volleys stoke the string's heat a little, scaled by
@@ -1116,6 +1217,10 @@
         G.snapAmp = pull;
         G.snapDY = G.pullY - stringY();
         sfxSnap(t);
+        // A charged piercing shot glints on release — the bright
+        // sparkle rides on top of the twang. Uncharged shots get
+        // the twang alone.
+        if (charged) sfxGlint();
       }
 
       // ---------- Physics ----------
@@ -1334,14 +1439,27 @@
             // Charge builds only while the pull is a real one; let
             // the pull go slack and the charge is gone.
             if (pullIsReal()) G.chargeT += dt; else G.chargeT = 0;
+            // Bow of Light shimmer: while the piercing charge is
+            // being held, the bow glistens — swelling as the charge
+            // fills. A slack pull is silent.
+            if (G.chargeT > 0.02) {
+              startShimmer();
+              setShimmerLevel(Math.min(G.chargeT / CHARGE_TIME, 1));
+            } else {
+              stopShimmer();
+            }
           }
           updateSpam(dt);
-          // String cooldown ticks down.
+          // String cooldown ticks down (visual sag only).
           if (G.cooldownT > 0) G.cooldownT = Math.max(0, G.cooldownT - dt);
-          // Heat sheds slowly whenever the player is not firing
-          // rapidly; sustained rapid fire keeps it climbing instead.
-          if (G.restringT <= 0 && G.spamTarget <= 1 && G.heat > 0) {
-            G.heat = Math.max(0, G.heat - 0.18 * dt);
+          // Heat cooling: the moment the player stops firing, the
+          // string starts shedding heat properly — pause for ~0.45s
+          // and it visibly cools back down the colour scale, which
+          // is what makes a brief stay in the red survivable.
+          // Measured, non-spam fire also bleeds a little heat off.
+          if (G.restringT <= 0 && G.heat > 0) {
+            if (T - G.lastShotT > 0.45) G.heat = Math.max(0, G.heat - 0.55 * dt);
+            else if (G.spamTarget <= 1) G.heat = Math.max(0, G.heat - 0.18 * dt);
           }
           // Smoke: the hotter the string, the denser the puffs —
           // one every 0.38s as it warms up, every 0.08s near snap.
@@ -1362,20 +1480,35 @@
           if (G.restringT > 0) {
             G.restringT -= dt;
             G.breakT += dt;
-            if (G.restringT <= 0) { G.restringT = 0; G.heat = 0; }
+            if (G.restringT <= 0) { G.restringT = 0; G.heat = 0; G.redT = 0; }
           }
-          // Max heat: the string SNAPS in two — ember burst, crack
-          // sound, and a 3-second lockout while it restrings.
-          if (G.heat >= 1 && G.restringT <= 0) {
-            G.restringT = 3;
-            G.breakT = 0;
-            G.pulling = false;
-            G.pendingGrab = false;
-            G.chargeT = 0;
-            stopCreak();
-            burst(W / 2, stringY(), "#ff9f43", 14, true);
-            burst(W / 2, stringY(), "#ffd166", 8, true);
-            sfxCrack();
+          // Red grace: reaching full red does NOT snap the string
+          // on the spot. It has to SIT red for RED_GRACE seconds
+          // first — long enough that a player who needed a few
+          // extra spam shots can take them and ease off in time
+          // (stopping firing cools the string out of the red and
+          // resets the clock), but a player who just keeps spamming
+          // through the red gets the snap and the 3s restring.
+          var RED_GRACE = 0.9;
+          if (G.restringT <= 0) {
+            if (G.heat >= 0.999) {
+              G.redT += dt;
+              if (G.redT >= RED_GRACE) {
+                G.restringT = 3;
+                G.breakT = 0;
+                G.redT = 0;
+                G.pulling = false;
+                G.pendingGrab = false;
+                G.chargeT = 0;
+                stopCreak();
+                stopShimmer();
+                burst(W / 2, stringY(), "#ff9f43", 14, true);
+                burst(W / 2, stringY(), "#ffd166", 8, true);
+                sfxCrack();
+              }
+            } else {
+              G.redT = 0;
+            }
           }
           var sp = descendStep(dt);
           var line = stringY();
@@ -1790,24 +1923,36 @@
         strokeCurve(pts);
       }
 
-      // The snapped string: two loose ends recoiled apart and kicked
-      // up off the line, ember-hot at the break. Over the 3s
-      // restring they creep back together and settle onto the line;
-      // at the end the string is whole again.
+      // The snapped string: the two severed halves FALL first —
+      // the loose ends drop away from the break and sag down below
+      // the line like cut cord (first ~0.9s). Then, over the rest
+      // of the 3s restring, both ends slowly RISE back up toward
+      // the line while creeping toward each other, meeting at the
+      // middle and reattaching right as the restring completes.
       function drawBrokenString(cy) {
         var prog = 1 - Math.max(G.restringT, 0) / 3; // 0 just snapped → 1 restrung
-        var gap = 125 * (1 - prog);
-        var kick = 26 * (1 - prog);
+        // Fall phase (prog 0→0.30): drop grows with an ease-in so
+        // the ends accelerate downward like they're letting go.
+        var fallP = Math.min(prog / 0.30, 1);
+        var fallE = fallP * fallP;
+        // Rise phase (prog 0.30→1): ease-out lift — the ends climb
+        // steadily, then settle gently onto the line as they meet.
+        var riseP = Math.max(0, (prog - 0.30) / 0.70);
+        var riseE = 1 - Math.pow(1 - riseP, 2);
+        var drop = 66 * fallE * (1 - riseE);
+        var gap = 118 * (1 - riseE);
         var lx = W / 2 - gap / 2, rx = W / 2 + gap / 2;
-        var ey = cy - kick;
+        var ey = cy + drop;
         ctx.strokeStyle = stringHeatColor(Math.max(G.heat || 0, 0.85));
+        // Each half bows downward from its anchor peg to its loose
+        // end — a hanging, fallen cord, not a taut line.
         ctx.beginPath();
         ctx.moveTo(0, cy);
-        ctx.quadraticCurveTo(lx * 0.55, cy + 7 * (1 - prog), lx, ey);
+        ctx.quadraticCurveTo(lx * 0.5, cy + drop * 0.6, lx, ey);
         ctx.stroke();
         ctx.beginPath();
         ctx.moveTo(W, cy);
-        ctx.quadraticCurveTo(W - (W - rx) * 0.55, cy + 7 * (1 - prog), rx, ey);
+        ctx.quadraticCurveTo(W - (W - rx) * 0.5, cy + drop * 0.6, rx, ey);
         ctx.stroke();
         // Glowing ember ends at the break, cooling as it restrings.
         var ember = 1 - prog * 0.7;
