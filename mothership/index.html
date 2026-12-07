@@ -541,7 +541,7 @@
   }
   /* ---------- processing sounds: retro computer chatter ---------- */
   var procStop = null, statusTimer = null;
-  var STATUS_LINES = ['DIALING UP…', 'CONSULTING MAINFRAME…', 'SPINNING FLOPPY…', 'BEEP BOOP…', 'HUMMING LOUDLY…', 'ASKING THE MODEM…'];
+  var STATUS_LINES = ['DIALING UP…', 'CONSULTING MAINFRAME…', 'SPINNING FLOPPY…', 'BEEP BOOP…', 'HUMMING LOUDLY…', 'ASKING THE MODEM…', 'WAKING THE HAMSTER…', 'POLISHING THE 1…', 'DUSTING OFF THE 0…', 'PHONING THE FUTURE…', 'COUNTING ON FINGERS…', 'GOOGLING IT SLOWLY…', 'BLOWING INTO THE CARTRIDGE…', 'ASKING A MAGIC 8-BALL…', 'REBOOTING THE UNIVERSE…', 'WARMING UP THE TUBES…', 'FEEDING THE PIGEONS…', 'SHAKING THE ETCH A SKETCH…'];
   function startProcessingSounds() {
     var c = audio(); if (!c) return function () {};
     var master = c.createGain(); master.gain.value = 0.55; master.connect(c.destination);
@@ -642,7 +642,60 @@
       t0 += 45 + Math.random() * 110;
     }
   }
-  var gags = [beeps, r2chirp, beeps, modem, floppy, blips];
+  function dialup() {
+    // classic dial-up handshake: warbling tones up and down
+    var t0 = 0;
+    for (var i = 0; i < 6; i++) {
+      (function (delay, up) {
+        later(function () {
+          tone(up ? 1200 + Math.random() * 300 : 500 + Math.random() * 200,
+            0.16, 'sawtooth', 0.04, up ? 2400 : 300);
+        }, delay);
+      })(t0, i % 2 === 0);
+      t0 += 150 + Math.random() * 80;
+    }
+  }
+  function raspberry() {
+    // a rude little buzz — the Mothership clearing its throat
+    tone(220 + Math.random() * 80, 0.28, 'sawtooth', 0.09, 90);
+    later(function () { tone(180, 0.12, 'sawtooth', 0.06, 70); }, 120);
+  }
+  function slideWhistle() {
+    tone(600 + Math.random() * 400, 0.5, 'sine', 0.07, 1800 + Math.random() * 600);
+    later(function () { tone(1800, 0.4, 'sine', 0.05, 500); }, 480);
+  }
+  function kazoo() {
+    var n = 3 + Math.floor(Math.random() * 3), t0 = 0;
+    for (var i = 0; i < n; i++) {
+      (function (delay) {
+        later(function () {
+          var f = 300 + Math.random() * 500;
+          tone(f, 0.14, 'sawtooth', 0.05, f * (0.8 + Math.random() * 0.5));
+        }, delay);
+      })(t0);
+      t0 += 130 + Math.random() * 90;
+    }
+  }
+  function typewriter() {
+    var n = 6 + Math.floor(Math.random() * 5), t0 = 0;
+    for (var i = 0; i < n; i++) {
+      (function (delay) {
+        later(function () { click(0.16, 1400 + Math.random() * 1600); }, delay);
+      })(t0);
+      t0 += 45 + Math.random() * 60;
+    }
+    later(function () { tone(900, 0.08, 'square', 0.06, 300); }, t0 + 60); // ding
+  }
+  function errorBuzz() {
+    tone(160, 0.35, 'square', 0.07, 110);
+    later(function () { tone(140, 0.3, 'square', 0.06, 100); }, 200);
+  }
+  function coinDing() {
+    tone(988, 0.09, 'sine', 0.08);
+    later(function () { tone(1319, 0.25, 'sine', 0.08); }, 90);
+  }
+  // Every thinking session draws a fresh random mix — no two alike.
+  var gags = [beeps, r2chirp, beeps, modem, floppy, blips, dialup, raspberry, slideWhistle, kazoo, typewriter, errorBuzz, coinDing, beeps, raspberry, dialup, kazoo, slideWhistle];
     function schedule() {
       if (!live) return;
       gags[Math.floor(Math.random() * gags.length)]();
@@ -657,11 +710,12 @@
     };
   }
   function startStatusCycle() {
-    var i = 0, el = $('delibStatus');
-    el.textContent = STATUS_LINES[0];
+    var el = $('delibStatus');
+    el.textContent = STATUS_LINES[Math.floor(Math.random() * STATUS_LINES.length)];
     statusTimer = setInterval(function () {
-      i = (i + 1) % STATUS_LINES.length;
-      el.textContent = STATUS_LINES[i];
+      var next;
+      do { next = STATUS_LINES[Math.floor(Math.random() * STATUS_LINES.length)]; } while (next === el.textContent);
+      el.textContent = next;
     }, 650);
   }
   function stopStatusCycle() { if (statusTimer) { clearInterval(statusTimer); statusTimer = null; } }
@@ -1007,7 +1061,7 @@
     setChamberButtons('none');
     procStop = startProcessingSounds();
     startStatusCycle();
-    var wait = 1900 + Math.random() * 900;
+    var wait = 4500 + Math.random() * 1500;
     setTimeout(function () { startPrint(); }, wait);
   }
 
