@@ -335,7 +335,10 @@
       (function () {
         var seed = 421;
         function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-        for (var i = 0; i < 14; i++) {
+        // 22 birds: the wrap span is now a fixed 1600 (see the
+        // STEADY BIRDS note in the draw code), so more birds keep
+        // the mid-sky as full as it was with 14 over the old span
+        for (var i = 0; i < 22; i++) {
           skyBirds.push({
             wx: rnd() * 3000, y: -430 + rnd() * 470,
             s: 0.65 + rnd() * 0.8, f: 0.30 + rnd() * 0.35,
@@ -347,7 +350,10 @@
       (function () {
         var seed = 97;
         function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-        for (var i = 0; i < 5; i++) {
+        // 9 clouds: the wrap span is now a fixed 1600 (see the
+        // STEADY CLOUDS note in the draw code), so more clouds keep
+        // the sky as full as it was with 5 over the old span
+        for (var i = 0; i < 9; i++) {
           var puffs = [];
           var n = 3 + Math.floor(rnd() * 3);
           for (var j = 0; j < n; j++) {
@@ -382,6 +388,7 @@
           waveX: LAUNCH_WX - 900,  // chasing wave front (world x) — the way to lose: it rolls in from behind and never stops
           waveT: 0,              // seconds the wave has been chasing (its speed grows with this)
           graceT: 0,              // seconds of post-landing roll-on left — an uphill landing can never strand the run
+          glide: 0,               // held-downslope drift 0..1 — drives the squash + dust (Nick, Dec 7)
           dove: false,            // a hold since the last touchdown —
                                   // the only thing that can earn a launch
           // the ball starts ON the bow, resting on its string above
@@ -862,6 +869,29 @@
           S.trail[i].life -= dt * 2.6;
           S.trail[i].x -= S.speed * dt * (S.state === 'play' ? 1 : 0);
           if (S.trail[i].life <= 0 || S.trail[i].x < -30) S.trail.splice(i, 1);
+        }
+        // GLIDE (Nick, Dec 7): skating/drifting on a held downslope.
+        // While the ball is held down on a good (descending) slope
+        // and moving fast, it reads as gliding along the surface
+        // instead of rolling: the ball squashes into the slope and
+        // stretches along it (see the draw code, S.glide), and it
+        // kicks up pale ground spray at the contact point. The
+        // amount eases in with speed and out the moment the hold
+        // or the slope goes away — airborne, uphill, or unheld,
+        // the ball is round and clean again.
+        var gSlope = S.grounded ? groundSlope(S.camX + BALL_X) : 0;
+        var gTarget = (S.state === 'play' && S.grounded && S.holding && gSlope > 0.05 && S.speed > 120) ? Math.min(1, (S.speed - 120) / 480) : 0;
+        S.glide += (gTarget - S.glide) * Math.min(1, dt * 8);
+        if (S.glide > 0.15 && Math.random() < dt * (8 + 30 * S.glide)) {
+          // dust thrown back along the slope from the contact point —
+          // vx tracks the scroll so it stays planted where it was
+          // kicked up, then arcs back down to the ground
+          S.particles.push({
+            x: BALL_X - 6 - Math.random() * 10, y: groundY(S.camX + BALL_X) - 1 - Math.random() * 3,
+            vx: -S.speed * 0.85 - Math.random() * 50, vy: -20 - Math.random() * 40,
+            r: 1.4 + Math.random() * (1.4 + S.glide * 1.4), life: 0.45 + Math.random() * 0.25,
+            color: '#e6dfc2'
+          });
         }
         // Fire stages — EARNED over a long stretch of good play,
         // never off one slope, never from a normal jump, and NEVER
@@ -1410,8 +1440,17 @@
         if (cloudA > 0.02) {
           for (var ci2 = 0; ci2 < clouds.length; ci2++) {
             var cl = clouds[ci2];
-            var cspan = VW + 320 + drawExt * 2;
-            var clx = ((cl.wx - S.camX * cl.f) % cspan + cspan) % cspan - 160 - drawExt;
+            // STEADY CLOUDS (Nick, Dec 7): the wrap span used to be
+            // built from drawExt, which grows as the camera zooms
+            // out — every zoom change jumped every cloud's wrapped
+            // position, so they shot across the sky. The span and
+            // offset are now fixed constants, so a cloud's position
+            // lives in pure world space and a zoom change only
+            // scales the view — the clouds just drift slowly, as
+            // they should. Span 1600 covers the widest view
+            // (VW/0.30 ≈ 1334) with room for a cloud's width.
+            var cspan = 1600;
+            var clx = ((cl.wx - S.camX * cl.f) % cspan + cspan) % cspan - 560;
             var cly = cl.y + Math.sin(t * 0.3 + cl.wx) * 3;
             ctx.fillStyle = 'rgba(255,255,255,' + (0.6 * cloudA).toFixed(3) + ')';
             for (var cp = 0; cp < cl.puffs.length; cp++) {
@@ -1432,9 +1471,14 @@
           ctx.lineCap = 'round';
           for (var bi = 0; bi < skyBirds.length; bi++) {
             var bd = skyBirds[bi];
-            if (bd.y < wT - 20 || bd.y > 460) continue;
-            var bspan = VW + 340 + drawExt * 2;
-            var bx = ((bd.wx - S.camX * bd.f + t * bd.drift) % bspan + bspan) % bspan - 170 - drawExt;
+            // STEADY BIRDS (Nick, Dec 7): same zoom-jump fix as the
+            // clouds — fixed wrap span/offset, and the visibility
+            // band is a fixed y-range instead of the zoom-dependent
+            // wT, so birds never pop in or out when the zoom
+            // changes; they just drift in and out at the edges.
+            if (bd.y < -460 || bd.y > 460) continue;
+            var bspan = 1600;
+            var bx = ((bd.wx - S.camX * bd.f + t * bd.drift) % bspan + bspan) % bspan - 560;
             if (bx < wL - 24 || bx > wR + 24) continue;
             var flap = Math.sin(t * 7 + bd.ph) * 5.2 * bd.s;
             ctx.globalAlpha = birdA * 0.75;
@@ -1863,6 +1907,20 @@
             }
             ctx.restore();
           }
+          // GLIDE squash (Nick, Dec 7): on a held downslope the ball
+          // squashes into the slope and stretches along it, so a
+          // held slide reads as a proper drift. The squash eases in
+          // with S.glide and only touches the ball itself — the
+          // fire effects above are drawn unsquashed.
+          var glide = S.glide || 0;
+          ctx.save();
+          if (glide > 0.02 && S.state === 'play') {
+            var gAng = Math.atan(groundSlope(S.camX + BALL_X));
+            ctx.translate(drawBX, drawBY);
+            ctx.rotate(gAng);
+            ctx.scale(1 + 0.16 * glide, 1 - 0.13 * glide);
+            ctx.translate(-drawBX, -drawBY);
+          }
           // Core: clean white at rest; heats through gold to white-hot;
           // at METEOR it turns molten rock — dark crust, glowing cracks.
           var core = ctx.createRadialGradient(drawBX - 2.5, drawBY - 3, 0.5, drawBX, drawBY, BR);
@@ -1897,6 +1955,7 @@
           }
           ctx.beginPath(); ctx.arc(drawBX - 3 * rf, drawBY - 3.5 * rf, 2.4 * rf, 0, 6.284);
           ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+          ctx.restore(); // end GLIDE squash
           // Stage label — tiny, fleeting, only on the frame a new stage ignites is handled in update via banner; HUD stays clean here.
         }
 
