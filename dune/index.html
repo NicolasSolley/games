@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
-    <title>Crest</title>
+    <title>Slopes</title>
     <style>
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
       html, body {
@@ -25,8 +25,8 @@
     </style>
   </head>
   <body>
-    <canvas id="game" aria-label="Crest game — the ball starts on a stick-bow mounted on a post on a dock on a green hill, in the very middle of the screen; drag to aim the bow and pull the string way back, release to launch the ball into the sky, then hold to dive down the hills and gain speed, release at a crest to fly over the hills while the view zooms out upward into the sky the higher you climb — past birds first, then the sky darkens and stars fade in as it turns toward space, and only speed built up over many chained dives carries the ball that high — hold in the air to dive back down, land on the green downslope to score; with no input the ball sits still on the hill"></canvas>
-    <p class="sr-only">Crest — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on the string of a simple bent-stick bow mounted on a wooden post, standing on a small dock on a green hill, in the very middle of the screen — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you drag to aim the bow up, pull its string way back, and release to shoot the ball up into the sky off the hill; the deeper the pull, the stronger the launch. The ball only ever moves because you play: with no input it sits still on the hill. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. The sky changes with altitude, too: birds flap through the mid-sky as you climb, then the light thins and the sky darkens, stars fade in, and at the very top of a huge flight a moon and a slow satellite appear — the edge of space. Early flights stay low: only speed built up over many chained dives carries the ball up there. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Leave a crest fast and upward to stack perfect slides — four in a row light FEVER — and touch down on a downslope, matching its angle, to bank the multiplier and keep your speed; land on an upslope or slam down hard and your momentum bleeds away, but a held press always keeps the ball creeping slowly forward — the run ends only when the ball rolls to a complete stop, and restarts on its own from there. One slide on its own only buys a modest hop: height and speed build gradually, over many dives chained well. The faster the ball travels — and the longer it stays fast — the more it catches fire, escalating through stages you cannot fully predict: small flames, then blazing tongues, blue-rooted inferno plasma, a molten meteor with shockwave rings and tumbling chunks, and finally a white-hot supernova with a rotating corona and orbiting sparks. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
+    <canvas id="game" aria-label="Slopes game — the ball starts on a stick-bow mounted on a post on a dock on a green hill, in the very middle of the screen; drag to aim the bow and pull the string way back, release to launch the ball into the sky, then hold to dive down the hills and gain speed, release at a crest to fly over the hills while the view zooms out upward into the sky the higher you climb — past birds first, then the sky darkens and stars fade in as it turns toward space, and only speed built up over many chained dives carries the ball that high — hold in the air to dive back down, land on the green downslope to score; with no input the ball sits still on the hill"></canvas>
+    <p class="sr-only">Slopes — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on the string of a simple bent-stick bow mounted on a wooden post, standing on a small dock on a green hill, in the very middle of the screen — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you drag to aim the bow up, pull its string way back, and release to shoot the ball up into the sky off the hill; the deeper the pull, the stronger the launch. The ball only ever moves because you play: with no input it sits still on the hill. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. The sky changes with altitude, too: birds flap through the mid-sky as you climb, then the light thins and the sky darkens, stars fade in, and at the very top of a huge flight a moon and a slow satellite appear — the edge of space. Early flights stay low: only speed built up over many chained dives carries the ball up there. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Leave a crest fast and upward to stack perfect slides — four in a row light FEVER — and touch down on a downslope, matching its angle, to bank the multiplier and keep your speed; land on an upslope or slam down hard and your momentum bleeds away, but a held press always keeps the ball creeping slowly forward — the run ends only when the ball rolls to a complete stop, and restarts on its own from there. One slide on its own only buys a modest hop: height and speed build gradually, over many dives chained well. The faster the ball travels — and the longer it stays fast — the more it catches fire, escalating through stages you cannot fully predict: small flames, then blazing tongues, blue-rooted inferno plasma, a molten meteor with shockwave rings and tumbling chunks, and finally a white-hot supernova with a rotating corona and orbiting sparks. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
     <script>
     (function () {
       'use strict';
@@ -806,36 +806,42 @@
           S.trail[i].x -= S.speed * dt * (S.state === 'play' ? 1 : 0);
           if (S.trail[i].life <= 0 || S.trail[i].x < -30) S.trail.splice(i, 1);
         }
-        // Fire stages — EARNED over time, never off one slope and
-        // NEVER on the opening bow flight (Nick, Dec 7). Heat is
-        // the slow accumulator and the ONLY source of fire: raw
-        // speed alone can never light a flame. Heat builds only
-        // after the first touchdown (S.earned) while the ball is
-        // actually fast (speedF > 0.15) at ~0.05–0.17/s, so it
-        // takes ~6–10s of sustained fast play to fill, and it
-        // drains fast (0.20/s) the moment the ball slows.
+        // Fire stages — EARNED over a long stretch of good play,
+        // never off one slope, never from a normal jump, and NEVER
+        // on the opening bow flight (Nick, Dec 7). Heat is the slow
+        // accumulator and the ONLY source of fire: raw speed alone
+        // can never light a flame. Heat builds ONLY while a real
+        // streak is going (combo >= 2 chained perfect takeoffs)
+        // AND the ball is actually fast (speedF > 0.15), after the
+        // first touchdown (S.earned), at ~0.02-0.04/s — so the
+        // smallest flame needs ~7s of sustained streak play and
+        // the top stage needs ~25s of it. A normal jump or a
+        // single slope (combo 0-1) builds nothing at all. Heat
+        // drains fast (0.35/s) the moment the streak breaks or
+        // the ball slows, and a hard landing wipes it outright.
         //  0 emberless  1 IGNITE small flames  2 BLAZE long tongues
         //  3 INFERNO blue-root plasma  4 METEOR molten + rings
         //  5 SUPERNOVA white-hot corona + orbiting sparks
         var speedF = Math.max(0, Math.min(1, (S.speed - 470) / 730));
-        if (S.state === 'play' && S.earned && speedF > 0.15) S.heat = Math.min(1, S.heat + dt * (0.05 + speedF * 0.12));
-        else S.heat = Math.max(0, S.heat - dt * 0.20);
+        var streak = Math.min(5, S.combo || 0);
+        if (S.state === 'play' && S.earned && streak >= 2 && speedF > 0.15) S.heat = Math.min(1, S.heat + dt * (0.010 + 0.006 * streak));
+        else S.heat = Math.max(0, S.heat - dt * 0.35);
         var fireF = S.heat;
-        var stage = fireF <= 0.02 ? 0 : fireF < 0.22 ? 1 : fireF < 0.42 ? 2 : fireF < 0.62 ? 3 : fireF < 0.84 ? 4 : 5;
+        var stage = fireF < 0.15 ? 0 : fireF < 0.35 ? 1 : fireF < 0.55 ? 2 : fireF < 0.75 ? 3 : fireF < 0.92 ? 4 : 5;
         if (stage > (S.fireStage || 0) && stage >= 2 && S.state === 'play') {
           var stageNames = ['', '', 'BLAZE!', 'INFERNO!', 'METEOR!', 'SUPERNOVA!'];
           // don't stomp a fresh FEVER banner — stage names queue after it
           if (!S.banner || S.banner.life < 0.45) S.banner = { text: stageNames[stage], life: 1 };
-          if (stage >= 4) burst(BALL_X, S.ballY, 16 + stage * 3, stage >= 5 ? '#aee9ff' : '#ffb03a', 210);
+          if (stage >= 4) burst(BALL_X, S.ballY, 8 + stage * 2, stage >= 5 ? '#aee9ff' : '#ffb03a', 170);
         }
         S.fireStage = stage;
-        S.spiral += dt * (2 + fireF * 9);
-        var maxTrail = 42 + stage * 16 + Math.round(S.heat * 18);
+        S.spiral += dt * (1.5 + fireF * 4);
+        var maxTrail = 30 + stage * 8 + Math.round(S.heat * 10);
         if (S.trail.length > maxTrail) S.trail.length = maxTrail;
 
-        if (S.state === 'play' && fireF > 0.02) {
+        if (S.state === 'play' && stage >= 1) {
           // base embers — rate, size and throw all scale with stage
-          var emberRate = 22 + stage * 16 + S.heat * 16;
+          var emberRate = 12 + stage * 8 + S.heat * 8;
           if (Math.random() < dt * emberRate) {
             var emberCols = stage >= 3
               ? ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a', '#7dd7ff']
@@ -843,27 +849,27 @@
             S.particles.push({
               type: 'ember',
               x: BALL_X - BALL_R * 0.6, y: S.ballY + (Math.random() - 0.5) * (8 + stage * 2),
-              vx: -70 - Math.random() * 130 - S.speed * 0.18, vy: -30 - Math.random() * 50 - stage * 8,
-              r: 1.2 + Math.random() * (1.6 + stage * 0.3), life: 0.55 + Math.random() * 0.3,
+              vx: -50 - Math.random() * 90 - S.speed * 0.15, vy: -20 - Math.random() * 35 - stage * 5,
+              r: 1.0 + Math.random() * (1.2 + stage * 0.2), life: 0.5 + Math.random() * 0.25,
               color: emberCols[Math.floor(Math.random() * emberCols.length)]
             });
           }
           // stage 2+: licking flame wisps that stretch and curl back
-          if (stage >= 2 && Math.random() < dt * (8 + stage * 4)) {
+          if (stage >= 2 && Math.random() < dt * (5 + stage * 2)) {
             S.particles.push({
               type: 'wisp',
               x: BALL_X - BALL_R * 0.4, y: S.ballY + (Math.random() - 0.5) * 10,
-              vx: -120 - Math.random() * 120 - S.speed * 0.22, vy: (Math.random() - 0.5) * 60,
-              r: 3 + Math.random() * 4 + stage, life: 0.5 + Math.random() * 0.35,
+              vx: -90 - Math.random() * 80 - S.speed * 0.18, vy: (Math.random() - 0.5) * 40,
+              r: 2.5 + Math.random() * 3 + stage * 0.6, life: 0.45 + Math.random() * 0.3,
               color: stage >= 3 ? '#ff6a00' : '#ff9a1e'
             });
           }
           // stage 3+: white-hot streak sparks shooting straight back
-          if (stage >= 3 && Math.random() < dt * 16) {
+          if (stage >= 3 && Math.random() < dt * 8) {
             S.particles.push({
               type: 'streak',
               x: BALL_X - BALL_R, y: S.ballY + (Math.random() - 0.5) * 12,
-              vx: -260 - Math.random() * 220 - S.speed * 0.25, vy: (Math.random() - 0.5) * 30,
+              vx: -200 - Math.random() * 150 - S.speed * 0.2, vy: (Math.random() - 0.5) * 22,
               r: 1 + Math.random() * 1.4, life: 0.32 + Math.random() * 0.2,
               color: Math.random() < 0.4 ? '#bfe9ff' : '#fff3b0'
             });
@@ -872,7 +878,7 @@
           if (stage >= 4) {
             S.ringT -= dt;
             if (S.ringT <= 0) {
-              S.ringT = stage >= 5 ? 0.34 : 0.52;
+              S.ringT = stage >= 5 ? 0.5 : 0.8;
               S.particles.push({
                 type: 'ring',
                 x: BALL_X, y: S.ballY,
@@ -882,18 +888,18 @@
               });
             }
             // molten chunks tumbling off the meteor
-            if (Math.random() < dt * 18) {
+            if (Math.random() < dt * 10) {
               S.particles.push({
                 type: 'chunk',
                 x: BALL_X + (Math.random() - 0.5) * 8, y: S.ballY + (Math.random() - 0.5) * 8,
                 vx: -60 - Math.random() * 90, vy: -40 - Math.random() * 70,
-                r: 2 + Math.random() * 3, life: 0.7 + Math.random() * 0.4,
+                r: 1.5 + Math.random() * 2, life: 0.6 + Math.random() * 0.3,
                 color: Math.random() < 0.5 ? '#3a2418' : '#ff7a1a'
               });
             }
           }
           // stage 5: orbiting sparks that spiral around the ball, then shed
-          if (stage >= 5 && Math.random() < dt * 18) {
+          if (stage >= 5 && Math.random() < dt * 10) {
             var oa = S.spiral + Math.random() * 0.8;
             S.particles.push({
               type: 'orbit',
@@ -981,7 +987,7 @@
         // resets the perfect-slide streak, exactly as in the
         // reference: soft landings of any zone keep the streak alive.
         var isHit = wasBig && diff > 0.82;
-        if (isHit) { S.combo = 0; S.fever = false; }
+        if (isHit) { S.combo = 0; S.fever = false; S.heat = 0; }
 
         if (wasBig && slope >= -0.52 && ((diff > 1.38 && S.vy > 1280) || (S.vy > 1750 && diff > 1.05))) {
           // VIOLENT IMPACT — no longer a wreck (Nick): the ball
@@ -1533,13 +1539,13 @@
               var fr2 = 1 - ti / nT; // 1 at the ball, 0 at the tail tip
               var lf = Math.min(ta.life, tb.life);
               if (lf <= 0.02) continue;
-              var wBase = (8 + fireStageNow * 1.6) * Math.pow(fr2, 1.15) * lf;
+              var wBase = (6 + fireStageNow * 1.0) * Math.pow(fr2, 1.15) * lf;
               // Colour journey along the tail as fire grows: white
               // comet -> gold -> orange -> deep red, and at meteor /
               // supernova the head goes white-hot with a cyan-violet
               // fringe at the very tip — the tail tells the stage.
               var segC = trailC;
-              if (fireNow > 0.04) {
+              if (fireNow >= 0.15) {
                 if (fr2 > 0.72) segC = mix([255, 214, 80], [255, 232, 160], fr2 - 0.72);
                 else if (fr2 > 0.42) segC = [255, 150, 16];
                 else if (fr2 > 0.16) segC = [255, 84, 0];
@@ -1549,9 +1555,9 @@
               }
               ctx.beginPath();
               ctx.moveTo(ta.x, ta.y); ctx.lineTo(tb.x, tb.y);
-              if (pass === 0) { ctx.lineWidth = wBase * (2.0 + fireStageNow * 0.25) + 1; ctx.strokeStyle = css(segC, 0.06 * lf * trailA); }
-              else if (pass === 1) { ctx.lineWidth = wBase * 1.4 + 0.6; ctx.strokeStyle = css(segC, (0.16 + fireNow * 0.08) * lf * trailA); }
-              else { ctx.lineWidth = Math.max(wBase * 0.55, 0.4); ctx.strokeStyle = css(mix(segC, [255, 232, 160], 0.35), (0.30 * lf * fr2 + 0.03) * trailA); }
+              if (pass === 0) { ctx.lineWidth = wBase * (1.7 + fireStageNow * 0.15) + 1; ctx.strokeStyle = css(segC, 0.04 * lf * trailA); }
+              else if (pass === 1) { ctx.lineWidth = wBase * 1.2 + 0.5; ctx.strokeStyle = css(segC, (0.11 + fireNow * 0.05) * lf * trailA); }
+              else { ctx.lineWidth = Math.max(wBase * 0.55, 0.4); ctx.strokeStyle = css(mix(segC, [255, 232, 160], 0.2), (0.20 * lf * fr2 + 0.02) * trailA); }
               ctx.stroke();
             }
           }
@@ -1696,13 +1702,13 @@
           var rf = zoom < 1 ? Math.min(1.75, Math.pow(1 / zoom, 0.5)) : 1;
           var BR = BALL_R * rf;
           if (S.state !== 'aim') drawBY = S.ballY + (BALL_R - BR);
-          if (fire > 0.02) {
-            var flick = 0.88 + 0.16 * Math.sin(t * 43) + 0.08 * Math.sin(t * 71 + 1.3) + (fStage >= 2 ? 0.07 * Math.sin(t * 97 + 2.1) : 0);
+          if (fStage >= 1) {
+            var flick = 0.94 + 0.06 * Math.sin(t * 19) + 0.04 * Math.sin(t * 29 + 1.3) + (fStage >= 2 ? 0.03 * Math.sin(t * 41 + 2.1) : 0);
             // Outer glow halo — appears at BLAZE, swells through METEOR
             if (fStage >= 2) {
-              var haloR = BR * (1.9 + fStage * 0.4) * flick;
+              var haloR = BR * (1.55 + fStage * 0.25) * flick;
               var halo = ctx.createRadialGradient(drawBX, drawBY, BR * 0.4, drawBX, drawBY, haloR);
-              halo.addColorStop(0, fStage >= 5 ? 'rgba(190,230,255,0.22)' : fStage >= 3 ? 'rgba(255,170,40,0.20)' : 'rgba(255,140,20,0.16)');
+              halo.addColorStop(0, fStage >= 5 ? 'rgba(190,230,255,0.14)' : fStage >= 3 ? 'rgba(255,170,40,0.12)' : 'rgba(255,140,20,0.10)');
               halo.addColorStop(1, 'rgba(255,90,0,0)');
               ctx.save(); ctx.globalCompositeOperation = 'lighter';
               ctx.beginPath(); ctx.arc(drawBX, drawBY, haloR, 0, 6.284); ctx.fillStyle = halo; ctx.fill();
@@ -1711,22 +1717,22 @@
             // Layered flame tongues — count, length and wildness all
             // grow with stage; each tongue wobbles on its own phase so
             // the silhouette never repeats.
-            var fl = (14 + 62 * fire + fStage * 7) * flick;
-            var tongues = 3 + fStage; // 4 at IGNITE up to 8 at SUPERNOVA
+            var fl = (10 + 34 * fire + fStage * 4) * flick;
+            var tongues = 2 + fStage; // 3 at IGNITE up to 7 at SUPERNOVA
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
             for (var fi = tongues - 1; fi >= 0; fi--) {
               var fFrac = tongues === 1 ? 0 : fi / (tongues - 1); // 0 head .. 1 outer
-              var wob = Math.sin(t * (31 + fi * 7) + fi * 1.9) * (2 + fStage * 1.1);
+              var wob = Math.sin(t * (17 + fi * 4) + fi * 1.9) * (1.2 + fStage * 0.6);
               var tLen = fl * (1 - fFrac * 0.48);
-              var tH = BR * (1.05 - fFrac * 0.45) * flick;
+              var tH = BR * (0.85 - fFrac * 0.35) * flick;
               var cols = fStage >= 5
                 ? [[168, 220, 255], [255, 120, 220], [255, 150, 16], [255, 214, 80], [255, 232, 160]]
                 : fStage >= 3
                 ? [[84, 170, 255], [255, 84, 0], [255, 150, 16], [255, 214, 80], [255, 246, 190]]
                 : [[255, 84, 0], [255, 150, 16], [255, 214, 80]];
               var fc2 = cols[Math.min(cols.length - 1, Math.floor(fFrac * cols.length))];
-              var fa = (0.18 + 0.20 * (1 - fFrac)) * Math.min(1, fire * 1.25);
+              var fa = (0.12 + 0.12 * (1 - fFrac)) * Math.min(1, fire * 1.25);
               ctx.beginPath();
               ctx.ellipse(drawBX - tLen * 0.52, drawBY + wob, tLen * 0.52, tH, 0, 0, 6.284);
               ctx.fillStyle = 'rgba(' + fc2[0] + ',' + fc2[1] + ',' + fc2[2] + ',' + fa.toFixed(3) + ')';
@@ -1734,14 +1740,14 @@
             }
             // SUPERNOVA corona — rotating spikes of light around the ball
             if (fStage >= 5) {
-              ctx.strokeStyle = 'rgba(210,240,255,0.35)'; ctx.lineCap = 'round';
-              for (var sp = 0; sp < 8; sp++) {
+              ctx.strokeStyle = 'rgba(210,240,255,0.20)'; ctx.lineCap = 'round';
+              for (var sp = 0; sp < 6; sp++) {
                 var sa = (S.spiral || 0) * 0.7 + sp * 0.785 + Math.sin(t * 9 + sp) * 0.08;
-                var sLen = BR * (1.5 + 0.35 * Math.sin(t * 13 + sp * 2.3));
+                var sLen = BR * (1.3 + 0.2 * Math.sin(t * 9 + sp * 2.3));
                 ctx.beginPath();
                 ctx.moveTo(drawBX + Math.cos(sa) * BR * 0.9, drawBY + Math.sin(sa) * BR * 0.9);
                 ctx.lineTo(drawBX + Math.cos(sa) * sLen, drawBY + Math.sin(sa) * sLen);
-                ctx.lineWidth = 1.4; ctx.stroke();
+                ctx.lineWidth = 1.1; ctx.stroke();
               }
             }
             ctx.restore();
@@ -1753,7 +1759,7 @@
             core.addColorStop(0, '#ffffff'); core.addColorStop(0.55, '#eaf6ff'); core.addColorStop(1, '#9fd8ff');
           } else if (fStage === 4) {
             core.addColorStop(0, '#ffd9a0'); core.addColorStop(0.45, '#8a4a22'); core.addColorStop(1, '#2e1a10');
-          } else if (fire > 0.02) {
+          } else if (fStage >= 1) {
             core.addColorStop(0, '#ffffff');
             core.addColorStop(0.7, '#fff2c8');
             core.addColorStop(1, fire > 0.45 ? '#ff9a2e' : '#ccd3dc');
@@ -1767,16 +1773,16 @@
           if (fStage === 4) {
             // glowing cracks across the molten crust
             ctx.save(); ctx.beginPath(); ctx.arc(drawBX, drawBY, BR, 0, 6.284); ctx.clip();
-            ctx.strokeStyle = 'rgba(255,150,30,0.9)'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+            ctx.strokeStyle = 'rgba(255,150,30,0.6)'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.moveTo(drawBX - BR * 0.7, drawBY - BR * 0.2); ctx.lineTo(drawBX - BR * 0.1, drawBY + BR * 0.1); ctx.lineTo(drawBX + BR * 0.5, drawBY - BR * 0.25);
             ctx.moveTo(drawBX - BR * 0.3, drawBY + BR * 0.65); ctx.lineTo(drawBX + BR * 0.2, drawBY + BR * 0.3); ctx.lineTo(drawBX + BR * 0.75, drawBY + BR * 0.55);
             ctx.stroke(); ctx.restore();
           }
-          if (fire > 0.02) {
+          if (fStage >= 1) {
             ctx.beginPath(); ctx.arc(drawBX, drawBY, BR + 0.5 + fStage * 0.35, 0, 6.284);
-            ctx.strokeStyle = fStage >= 5 ? 'rgba(180,230,255,' + (0.35 * fire).toFixed(3) + ')' : fStage >= 3 ? 'rgba(120,190,255,' + (0.25 * fire).toFixed(3) + ')' : 'rgba(255,130,20,' + (0.30 * fire).toFixed(3) + ')';
-            ctx.lineWidth = 1.3 + fStage * 0.2; ctx.stroke();
+            ctx.strokeStyle = fStage >= 5 ? 'rgba(180,230,255,' + (0.20 * fire).toFixed(3) + ')' : fStage >= 3 ? 'rgba(120,190,255,' + (0.15 * fire).toFixed(3) + ')' : 'rgba(255,130,20,' + (0.18 * fire).toFixed(3) + ')';
+            ctx.lineWidth = 1.1 + fStage * 0.15; ctx.stroke();
           }
           ctx.beginPath(); ctx.arc(drawBX - 3 * rf, drawBY - 3.5 * rf, 2.4 * rf, 0, 6.284);
           ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
