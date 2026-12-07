@@ -25,8 +25,8 @@
     </style>
   </head>
   <body>
-    <canvas id="game" aria-label="Dune game — pull back and release to launch the ball off the hill, hold to dive down the hills and gain speed, release at a crest to fly, hold in the air to dive back down, land on the downslope to score"></canvas>
-    <p class="sr-only">Dune — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on a green hill — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you pull it back like a big bow and release to shoot it across the map; the deeper the pull, the faster it starts. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Touch down on a downslope, matching its angle, to earn SMOOTH multipliers and keep your speed; land on an upslope and your momentum dies; land violently and the run ends and restarts on its own. The faster the ball travels, the more it catches fire. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
+    <canvas id="game" aria-label="Dune game — the ball starts on a catapult; pull back and release to launch it into the sky, then hold to dive down the hills and gain speed, release at a crest to fly high over the hills while the view zooms out the higher you climb, hold in the air to dive back down, land on the green downslope to score"></canvas>
+    <p class="sr-only">Dune — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball sits in the cup of a wooden catapult on a green hill — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you pull the catapult arm back and release to launch the ball up into the sky; the deeper the pull, the stronger the launch. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Touch down on a downslope, matching its angle, to earn SMOOTH multipliers and keep your speed; land on an upslope and your momentum dies; land violently and the run ends and restarts on its own. The faster the ball travels, the more it catches fire. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
     <script>
     (function () {
       'use strict';
@@ -284,7 +284,9 @@
           aimSY: 0,
           camX: 0,
           speed: 262,
-          ballY: groundY(BALL_X) - BALL_R,
+          // the ball starts ON the catapult, cupped on its arm above
+          // the hill — never on the ground
+          ballY: groundY(BALL_X) - 46,
           vy: 0,
           grounded: true,
           holding: false,
@@ -295,6 +297,7 @@
           combo: 0,
           fever: false,
           runCoins: 0,
+          zoom: 1,                // dynamic camera zoom: eases out as the ball climbs
           coins: [],
           nextCoinX: 620,
           trail: [],
@@ -398,12 +401,18 @@
         if (!S || S.state !== 'aim') return;
         var pull = S.aimPull || 0;
         S.state = 'play';
-        S.grounded = true;
+        // The catapult IS the start: releasing fires the ball up into
+        // the sky in a strong opening arc — even a plain tap with no
+        // pull launches it airborne. From touchdown on, the normal
+        // dive/glide physics take over.
+        S.grounded = false;
         S.holding = false;
         S.aimHeld = false; S.aimDrag = false; S.aimPull = 0;
-        S.speed = Math.min(800, 250 + pull * 3.6);
+        S.speed = Math.min(760, 320 + pull * 2.4);
+        S.vy = -(480 + pull * 2.0);
+        S.maxHeight = 0; S.airTime = 0; S.pending = 0;
         whoosh();
-        burst(BALL_X, S.ballY, 10, '#ffffff', 140);
+        burst(BALL_X, S.ballY, 12, '#ffffff', 150);
       }
       canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); press(e.clientX, e.clientY); });
       window.addEventListener('pointermove', function (e) {
@@ -441,6 +450,7 @@
 
         if (S.state === 'crashed') {
           S.crashT -= dt;
+          S.zoom += (1 - S.zoom) * Math.min(1, dt * 4.2);
           S.shake = Math.max(0, S.shake - dt * 2.2);
           if (S.crashT <= 0) { var keepHint = 0; resetRun(); S.hint = keepHint; }
           return;
@@ -477,35 +487,42 @@
           if (Math.random() < dt * 6) {
             S.particles.push({ x: BALL_X - 8, y: S.ballY + BALL_R - 2, vx: -40 - Math.random() * 40, vy: -20 - Math.random() * 30, r: 1 + Math.random() * 1.6, life: 0.6, color: '#fff7cf' });
           }
-          // Leaving the ground is purely ballistic: released (not held),
-          // travelling fast, and near a crest (tangent nearly level) whose
-          // surface curves away quicker than gravity can pull the ball
-          // back onto it, the ball carries its speed off the hill into
-          // the air. The crest converts speed into lift: the faster the
-          // ball arrives, the harder it launches — a small hop at low
-          // speed, real hang time at high speed — with the upward
-          // velocity capped so it arcs instead of rocketing away.
-          // While held, the press keeps it glued at any speed; low on
+          // Leaving the ground is purely ballistic: released (not held)
+          // near a crest whose surface curves away quicker than gravity
+          // can pull the ball back onto it, the ball carries its speed
+          // off the hill into the air. Getting airborne is meant to be
+          // EASY: the separation threshold is low, and the crest converts
+          // speed into generous lift — the faster the ball arrives, the
+          // harder it launches, enough for a good launch to sail clear
+          // OVER the next hilltop. A slow roll still only hops a little.
+          // While held, the press keeps it glued at any speed; deep on
           // a steep upslope it stays planted as well.
           if (!S.holding) {
             var curv = groundCurve(wx);
-            if (curv > 0 && slope > -0.35 && curv * S.speed * S.speed > 950) {
-              S.grounded = false;
-              S.vy = S.speed * slope;
-              if (slope <= 0.15) {
-                var kick = Math.min(230, Math.max(0, (S.speed - 250) * 0.42));
-                S.vy = Math.max(S.vy - kick, -460);
+            if (curv > 0 && slope > -0.55 && slope <= 0.35 && curv * S.speed * S.speed > 520) {
+              var launchVy = S.speed * slope;
+              if (slope <= 0.2) {
+                var kick = Math.min(460, Math.max(0, (S.speed - 150) * 0.62));
+                launchVy = Math.max(launchVy - kick, -800);
               }
-              S.maxHeight = 0; S.airTime = 0; S.pending = 0;
-              whoosh();
+              // only a launch that actually carries the ball UP counts —
+              // a downward separation on a steep downslope just keeps
+              // rolling, no whoosh, no fake hop
+              if (launchVy < -30) {
+                S.grounded = false;
+                S.vy = launchVy;
+                S.maxHeight = 0; S.airTime = 0; S.pending = 0;
+                whoosh();
+              }
             }
           }
         } else {
           // Ballistic flight: a clean arc, and no input ever pushes the
-          // ball up. RELEASE = lighter gravity, so a fast launch carries
-          // into a long, high arc. HOLD = heavy gravity: the ball dives
-          // back down onto the slope so it can pick up speed again.
-          var grav = S.holding ? 2600 : 1150;
+          // ball up. RELEASE = light, floaty gravity (Tiny Wings-style):
+          // the ball rises, levels off, and drifts back down in a long
+          // glide with long air time. HOLD = heavy gravity: the ball
+          // dives back down onto the slope so it can pick up speed again.
+          var grav = S.holding ? 2500 : 660;
           S.vy += grav * dt;
           if (S.vy > 1100) S.vy = 1100;
           S.camX += S.speed * dt;
@@ -529,6 +546,13 @@
             land(wx, gy);
           }
         }
+        // Dynamic camera zoom: the higher the ball flies above the
+        // terrain, the further the camera pulls back, so big air stays
+        // readable and the landing stays in view; it eases smoothly
+        // back to full size as the ball comes down.
+        var airH = S.grounded ? 0 : Math.max(0, gy - BALL_R - S.ballY);
+        var zoomT = 1 - Math.min(0.55, airH * 0.0016);
+        S.zoom += (zoomT - S.zoom) * Math.min(1, dt * 4.2);
         spawnCoinsAhead();
         if (S.grounded) {
           S.trail.unshift({ x: BALL_X, y: S.ballY, life: 1 });
@@ -579,7 +603,8 @@
         //  - butter zone: the downslope, descent matched to the slope — a
         //    perfect slide, speed kept, the SMOOTH streak stacks up.
         //  - upper orange: a steep fall onto the shallow downslope just
-        //    past the crest — no slide, the ball bounces, streak resets.
+        //    past the crest — no slide, the ball thuds down and stays
+        //    glued (it never bounces), streak resets.
         //  - valley orange: the flat valley floor — momentum kept, but the
         //    streak resets.
         //  - red zone: the upslope of the next hill — momentum is killed.
@@ -593,7 +618,7 @@
 
         S.ballY = gy - BALL_R;
 
-        if (wasBig && slope >= -0.26 && ((diff > 0.9 && S.vy > 700) || (S.vy > 1000 && diff > 0.55))) {
+        if (wasBig && slope >= -0.26 && ((diff > 0.95 && S.vy > 860) || (S.vy > 1180 && diff > 0.6))) {
           // violent impact — crash
           S.state = 'crashed';
           S.crashT = 1.15;
@@ -621,16 +646,14 @@
 
         if (wasBig && slope >= 0.18 && diff >= 0.40) {
           // UPPER ORANGE — fell too steeply onto the shallow downslope:
-          // the perfect slide is negated and the ball bounces instead of
-          // sliding. Horizontal speed mostly carries; the streak resets.
+          // the perfect slide is negated. The ball NEVER bounces: it
+          // thuds down, stays glued to the slope, and rides on from
+          // there. Horizontal speed mostly carries; the streak resets.
           S.combo = 0; S.fever = false;
           if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 21, '#ffffff');
           burst(BALL_X, gy - 2, 7, '#fff3c4', 100);
           S.speed *= 0.94;
-          S.vy = -Math.abs(S.vy) * 0.42 - 40;
-          S.grounded = false;
-          S.pending = 0; S.maxHeight = 0; S.airTime = 0;
-          return;
+          // falls through to the shared tail: grounded, glued, vy = 0
         }
 
         if (wasBig && slope >= 0.18 && diff < 0.40) {
@@ -640,6 +663,9 @@
           // further perfect slide, until a non-perfect landing ends it.
           S.combo = Math.min(S.combo + 1, 3);
           if (S.combo >= 3) S.fever = true;
+          // speed compounds: every perfect slide feeds a little extra
+          // pace into the next launch, so dives chain into bigger air
+          S.speed = Math.min(820, S.speed + 12);
           var mult = Math.pow(2, S.combo); // 2, 4, 8
           var bonus = Math.max(2, Math.round(pts * (mult - 1) * 0.6 * (S.fever ? 1.5 : 1)));
           S.score += bonus;
@@ -683,13 +709,24 @@
       }
 
       // ---------- Drawing ----------
+      // How far past the logical edges terrain must be painted this
+      // frame — grows as the camera zooms out so no gap ever opens at
+      // the sides of the screen at full zoom-out.
+      var drawExt = 70;
+      // World-space y the terrain fills down to. Recomputed every frame
+      // from the camera zoom: at full zoom-out the zoom transform pulls
+      // a fixed bottom (VH) up toward the ball and a flat band of sky
+      // opens under the hills, so the fill must reach far past VH —
+      // far enough that its on-screen image still lands at or below
+      // the bottom edge of the viewport at every zoom level.
+      var drawBot = VH + 6;
       function dunePath(baseFn, camOff, yOff) {
         ctx.beginPath();
-        ctx.moveTo(-6, VH + 6);
-        for (var sx = -6; sx <= VW + 10; sx += 7) {
+        ctx.moveTo(-drawExt, drawBot);
+        for (var sx = -drawExt; sx <= VW + drawExt; sx += 7) {
           ctx.lineTo(sx, baseFn(camOff + sx) + (yOff || 0));
         }
-        ctx.lineTo(VW + 6, VH + 6);
+        ctx.lineTo(VW + drawExt, drawBot);
         ctx.closePath();
       }
 
@@ -731,12 +768,29 @@
         if (S.shake > 0) {
           ctx.translate((Math.random() - 0.5) * 9 * S.shake, (Math.random() - 0.5) * 7 * S.shake);
         }
+        // Dynamic camera zoom, anchored on the ball: as the ball climbs
+        // the world scales down around it, so the ball stays put on
+        // screen while more of the hills — and the landing ahead —
+        // come into view; it eases back in as the ball descends.
+        var zoom = S.zoom || 1;
+        drawExt = Math.ceil((1 / Math.max(zoom, 0.42) - 1) * VW * 0.75) + 70;
+        if (zoom < 0.999) {
+          ctx.translate(BALL_X, S.ballY);
+          ctx.scale(zoom, zoom);
+          ctx.translate(-BALL_X, -S.ballY);
+        }
 
         // Sky, painted in world space so the gradient peaks at the horizon:
         // deep and warm up top, rich amber through the middle, and the
         // brightest pale-gold glow right behind the dunes (~y 490).
         var visL = -viewOX / viewScale, visT = -viewOY / viewScale;
         var visW = viewW / viewScale, visH = viewH / viewScale;
+        // Extend the terrain fill downward in world space so that,
+        // after the zoom transform around the ball, the hills still
+        // reach the bottom edge of the screen: invert the transform
+        // for the screen's bottom edge and add a safety margin.
+        drawBot = Math.max(VH + 6,
+          S.ballY + ((visT + visH) - S.ballY) / Math.max(zoom, 0.42) + 60);
         var pale = mix(themeColor('skyBot'), [255, 253, 238], 0.62);
         var sky = ctx.createLinearGradient(0, 0, 0, 580);
         sky.addColorStop(0, css(themeColor('skyTop')));
@@ -746,13 +800,13 @@
         sky.addColorStop(0.86, css(pale));
         sky.addColorStop(1, css(mix(themeColor('skyBot'), themeColor('skyMid'), 0.3)));
         ctx.fillStyle = sky;
-        ctx.fillRect(visL - 2, visT - 2, visW + 4, visH + 4);
+        ctx.fillRect(visL - drawExt - 4, visT - drawExt - 4, visW + drawExt * 2 + 8, visH + drawExt * 2 + 8);
         // horizon bloom — a soft pool of light sitting on the dune line
         var hg = ctx.createRadialGradient(200, 478, 10, 200, 478, 300);
         hg.addColorStop(0, css(pale, 0.30));
         hg.addColorStop(1, css(pale, 0));
         ctx.fillStyle = hg;
-        ctx.fillRect(visL - 2, visT - 2, visW + 4, visH + 4);
+        ctx.fillRect(visL - drawExt - 4, visT - drawExt - 4, visW + drawExt * 2 + 8, visH + drawExt * 2 + 8);
 
         var night = themeNight();
         var t = S.time;
@@ -800,8 +854,8 @@
         if (cloudA > 0.02) {
           for (var ci2 = 0; ci2 < clouds.length; ci2++) {
             var cl = clouds[ci2];
-            var cspan = VW + 320;
-            var clx = ((cl.wx - S.camX * cl.f) % cspan + cspan) % cspan - 160;
+            var cspan = VW + 320 + drawExt * 2;
+            var clx = ((cl.wx - S.camX * cl.f) % cspan + cspan) % cspan - 160 - drawExt;
             var cly = cl.y + Math.sin(t * 0.3 + cl.wx) * 3;
             ctx.fillStyle = 'rgba(255,255,255,' + (0.6 * cloudA).toFixed(3) + ')';
             for (var cp = 0; cp < cl.puffs.length; cp++) {
@@ -823,22 +877,22 @@
           og.addColorStop(0.25, css(oc, 0.95 * oceanA));
           og.addColorStop(1, css(mix(oc, [255, 255, 255], 0.38), 0.9 * oceanA));
           ctx.fillStyle = og;
-          ctx.fillRect(visL - 2, 336, visW + 4, 164);
+          ctx.fillRect(visL - drawExt - 4, 336, visW + drawExt * 2 + 8, 164);
           // sun glitter on the water
           ctx.strokeStyle = 'rgba(255,255,255,' + (0.22 * oceanA).toFixed(3) + ')';
           ctx.lineWidth = 2; ctx.lineCap = 'round';
           for (var wl = 0; wl < 2; wl++) {
             var wy = 362 + wl * 34;
             ctx.beginPath();
-            for (var wx2 = visL; wx2 <= visL + visW; wx2 += 26) {
+            for (var wx2 = visL - drawExt; wx2 <= visL + visW + drawExt; wx2 += 26) {
               var wob = Math.sin(wx2 * 0.05 + t * 1.4 + wl * 1.7) * 1.6;
-              if (wx2 === visL) ctx.moveTo(wx2, wy + wob); else ctx.lineTo(wx2, wy + wob);
+              if (wx2 <= visL - drawExt + 0.5) ctx.moveTo(wx2, wy + wob); else ctx.lineTo(wx2, wy + wob);
             }
             ctx.stroke();
           }
           // bright shoreline where sky meets sea
           ctx.fillStyle = 'rgba(255,255,255,' + (0.5 * oceanA).toFixed(3) + ')';
-          ctx.fillRect(visL - 2, 334, visW + 4, 2.5);
+          ctx.fillRect(visL - drawExt - 4, 334, visW + drawExt * 2 + 8, 2.5);
         }
 
         // back + mid dune silhouettes — kept faint and quiet so the eye
@@ -861,9 +915,9 @@
         ctx.lineWidth = 7; ctx.lineCap = 'round';
         [26, 56, 90].forEach(function (off) {
           ctx.beginPath();
-          for (var bx = -6; bx <= VW + 10; bx += 7) {
+          for (var bx = -drawExt; bx <= VW + drawExt; bx += 7) {
             var by2 = backY(S.camX * 0.62 + bx, 415, 56, 24) + off;
-            if (bx === -6) ctx.moveTo(bx, by2); else ctx.lineTo(bx, by2);
+            if (bx <= -drawExt + 0.5) ctx.moveTo(bx, by2); else ctx.lineTo(bx, by2);
           }
           ctx.stroke();
         });
@@ -888,9 +942,9 @@
           var bands = [[30, 42], [88, 54], [160, 68], [248, 88], [356, 116]];
           for (var sb = 0; sb < bands.length; sb++) {
             ctx.beginPath();
-            for (var sx2 = -6; sx2 <= VW + 10; sx2 += 7) {
+            for (var sx2 = -drawExt; sx2 <= VW + drawExt; sx2 += 7) {
               var gy3 = groundY(S.camX + sx2) + bands[sb][0];
-              if (sx2 === -6) ctx.moveTo(sx2, gy3); else ctx.lineTo(sx2, gy3);
+              if (sx2 <= -drawExt + 0.5) ctx.moveTo(sx2, gy3); else ctx.lineTo(sx2, gy3);
             }
             ctx.strokeStyle = css(themeStripe(sb), 0.88 * stripeA);
             ctx.lineWidth = bands[sb][1];
@@ -899,11 +953,51 @@
           ctx.restore();
         }
 
+        // Landing zones as a soft, subtle wash ON the slope surface
+        // itself, Tiny Wings-style: the hills stay green first, with
+        // only a gentle green tint along the downslope face (a good,
+        // momentum-keeping touchdown) and a gentle warm red-orange
+        // tint along the upslope face (a touchdown that kills your
+        // speed); the flat valley floor stays plain. The wash is
+        // shallow — it hugs the surface and fades out with depth —
+        // and its strength ramps smoothly with the slope angle, so
+        // one zone feathers into the next with no hard seams. It
+        // strengthens slightly while the ball is airborne and a
+        // landing is coming up.
+        var zonePeak = (!S.grounded && S.state === 'play') ? 0.26 : 0.17;
+        var ZONE_DEPTH = 26;
+        function smooth01(u) {
+          u = Math.max(0, Math.min(1, u));
+          return u * u * (3 - 2 * u);
+        }
+        for (var zx = -drawExt; zx < VW + drawExt; zx += 3) {
+          var zs = groundSlope(S.camX + zx);
+          var zc, zt;
+          if (zs > 0) { zc = '84,222,120'; zt = smooth01((zs - 0.02) / 0.20); }
+          else { zc = '255,110,58'; zt = smooth01((-zs - 0.01) / 0.18); }
+          var za = zt * zonePeak;
+          if (za < 0.004) continue;
+          var zy = groundY(S.camX + zx);
+          var zy2 = groundY(S.camX + zx + 3.6);
+          var zg = ctx.createLinearGradient(0, zy, 0, zy + ZONE_DEPTH);
+          zg.addColorStop(0, 'rgba(' + zc + ',' + za.toFixed(3) + ')');
+          zg.addColorStop(0.55, 'rgba(' + zc + ',' + (za * 0.38).toFixed(3) + ')');
+          zg.addColorStop(1, 'rgba(' + zc + ',0)');
+          ctx.fillStyle = zg;
+          ctx.beginPath();
+          ctx.moveTo(zx, zy - 0.5);
+          ctx.lineTo(zx + 3.6, zy2 - 0.5);
+          ctx.lineTo(zx + 3.6, zy2 + ZONE_DEPTH);
+          ctx.lineTo(zx, zy + ZONE_DEPTH);
+          ctx.closePath();
+          ctx.fill();
+        }
+
         // coins
         for (var ci = 0; ci < S.coins.length; ci++) {
           var cn = S.coins[ci];
           var cx = cn.wx - S.camX;
-          if (cx < -30 || cx > VW + 30) continue;
+          if (cx < -drawExt || cx > VW + drawExt) continue;
           var cyy = groundY(cn.wx) - cn.h + Math.sin(t * 2.4 + cn.bob) * 3;
           drawCoin(cx, cyy, 10.5, t + cn.bob);
         }
@@ -954,20 +1048,78 @@
         // Before the launch it sits pulled back on its bowstring.
         var drawBX = BALL_X, drawBY = S.ballY;
         if (S.state === 'aim') {
-          drawBX = BALL_X - S.aimPull * 0.5;
-          drawBY = S.ballY + S.aimPull * 0.16;
-          if (S.aimPull > 4) {
-            ctx.beginPath();
-            ctx.moveTo(BALL_X, S.ballY - 3); ctx.lineTo(drawBX, drawBY - 2);
-            ctx.moveTo(BALL_X, S.ballY + 7); ctx.lineTo(drawBX, drawBY + 3);
-            ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-            ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-            ctx.stroke();
-          }
+          drawBX = BALL_X - 2 - S.aimPull * 0.5;
+          drawBY = S.ballY + S.aimPull * 0.18;
+        }
+
+        // The catapult the run starts on: a wooden frame with wheels,
+        // an A-frame, elastic cords, and a throwing arm whose cup holds
+        // the ball. Pulling drags the arm back; after the launch the
+        // arm sits swung forward while the catapult scrolls away.
+        var catSX = BALL_X - S.camX;
+        if (catSX > -110 && catSX < VW + drawExt) {
+          var gy0 = groundY(BALL_X);
+          var pivotX = catSX, pivotY = gy0 - 34;
+          var cupX, cupY;
+          if (S.state === 'aim') { cupX = drawBX; cupY = drawBY; }
+          else { cupX = catSX + 22; cupY = gy0 - 58; }
+          ctx.save();
+          ctx.lineCap = 'round';
+          // ground shadow
+          ctx.beginPath(); ctx.ellipse(catSX - 2, gy0 + 4, 42, 5, 0, 0, 6.284);
+          ctx.fillStyle = 'rgba(20,40,20,0.20)'; ctx.fill();
+          // base platform
+          ctx.fillStyle = '#7c4a26';
+          ctx.fillRect(catSX - 37, gy0 - 9, 72, 8);
+          ctx.fillStyle = '#96622f';
+          ctx.fillRect(catSX - 37, gy0 - 9, 72, 3);
+          // wheels
+          [-25, 23].forEach(function (wdx) {
+            ctx.beginPath(); ctx.arc(catSX + wdx, gy0 - 3, 6.5, 0, 6.284);
+            ctx.fillStyle = '#5d3a1e'; ctx.fill();
+            ctx.beginPath(); ctx.arc(catSX + wdx, gy0 - 3, 2.2, 0, 6.284);
+            ctx.fillStyle = '#c9a061'; ctx.fill();
+          });
+          // A-frame supports up to the pivot
+          ctx.strokeStyle = '#7c4a26'; ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(catSX - 27, gy0 - 8); ctx.lineTo(pivotX, pivotY);
+          ctx.moveTo(catSX + 25, gy0 - 8); ctx.lineTo(pivotX, pivotY);
+          ctx.stroke();
+          ctx.strokeStyle = '#96622f'; ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(catSX - 27, gy0 - 9); ctx.lineTo(pivotX, pivotY - 1);
+          ctx.moveTo(catSX + 25, gy0 - 9); ctx.lineTo(pivotX, pivotY - 1);
+          ctx.stroke();
+          // elastic cords from the frame tops to the cup
+          ctx.strokeStyle = 'rgba(93,58,30,0.85)'; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(catSX - 24, gy0 - 24); ctx.lineTo(cupX, cupY + 3);
+          ctx.moveTo(catSX + 22, gy0 - 24); ctx.lineTo(cupX, cupY + 3);
+          ctx.stroke();
+          // throwing arm: tail counterweight through the pivot to the cup
+          ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(pivotX + (pivotX - cupX) * 0.28, pivotY + (pivotY - cupY) * 0.28);
+          ctx.lineTo(cupX, cupY + 2);
+          ctx.stroke();
+          ctx.fillStyle = '#5d3a1e';
+          ctx.fillRect(pivotX + (pivotX - cupX) * 0.28 - 5, pivotY + (pivotY - cupY) * 0.28 - 2, 10, 9);
+          // pivot bolt
+          ctx.beginPath(); ctx.arc(pivotX, pivotY, 3.6, 0, 6.284);
+          ctx.fillStyle = '#c9a061'; ctx.fill();
+          // the cup cradling the ball
+          ctx.beginPath(); ctx.arc(cupX, cupY + 5, 11.5, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.strokeStyle = '#5d3a1e'; ctx.lineWidth = 4; ctx.stroke();
+          ctx.restore();
         }
         if (S.state !== 'crashed') {
           var fire = Math.max(0, Math.min(1, (S.speed - 470) / 330));
-          var BR = BALL_R * 0.84; // drawn a touch smaller than the physics radius
+          // drawn a touch smaller than the physics radius — and grown
+          // back partway as the camera zooms out, so the ball stays
+          // readable even at the top of a huge flight
+          var rf = zoom < 1 ? Math.min(1.55, Math.pow(1 / zoom, 0.5)) : 1;
+          var BR = BALL_R * 0.84 * rf;
           if (fire > 0.02) {
             var flick = 0.88 + 0.16 * Math.sin(t * 43) + 0.08 * Math.sin(t * 71 + 1.3);
             var fl = (14 + 34 * fire) * flick;
@@ -997,7 +1149,7 @@
             ctx.strokeStyle = 'rgba(255,130,20,' + (0.55 * fire).toFixed(3) + ')';
             ctx.lineWidth = 1.6; ctx.stroke();
           }
-          ctx.beginPath(); ctx.arc(drawBX - 3, drawBY - 3.5, 2.4, 0, 6.284);
+          ctx.beginPath(); ctx.arc(drawBX - 3 * rf, drawBY - 3.5 * rf, 2.4 * rf, 0, 6.284);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
         }
 
@@ -1058,26 +1210,6 @@
           ctx.shadowColor = 'rgba(0,0,0,0.22)'; ctx.shadowBlur = 8;
           ctx.fillText(S.banner.text, 0, 0);
           ctx.restore();
-          ctx.globalAlpha = 1;
-        }
-
-        // launch hint while the ball waits on the hill
-        if (S.state === 'aim') {
-          ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t * 3);
-          ctx.font = '800 ' + Math.round(16 * u) + 'px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText('PULL BACK AND RELEASE TO LAUNCH', viewW / 2, viewH - 30);
-          ctx.globalAlpha = 1;
-        }
-
-        // hold hint (fades once you're flying)
-        if (S.hint > 0.02 && S.state === 'play') {
-          ctx.globalAlpha = S.hint * (0.65 + 0.35 * Math.sin(t * 3));
-          ctx.font = '800 ' + Math.round(16 * u) + 'px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText('HOLD TO DIVE · RELEASE AT THE CREST TO FLY', viewW / 2, viewH - 30);
           ctx.globalAlpha = 1;
         }
 
