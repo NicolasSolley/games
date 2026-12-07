@@ -1322,14 +1322,22 @@
   /* ---------- speech recognition (mic) ---------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var rec = null, listening = false, finalText = '';
-  // iOS Safari (and every iOS browser) has no SpeechRecognition API at
-  // all — so a missing API is NOT a permission problem. The button stays
-  // visible but only ever shows the dictation note; it never starts
-  // recognition and never blames the mic.
+  // Safari on iOS supports webkitSpeechRecognition (backed by Apple's
+  // dictation) since iOS 14.5, but embedded webviews often don't — so a
+  // missing API is NOT necessarily a permission problem. The button stays
+  // visible; when the API is missing it shows the dictation note, and
+  // the tap still fires a mic-permission request first so iOS at least asks.
   var SR_UNSUPPORTED_NOTE = 'Live speech isn\u2019t supported in Safari on iPhone \u2014 tap the mic key on your keyboard to dictate instead.';
+  var IN_APP_NOTE = 'You\u2019re in an in-app browser \u2014 speech doesn\u2019t work here. Open this page in Safari to use Speak.';
+  // In-app browsers (WKWebView) have neither SpeechRecognition nor a mic
+  // API, so no permission prompt can ever appear there — the Safari
+  // permission doesn't carry over. That case gets its own note; real
+  // Safari missing recognition for another reason keeps the generic one.
+  var micApiMissing = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  function srMissingNote() { return (!SR && micApiMissing) ? IN_APP_NOTE : SR_UNSUPPORTED_NOTE; }
   if (!SR) {
     micBtn.classList.add('unsupported');
-    micHint.textContent = SR_UNSUPPORTED_NOTE;
+    micHint.textContent = srMissingNote();
   }
   var MIC_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>';
   var STOP_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
@@ -1339,10 +1347,14 @@
     micBtn.innerHTML = MIC_ICON + 'SPEAK';
     if (rec) { try { rec.stop(); } catch (e) {} rec = null; }
   }
-  micBtn.addEventListener('click', function () {
-    if (!SR) { micHint.textContent = SR_UNSUPPORTED_NOTE; return; }
-    audio();
-    if (listening) { stopListening(); return; }
+  // Ask iOS for mic access on the SPEAK tap itself (the native prompt
+  // needs a user gesture). If granted we only needed the permission —
+  // stop the stream at once and hand off to speech recognition. If
+  // speech recognition isn't in this browser at all, the mic request
+  // still fires so iOS at least asks, then the Safari/dictation note
+  // shows. A denial just shows the fallback note; no re-prompt loop.
+  function startRecognition() {
+    if (!SR) { micHint.textContent = srMissingNote(); return; }
     try {
       rec = new SR();
       rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1;
@@ -1384,8 +1396,26 @@
       micBtn.innerHTML = STOP_ICON + 'STOP';
       micHint.textContent = 'Listening… tap STOP when done.';
     } catch (e) {
-      if (e && e.name === 'NotSupportedError') micHint.textContent = SR_UNSUPPORTED_NOTE;
+      if (e && e.name === 'NotSupportedError') micHint.textContent = srMissingNote();
       else micHint.textContent = 'Voice input failed here — type it instead.';
+    }
+  }
+  micBtn.addEventListener('click', function () {
+    audio();
+    if (listening) { stopListening(); return; }
+    var md = navigator.mediaDevices;
+    if (md && md.getUserMedia) {
+      md.getUserMedia({ audio: true }).then(function (stream) {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        startRecognition();
+      }, function (err) {
+        var name = (err && err.name) || '';
+        if (name === 'NotFoundError' || name === 'OverconstrainedError') micHint.textContent = 'No microphone found — type it instead.';
+        else micHint.textContent = 'Mic is blocked — allow it in browser settings, or type it instead.';
+      });
+    } else {
+      // No mic API in this browser — fall back to the old direct path.
+      startRecognition();
     }
   });
 
