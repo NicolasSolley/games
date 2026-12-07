@@ -10,6 +10,10 @@
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; padding: 0; width: 100%; width: 100vw; height: 100%; height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none; }
+  /* The root background paints the canvas behind Safari's chrome
+     (status bar / toolbar), so it carries the painted map too — see
+     startGame, which sets the image per theme. */
+  html { background-size: cover; background-position: center bottom; background-repeat: no-repeat; }
   body {
     font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
     background: #7ec8e8;
@@ -21,10 +25,13 @@
   }
   #wrap { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: flex; align-items: stretch; justify-content: stretch; }
   #stage { position: relative; flex: 1 1 auto; width: 100vw; height: 100vh; height: 100dvh; max-width: none; margin: 0; overflow: hidden; background: #7ec8e8; }
-  /* Full-visual-viewport backdrop behind the stage: paints the themed sky
-     colour in the out-of-viewport regions (status-bar and toolbar areas)
-     that the 100dvh stage can't reach, so no default blue ever shows there. */
-  #bg { position: fixed; left: 0; right: 0; top: 0; height: 100vh; height: 100dvh; height: 100lvh; z-index: 0; background: #7ec8e8; }
+  /* Full-visual-viewport backdrop behind the stage: carries the painted
+     theme map itself (not a flat colour) into the out-of-viewport regions
+     (status-bar and toolbar areas) the 100dvh stage can't reach. It is
+     stretched past the safe-area insets so it bleeds under both bars.
+     A flat colour can never satisfy this: in the day theme the flat
+     colour IS the blue Nick sees. */
+  #bg { position: fixed; left: 0; right: 0; top: calc(-1 * env(safe-area-inset-top, 0px)); height: calc(100vh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)); height: calc(100dvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)); height: calc(100lvh + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)); z-index: 0; background-color: #7ec8e8; background-size: cover; background-position: center bottom; background-repeat: no-repeat; }
   canvas { display: block; width: 100%; height: 100%; }
 
   /* ---------- HUD ---------- */
@@ -90,10 +97,10 @@
   /* Body stays the stage sky colour in both colour schemes so no
      dark letterbox colour can ever show at the edges — the canvas
      itself paints the themed scene edge-to-edge over the full stage.
-     The theme-color meta + the full-viewport #bg layer (both synced
-     to the theme in startGame) cover the status-bar / toolbar regions
-     outside the 100dvh stage, which Safari otherwise paints with the
-     default day sky blue. */
+     The status-bar / toolbar regions outside the 100dvh stage are
+     covered by the painted map itself: the root background image and
+     the #bg layer (both synced to the theme in startGame). The
+     theme-color meta is only a fallback tint for Safari's chrome. */
 </style>
 </head>
 <body>
@@ -903,11 +910,20 @@
     runCount++;
     theme = ['day', 'night', 'snow'][(runCount - 1) % 3]; // the trailer's three scenes, in turn
     var themeBg = theme === 'night' ? '#131a3a' : (theme === 'snow' ? '#a9cbe8' : '#7ec8e8');
+    var themeImg = theme === 'night' ? BG_NIGHT_IMG : (theme === 'snow' ? BG_SNOW_IMG : BG_DAY_IMG);
+    var themeBgUrl = (themeImg && themeImg.src) ? 'url("' + themeImg.src + '")' : 'none';
     stage.style.background = themeBg;
-    document.body.style.background = themeBg;
-    document.documentElement.style.background = themeBg;
+    document.body.style.backgroundColor = themeBg;
+    // The painted map itself must cover the status-bar / toolbar regions
+    // outside the 100dvh stage: the root background paints the canvas
+    // behind Safari's chrome, and #bg (stretched past the safe areas)
+    // paints under the toolbar. Flat colour alone can never do this —
+    // in the day theme the flat colour IS the blue Nick sees. The
+    // theme-color meta stays as a fallback tint for the chrome itself.
+    document.documentElement.style.backgroundColor = themeBg;
+    document.documentElement.style.backgroundImage = themeBgUrl;
     var bgEl = document.getElementById('bg');
-    if (bgEl) bgEl.style.background = themeBg;
+    if (bgEl) { bgEl.style.backgroundColor = themeBg; bgEl.style.backgroundImage = themeBgUrl; }
     var tcMeta = document.querySelector('meta[name="theme-color"]');
     if (tcMeta) tcMeta.setAttribute('content', themeBg);
     reset();
