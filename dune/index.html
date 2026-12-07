@@ -180,13 +180,18 @@
         // starting stretch (nothing changes before ~1400px out, so
         // the opening map is EXACTLY as it was) and guarantees a
         // regular crest-and-downslope rhythm everywhere after — a
-        // hill every ~780px to dive into and launch off, so there is
+        // hill every ~620px to dive into and launch off, so there is
         // always a next slope to hit. Smooth sines only: rolling,
-        // never sheer.
+        // never sheer. Bigger and more frequent Dec 7 (was 30/14px
+        // at ~776/~385px periods — the map still felt flat and it
+        // was hard to keep speed up): now 50/24px at ~616/~308px
+        // periods, so faces run steeper, dives build speed faster,
+        // and there are more launch ramps and downslope butter
+        // zones to keep flow going.
         var dx = wx - LAUNCH_WX;
         var fade = Math.max(0, Math.min(1, (dx - 1400) / 1600));
         if (fade > 0) {
-          base += fade * (30 * Math.sin(wx * 0.0081 + 0.9) + 14 * Math.sin(wx * 0.0163 + 3.7));
+          base += fade * (50 * Math.sin(wx * 0.0102 + 0.9) + 24 * Math.sin(wx * 0.0204 + 3.7));
         }
         return base;
       }
@@ -836,22 +841,29 @@
         // Chasing wave (Nick, Dec 7): the way to lose. A wall of
         // water rolls in from behind and never stops — go fast and
         // you pull away, dawdle and it catches you. It starts 900px
-        // behind the ball and advances at 150 px/s, speeding up
-        // +2.5/s to a 260 cap — and it HUNTS: the slower the ball,
-        // the faster the wave closes, so a ball grinding uphill at
-        // the creep gets caught in seconds while decent play
-        // (500+ px/s) stays well ahead. Stopping dead no longer
-        // ends the run by itself.
+        // behind the ball and advances slowly at 65 px/s, speeding
+        // up +0.7/s to a 130 cap — and it HUNTS, gently: the
+        // slower the ball, the faster the wave closes, so a ball
+        // grinding uphill at the creep is still caught eventually
+        // while decent play (300+ px/s) pulls away forever. A
+        // dead-stopped ball survives ~6.5s at the starting gap
+        // (was ~2.3s — that was the instant-kill Nick felt), a
+        // creeping ball ~13s, and after a landing the 4s grace
+        // floor at 150 px/s actually pushes the wave back, so
+        // doing nothing after a landing buys ~12s total.
+        // Slowed way down Dec 7 (was 150 px/s +2.5/s to 260,
+        // hunt x1.2 to a 450 cap). The wave is the enforcer,
+        // not a timer — but a fair one now.
         if (S.state === 'play') {
           S.waveT += dt;
           // The wave HUNTS a slow ball (Nick, Dec 7): its speed
-          // grows as the ball slows — base 150 px/s (+2.5/s to a
-          // 260 cap) plus up to +240 when the ball is crawling,
-          // capped at 450 total. A ball grinding uphill at the 52
-          // creep is caught in seconds; a ball flowing at 300+
+          // grows as the ball slows — base 65 px/s (+0.7/s to a
+          // 130 cap) plus up to +70 when the ball is crawling,
+          // capped at 170 total. A ball grinding uphill at the 52
+          // creep is caught in ~13s; a ball flowing at 300+
           // pulls away. The wave is the enforcer, not a timer.
-          var waveSpeed = Math.min(260, 150 + S.waveT * 2.5) + Math.max(0, 200 - S.speed) * 1.2;
-          S.waveX += Math.min(450, waveSpeed) * dt;
+          var waveSpeed = Math.min(130, 65 + S.waveT * 0.7) + Math.max(0, 200 - S.speed) * 0.35;
+          S.waveX += Math.min(170, waveSpeed) * dt;
           var wGap = (S.camX + BALL_X) - S.waveX;
           if (wGap < 260) S.shake = Math.max(S.shake, 0.15); // rumble as it nears
           if (wGap <= BALL_R) {
@@ -1812,32 +1824,41 @@
         if (S.state === 'play') {
           var wvGap = (S.camX + BALL_X) - S.waveX;
           if (S.waveX > wL - 340 && S.waveX < wR + 40) {
-            var wTop = groundY(S.waveX) - 150 - Math.sin(t * 2.2) * 6;
+            // Crest follows the terrain (Dec 7 glitch fix): the old
+            // flat top at groundY(waveX)-150 sliced through hills
+            // and floated over valleys, so the wall looked broken
+            // where it crossed uneven ground. Every column now sits
+            // 150px above its own ground, so it reads as a flood
+            // rolling over the dunes. It also fades in over the
+            // first ~200px of visibility instead of popping into
+            // existence at full opacity at the screen edge.
+            var wIn = Math.max(0, Math.min(1, (S.waveX - (wL - 340)) / 200));
+            var wTopAt = function (wx) { return groundY(wx) - 150 - Math.sin(t * 2.2) * 6; };
             var wBot = wB + 120;
-            var wGrad = ctx.createLinearGradient(0, wTop, 0, wBot);
-            wGrad.addColorStop(0, 'rgba(125,215,255,0.95)');
-            wGrad.addColorStop(0.35, 'rgba(43,120,190,0.92)');
-            wGrad.addColorStop(1, 'rgba(16,60,120,0.95)');
+            var wGrad = ctx.createLinearGradient(0, wTopAt(S.waveX), 0, wBot);
+            wGrad.addColorStop(0, 'rgba(125,215,255,' + (0.95 * wIn).toFixed(3) + ')');
+            wGrad.addColorStop(0.35, 'rgba(43,120,190,' + (0.92 * wIn).toFixed(3) + ')');
+            wGrad.addColorStop(1, 'rgba(16,60,120,' + (0.95 * wIn).toFixed(3) + ')');
             ctx.save();
             ctx.beginPath();
             ctx.moveTo(wL - 40, wBot);
-            ctx.lineTo(wL - 40, wTop + 40);
+            ctx.lineTo(wL - 40, wTopAt(wL - 40) + 40);
             for (var wxi = wL - 40; wxi <= S.waveX; wxi += 24) {
-              ctx.lineTo(wxi, wTop + Math.sin(wxi * 0.05 + t * 3) * 8);
+              ctx.lineTo(wxi, wTopAt(wxi) + Math.sin(wxi * 0.05 + t * 3) * 8);
             }
             ctx.lineTo(S.waveX, wBot);
             ctx.closePath();
             ctx.fillStyle = wGrad; ctx.fill();
-            ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+            ctx.strokeStyle = 'rgba(255,255,255,' + (0.85 * wIn).toFixed(3) + ')';
             ctx.lineWidth = 4;
             ctx.beginPath();
             for (var wfi = wL - 40; wfi <= S.waveX; wfi += 24) {
-              var wfy = wTop + Math.sin(wfi * 0.05 + t * 3) * 8;
+              var wfy = wTopAt(wfi) + Math.sin(wfi * 0.05 + t * 3) * 8;
               if (wfi === wL - 40) ctx.moveTo(wfi, wfy); else ctx.lineTo(wfi, wfy);
             }
             ctx.stroke();
-            ctx.beginPath(); ctx.arc(S.waveX - 6, wTop + 6, 16, 0, 6.284);
-            ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+            ctx.beginPath(); ctx.arc(S.waveX - 6, wTopAt(S.waveX) + 6, 16, 0, 6.284);
+            ctx.fillStyle = 'rgba(255,255,255,' + (0.9 * wIn).toFixed(3) + ')'; ctx.fill();
             ctx.restore();
           }
           if (wvGap < 600) {
