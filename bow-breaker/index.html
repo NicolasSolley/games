@@ -424,17 +424,17 @@
         tone(1150, 800, 0.03, "sine", 0.05);
       }
       function sfxPower() { tone(660, 660, 0.09, "sine", 0.18); tone(880, 880, 0.09, "sine", 0.18, 0.07); tone(1320, 1320, 0.14, "sine", 0.20, 0.14); }
-      // Charged-shot glint: a bright sparkle layered on top of the
-      // release twang when a CHARGED piercing shot fires — four
-      // high bell-like notes climbing fast (C7–E7–G7–C8), each with
-      // a shimmering decay, plus a faint octave shimmer on the top
-      // note. Charged shots only; a normal release never plays it.
+      // Charged-shot release: a warm golden bloom layered on top
+      // of the release twang when a CHARGED piercing shot fires —
+      // a soft low chord (Bb2–F3–Bb3, plus a quiet F4 top) that
+      // swells in and fades, the aura letting go. No bells, no
+      // sparkle. Charged shots only; a normal release never plays it.
       function sfxGlint() {
-        var notes = [2093.00, 2637.02, 3135.96, 4186.01]; // C7 E7 G7 C8
+        var notes = [116.54, 174.61, 233.08]; // Bb2 F3 Bb3
         for (var gi = 0; gi < notes.length; gi++) {
-          tone(notes[gi], notes[gi] * 0.995, 0.38, "sine", 0.16, gi * 0.05);
+          tone(notes[gi], notes[gi], 0.55, "sine", 0.12, gi * 0.03);
         }
-        tone(4186.01 * 2, 4186.01 * 2 * 0.995, 0.3, "sine", 0.05, 0.15);
+        tone(349.23, 349.23, 0.45, "sine", 0.05, 0.06); // F4, quiet top
       }
       function sfxMissile() { tone(300, 1180, 0.16, "sawtooth", 0.10); noiseHit(0.14, 0.10, 2600); tone(1180, 1180, 0.10, "sine", 0.16, 0.12); tone(1560, 1560, 0.14, "sine", 0.15, 0.20); }
       function sfxBoom() { tone(150, 36, 0.38, "sine", 0.5); noiseHit(0.3, 0.3, 520); }
@@ -443,86 +443,72 @@
       // thump dropping away, like a taut cord letting go.
       function sfxCrack() { tone(950, 110, 0.16, "square", 0.10); tone(200, 55, 0.28, "sine", 0.28); noiseHit(0.10, 0.42, 3200); }
 
-      // ---------- Bow of Light shimmer (held piercing shot) ----------
+      // ---------- Charged-hold aura (held piercing shot) ----------
       // While a real pull is held and the piercing charge builds,
-      // the bow hums with a shiny, glistening shimmer — like the
-      // Bow of Light charging a light arrow: two soft high sine
-      // voices trembling gently, with bright bell-like sparkle
-      // pings twinkling over the top at irregular intervals. It
-      // swells as the charge fills and stops dead on release,
-      // cancel, snap, or game over. It exists ONLY for the held
-      // charge — an idle hold or a slack pull stays silent.
-      var shimmer = null;
-      var SHIMMER_NOTES = [2093.00, 2637.02, 3135.96, 3520.00, 4186.01]; // C7 E7 G7 A7 C8
-      function shimmerPing(dest) {
-        if (!AC) return;
-        var t = AC.currentTime;
-        var f = SHIMMER_NOTES[Math.floor(Math.random() * SHIMMER_NOTES.length)];
-        var o = AC.createOscillator(); o.type = "sine"; o.frequency.value = f;
-        var g = AC.createGain();
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.5, t + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
-        o.connect(g); g.connect(dest);
-        o.start(t); o.stop(t + 0.45);
-        // Glassy octave harmonic, much quieter.
-        var o2 = AC.createOscillator(); o2.type = "sine"; o2.frequency.value = f * 2;
-        var g2 = AC.createGain();
-        g2.gain.setValueAtTime(0.0001, t);
-        g2.gain.exponentialRampToValueAtTime(0.14, t + 0.012);
-        g2.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-        o2.connect(g2); g2.connect(dest);
-        o2.start(t); o2.stop(t + 0.33);
-      }
-      function startShimmer() {
-        if (!AC || shimmer) return;
+      // the bow hums a warm aura — a soft, low pad that swells
+      // gently with the charge, like the string itself singing.
+      // Three low sine voices in the same key family as the 58Hz
+      // pull hum (Bb2, F3, Bb3), one of them detuned a hair so
+      // the pair beats slowly against each other, all breathing
+      // on a slow LFO. No sparkle, no bells, no high shimmer —
+      // an aura, not a glint. It swells as the charge fills and
+      // stops dead on release, cancel, snap, or game over. It
+      // exists ONLY for the held charge — an idle hold or a slack
+      // pull stays silent.
+      var aura = null;
+      function startAura() {
+        if (!AC || aura) return;
         var t = AC.currentTime;
         var master = AC.createGain();
         master.gain.setValueAtTime(0.0001, t);
-        master.gain.exponentialRampToValueAtTime(0.04, t + 0.22);
+        master.gain.exponentialRampToValueAtTime(0.03, t + 0.25);
         master.connect(AC.destination);
         var nodes = [];
-        // Two sustained glistening voices, each with a slow gain
-        // tremolo so the hum shimmers instead of sitting flat.
-        var voices = [1567.98, 2349.32]; // G6, D7
+        // Warm low voices: Bb2, F3, Bb3 — the same key family as
+        // the 58Hz pull hum — plus a Bb2 detuned a hair so the
+        // pair beats slowly against each other. Soft, round, low.
+        var voices = [
+          { f: 116.54, g: 0.50 },  // Bb2 — warm fundamental
+          { f: 174.61, g: 0.30 },  // F3 — the fifth
+          { f: 233.08, g: 0.22 },  // Bb3 — the octave
+          { f: 117.90, g: 0.28 }   // Bb2 detuned +1.4Hz — slow beat
+        ];
         for (var i = 0; i < voices.length; i++) {
-          var o = AC.createOscillator(); o.type = "sine"; o.frequency.value = voices[i];
-          var og = AC.createGain(); og.gain.value = 0.30;
-          var lfo = AC.createOscillator(); lfo.type = "sine"; lfo.frequency.value = 4.6 + i * 1.9;
-          var lg = AC.createGain(); lg.gain.value = 0.17;
-          lfo.connect(lg); lg.connect(og.gain);
+          var o = AC.createOscillator(); o.type = "sine"; o.frequency.value = voices[i].f;
+          var og = AC.createGain(); og.gain.value = voices[i].g;
           o.connect(og); og.connect(master);
-          o.start(t); lfo.start(t);
-          nodes.push(o); nodes.push(lfo);
+          o.start(t);
+          nodes.push(o);
         }
-        var s = { g: master, nodes: nodes, timer: 0 };
-        // Irregular sparkle: most ticks ping, some stay silent.
-        s.timer = window.setInterval(function () {
-          if (shimmer !== s) return;
-          if (Math.random() < 0.72) shimmerPing(master);
-        }, 130);
-        shimmer = s;
+        // Slow breathing: the aura swells and eases about once
+        // every two seconds, so it feels alive without ever
+        // sparkling. The LFO adds to the gain set by setAuraLevel.
+        var lfo = AC.createOscillator(); lfo.type = "sine"; lfo.frequency.value = 0.45;
+        var lg = AC.createGain(); lg.gain.value = 0.008;
+        lfo.connect(lg); lg.connect(master.gain);
+        lfo.start(t);
+        nodes.push(lfo);
+        aura = { g: master, nodes: nodes };
       }
-      function setShimmerLevel(f) {
-        if (!AC || !shimmer) return;
-        shimmer.g.gain.setTargetAtTime(0.04 + 0.05 * Math.max(0, Math.min(1, f)), AC.currentTime, 0.09);
+      function setAuraLevel(f) {
+        if (!AC || !aura) return;
+        aura.g.gain.setTargetAtTime(0.03 + 0.06 * Math.max(0, Math.min(1, f)), AC.currentTime, 0.09);
       }
-      function stopShimmer() {
-        if (!shimmer) return;
-        var s = shimmer;
-        shimmer = null;
-        window.clearInterval(s.timer);
+      function stopAura() {
+        if (!aura) return;
+        var s = aura;
+        aura = null;
         if (!AC) return;
         var t = AC.currentTime;
         try {
           s.g.gain.cancelScheduledValues(t);
           s.g.gain.setValueAtTime(Math.max(s.g.gain.value, 0.001), t);
-          s.g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+          s.g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
         } catch (e) {}
         window.setTimeout(function () {
           for (var i = 0; i < s.nodes.length; i++) { try { s.nodes[i].stop(); } catch (e) {} }
           try { s.g.disconnect(); } catch (e) {}
-        }, 180);
+        }, 220);
       }
 
       // ---------- Game state ----------
@@ -1019,7 +1005,7 @@
         G.heat = 0;
         G.redT = 0;
         G.lastShotT = -99;
-        stopShimmer();
+        stopAura();
         G.restringT = 0;
         G.breakT = 99;
         G.smoke.length = 0;
@@ -1048,7 +1034,7 @@
         G.overAt = T;
         G.pulling = false;
         stopCreak();
-        stopShimmer();
+        stopAura();
         sfxLose();
       }
 
@@ -1242,7 +1228,7 @@
         }
         G.pulling = false;
         stopCreak();
-        stopShimmer();
+        stopAura();
         var wasCharged = G.chargeT >= CHARGE_TIME;
         G.chargeT = 0;
         if (G.state !== "play") return;
@@ -1260,7 +1246,7 @@
         launchVolley(aim.len, spots, wasCharged);
       }
       canvas.addEventListener("pointerup", endPull);
-      canvas.addEventListener("pointercancel", function () { G.pulling = false; G.pendingGrab = false; G.chargeT = 0; stopCreak(); stopShimmer(); });
+      canvas.addEventListener("pointercancel", function () { G.pulling = false; G.pendingGrab = false; G.chargeT = 0; stopCreak(); stopAura(); });
 
       // One release fires the WHOLE volley: every ball resting on the
       // string launches at once in a tight fan, and a fresh set is
@@ -1340,9 +1326,9 @@
         G.snapAmp = pull;
         G.snapDY = G.pullY - stringY();
         sfxSnap(t);
-        // A charged piercing shot glints on release — the bright
-        // sparkle rides on top of the twang. Uncharged shots get
-        // the twang alone.
+        // A charged piercing shot blooms warm on release — the
+        // low chord rides on top of the twang. Uncharged shots
+        // get the twang alone.
         if (charged) sfxGlint();
       }
 
@@ -1562,14 +1548,14 @@
             // Charge builds only while the pull is a real one; let
             // the pull go slack and the charge is gone.
             if (pullIsReal()) G.chargeT += dt; else G.chargeT = 0;
-            // Bow of Light shimmer: while the piercing charge is
-            // being held, the bow glistens — swelling as the charge
-            // fills. A slack pull is silent.
+            // Charged-hold aura: while the piercing charge is
+            // being held, the bow hums a warm aura — swelling as
+            // the charge fills. A slack pull is silent.
             if (G.chargeT > 0.02) {
-              startShimmer();
-              setShimmerLevel(Math.min(G.chargeT / CHARGE_TIME, 1));
+              startAura();
+              setAuraLevel(Math.min(G.chargeT / CHARGE_TIME, 1));
             } else {
-              stopShimmer();
+              stopAura();
             }
           }
           updateSpam(dt);
@@ -1623,7 +1609,7 @@
                 G.pendingGrab = false;
                 G.chargeT = 0;
                 stopCreak();
-                stopShimmer();
+                stopAura();
                 burst(W / 2, stringY(), "#ff9f43", 14, true);
                 burst(W / 2, stringY(), "#ffd166", 8, true);
                 sfxCrack();
@@ -2070,7 +2056,10 @@
         // gravity wins and it hangs.
         var fallP = Math.min(t / FALL, 1);
         var dropFall = maxDrop * fallP * fallP;
-        var recoilE = 1 - Math.pow(1 - fallP, 3);
+        // Recoil whips OUT past the rest gap and settles back —
+        // ease-out-back: a snapped cord overshoots toward its
+        // anchors first, then gravity wins and it hangs.
+        var recoilE = 1 + 2.7 * Math.pow(fallP - 1, 3) + 1.7 * Math.pow(fallP - 1, 2);
         var gapFall = maxGap * recoilE;
         // Settle: a small damped bounce at the bottom of the fall,
         // plus a gentle pendulum sway while the ends dangle.
@@ -2110,15 +2099,15 @@
             pts.push({ x: px, y: py });
           }
           strokeCurve(pts);
-          // Frayed tip: three short strands splaying off the cut
+          // Frayed tip: five short strands splaying off the cut
           // end, wobbling with the sway so the break reads as torn
           // fibres, not a clean cut.
           ctx.save();
           ctx.lineWidth = 1.6;
           var baseA = Math.atan2(ey - pts[N - 2].y, endX - pts[N - 2].x);
-          for (var f = -1; f <= 1; f++) {
-            var a = baseA + f * 0.5 + Math.sin(t * 6 + f * 1.7) * 0.08;
-            var len = 7 + (f === 0 ? 3 : 0);
+          for (var f = -2; f <= 2; f++) {
+            var a = baseA + f * 0.38 + Math.sin(t * 6 + f * 1.7) * 0.08;
+            var len = 6 + ((f + 2) % 3) * 3 + (f === 0 ? 3 : 0);
             ctx.beginPath();
             ctx.moveTo(endX + sway, ey);
             ctx.lineTo(endX + sway + Math.cos(a) * len, ey + Math.sin(a) * len);
@@ -2129,30 +2118,94 @@
         }
         drawHalf(0, lx, -1);
         drawHalf(W, rx, 1);
+        // Crack flash: the instant the cord lets go, a bright
+        // white-gold split flares at the break point and dies
+        // fast — the break itself reads, not just the aftermath.
+        if (t < 0.3) {
+          var flashA = 1 - t / 0.3;
+          ctx.save();
+          ctx.globalAlpha = flashA;
+          ctx.shadowColor = "rgba(255,230,160,.95)";
+          ctx.shadowBlur = 22 * flashA;
+          ctx.strokeStyle = "#fff3cf";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(W / 2, cy - 12);
+          ctx.lineTo(W / 2, cy + 12);
+          ctx.stroke();
+          ctx.fillStyle = "#fff8e0";
+          ctx.beginPath(); ctx.arc(W / 2, cy, 5 * flashA + 1.5, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
         // Glowing ember ends at the break, cooling as it restrings.
+        // They sizzle: the glow flickers, tiny sparks spit off the
+        // cut tips while they dangle, and faint smoke wisps curl
+        // up until the ends start to rise.
         var prog = Math.min(t / TOTAL, 1);
         var ember = 1 - prog * 0.7;
         ctx.save();
         ctx.shadowColor = "rgba(255,110,40,.95)";
         ctx.shadowBlur = 16 * ember;
         ctx.fillStyle = "#ffb347";
-        ctx.beginPath(); ctx.arc(lx + sway, ey, 3.4, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(rx + sway, ey, 3.4, 0, Math.PI * 2); ctx.fill();
+        var flickL = 3.4 + Math.sin(t * 23) * 0.9;
+        var flickR = 3.4 + Math.sin(t * 27 + 2) * 0.9;
+        ctx.beginPath(); ctx.arc(lx + sway, ey, Math.max(1.5, flickL), 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(rx + sway, ey, Math.max(1.5, flickR), 0, Math.PI * 2); ctx.fill();
+        if (t < RISE_START) {
+          // Spark streaks spitting off the tips while they dangle.
+          ctx.shadowBlur = 6;
+          ctx.strokeStyle = "#ffcf7d";
+          ctx.lineWidth = 1.2;
+          for (var sp = 0; sp < 3; sp++) {
+            var sa = Math.sin(t * 13 + sp * 2.4) * 1.4 + (sp - 1) * 0.7;
+            var sl = 4 + ((sp * 7 + Math.floor(t * 9)) % 5);
+            ctx.beginPath();
+            ctx.moveTo(lx + sway, ey);
+            ctx.lineTo(lx + sway + Math.cos(sa) * sl, ey + Math.sin(sa) * sl);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(rx + sway, ey);
+            ctx.lineTo(rx + sway - Math.cos(sa) * sl, ey + Math.sin(sa) * sl);
+            ctx.stroke();
+          }
+          // Smoke wisps curling up off each tip.
+          ctx.shadowBlur = 0;
+          for (var wi = 0; wi < 2; wi++) {
+            var ph = (t * 0.5 + wi * 0.5) % 1;
+            var wy = ey - 8 - ph * 26;
+            ctx.globalAlpha = 0.14 * (1 - ph);
+            ctx.fillStyle = "rgba(200,200,210,1)";
+            ctx.beginPath(); ctx.arc(lx + sway + Math.sin(t * 2 + wi) * 3, wy, 3 + ph * 5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(rx + sway + Math.cos(t * 2 + wi) * 3, wy, 3 + ph * 5, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
         ctx.restore();
-        // Reconnect spark: in the last moments the two ends are
-        // nearly touching — a bright little weld glow blooms at
-        // the meeting point as they join back into one string.
+        // Reconnect weld: as the two ends climb toward each other
+        // a golden glow blooms at the meeting point, growing as
+        // they close — and the instant they touch, a bright ring
+        // flares out and the string is whole again.
         var meetGap = rx - lx;
-        if (t > RISE_START && meetGap < 26) {
-          var weld = 1 - meetGap / 26;
+        if (t > RISE_START && meetGap < 44) {
+          var weld = 1 - meetGap / 44;
           ctx.save();
-          ctx.globalAlpha = weld;
+          ctx.globalAlpha = Math.min(1, weld * 1.15);
           ctx.shadowColor = "rgba(255,214,120,.95)";
-          ctx.shadowBlur = 18 * weld;
+          ctx.shadowBlur = 20 * weld;
           ctx.fillStyle = "#ffe9b0";
           ctx.beginPath();
-          ctx.arc(W / 2, cy, 2 + 3.5 * weld, 0, Math.PI * 2);
+          ctx.arc(W / 2, cy, 2 + 5 * weld, 0, Math.PI * 2);
           ctx.fill();
+          if (meetGap < 10) {
+            var ring = 1 - meetGap / 10;
+            ctx.globalAlpha = ring * 0.8;
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = "#ffe9b0";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(W / 2, cy, 4 + ring * 16, 0, Math.PI * 2);
+            ctx.stroke();
+          }
           ctx.restore();
         }
       }
