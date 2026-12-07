@@ -204,213 +204,70 @@
       // ============================== audio ==============================
       var audioCtx = null;
       var bgMusic = document.getElementById("bgMusic");
-      // The song NEVER starts at full volume, and it is READY before
-      // the first run starts. Two separate fixes live here:
+      // The song plays at FULL VOLUME, plain and simple: no fade-in,
+      // no gain staging, no WebAudio routing for the music — the
+      // element itself just plays. (An earlier build faded the song
+      // in over ~4s through a gain node; the ramp kept glitching —
+      // faint starts, stalls, sudden jumps — so per Nick's call it
+      // was ripped out entirely. The song starts at full volume the
+      // moment a run begins, loops while playing, and stops dead on
+      // death.)
       //
-      // PRELOAD / INSTANT START: the file starts loading the moment
-      // the page opens (preload="auto" + the preload link in the
-      // head + load() below), and primeMusic() — called on the START
-      // tap, a real user gesture — builds the WebAudio routing and
-      // plays the element silently just long enough for the decoder
-      // to be warm and the buffer full, then parks it paused at
-      // time 0 under a gain of 0. So when a run actually begins,
-      // play() sounds on the very first frame: no fetch delay, no
-      // decode delay, no silent gap where it feels like the file
-      // isn't there.
-      //
-      // SMOOTH FADE: the old fade ran on wall-clock time from
-      // BEFORE play() was called. If playback then stalled — the
-      // seek back to 0, a buffering hitch, the AudioContext still
-      // resuming — the timer kept counting in silence, and when
-      // sound finally arrived the fade was already over: a faint
-      // start, a pause, then full volume out of nowhere. A long
-      // frame did the same thing in miniature, because one tick
-      // swallowed the whole stall as a single huge dt step. The
-      // fade now (a) only advances while music is AUDIBLY flowing
-      // (element playing, not seeking, buffered, context running)
-      // — stall time is discarded, never counted — and (b) clamps
-      // every tick to at most 50ms of progress, so no single tick
-      // can ever leap. A pause in playback pauses the fade with
-      // it; the level can only creep up, ~30ms at a time, while
-      // the player can actually hear it creeping.
-      var musicGain = null, musicSrcNode = null, musicFadeTimer = null;
-      var musicLevel = 0;      // current output level, 0..1
-      var musicFadeP = 0;      // fade progress, 0..1
-      var musicFadedIn = false;
-      var musicPrimed = false, musicPriming = false, musicRunWanted = false;
-      var MUSIC_FADE_MS = 4000; // ~4s slow fade in, then normal volume
+      // The file still starts loading the moment the page opens
+      // (preload="auto" + the preload link in the head + load()
+      // below), and primeMusic() — called on the START tap, a real
+      // user gesture — unlocks the element so the play() at the
+      // start of a run sounds on the very first frame.
+      var musicPrimed = false, musicRunWanted = false;
       // Start fetching/decoding the song immediately at page load.
-      try { bgMusic.preload = "auto"; bgMusic.load(); } catch (e) {}
-      function applyMusicLevel(v) {
-        musicLevel = v;
-        if (musicGain) {
-          try { musicGain.gain.value = v; } catch (e) {}
-          try { bgMusic.volume = 1; } catch (e) {}
-        } else if (bgMusic) {
-          // No WebAudio routing available: ramp the element itself
-          // (works on desktop/Android; this is only a fallback).
-          try { bgMusic.volume = v; } catch (e) {}
-        }
-      }
-      function musicOut() {
-        if (!audioCtx || !bgMusic) return musicGain;
-        if (!musicSrcNode) {
-          try { musicSrcNode = audioCtx.createMediaElementSource(bgMusic); }
-          catch (e) { musicSrcNode = null; }
-        }
-        if (musicSrcNode && !musicGain) {
-          try {
-            musicGain = audioCtx.createGain();
-            // Born silent — only the fade timer may raise this.
-            musicGain.gain.value = musicLevel;
-            musicSrcNode.connect(musicGain);
-            musicGain.connect(audioCtx.destination);
-          } catch (e) { musicGain = null; }
-        }
-        return musicGain;
-      }
-      function stopFadeTimer() {
-        if (musicFadeTimer) { clearInterval(musicFadeTimer); musicFadeTimer = null; }
-      }
-      // Is sound actually flowing to the speakers right now? The
-      // fade is only allowed to advance while this is true.
-      function musicAudible() {
-        if (!bgMusic || bgMusic.paused || bgMusic.seeking) return false;
-        if (bgMusic.readyState < 2) return false; // nothing buffered to hear yet
-        if (audioCtx && musicGain && audioCtx.state !== "running") return false;
-        return true;
-      }
-      function runFadeTimer() {
-        stopFadeTimer();
-        var last = performance.now();
-        musicFadeTimer = setInterval(function () {
-          var now = performance.now();
-          var rawDt = now - last; last = now;
-          // A stall (seek, buffering, a long frame, a throttled
-          // timer) freezes the fade exactly where it is — the
-          // elapsed stall time is thrown away, and a single tick
-          // can never add more than 50ms of progress. The volume
-          // therefore rises in small steps the player hears, and
-          // can never jump from faint to full in one step.
-          if (!musicAudible()) { applyMusicLevel(Math.pow(musicFadeP, 1.7)); return; }
-          var dt = Math.min(rawDt, 50);
-          musicFadeP = Math.min(1, musicFadeP + dt / MUSIC_FADE_MS);
-          // Gentle first moment, steady rise, full at the end:
-          // ~10% at 1s, ~30% at 2s, ~60% at 3s, 100% at 4s.
-          applyMusicLevel(Math.pow(musicFadeP, 1.7));
-          if (musicFadeP >= 1) {
-            stopFadeTimer();
-            applyMusicLevel(1);
-            musicFadedIn = true;
-          }
-        }, 30);
-      }
-      // Warm the song up inside a user gesture (the START tap):
-      // build the routing, start the (fully buffered, preloaded)
-      // element at gain 0, and once it is genuinely playing, park
-      // it paused at time 0, still silent. The next play() — the
-      // moment a run begins — then starts instantly, because the
-      // file, the decoder and the audio graph are all already hot.
+      try { bgMusic.preload = "auto"; bgMusic.volume = 1; bgMusic.load(); } catch (e) {}
+      // Unlock the song inside a user gesture (the START tap): a
+      // play/pause in the same tick warms the decoder and clears
+      // the browser's autoplay gate, so the run's play() is instant.
+      // Nothing is heard — playback is paused again immediately,
+      // parked at time 0, and the song only actually sounds when a
+      // run begins.
       function primeMusic() {
-        if (!bgMusic || musicPrimed || musicPriming) return;
-        ensureAudio();
-        musicOut();
-        applyMusicLevel(0);
-        if (!bgMusic.paused) { musicPrimed = true; return; }
-        musicPriming = true;
+        if (!bgMusic || musicPrimed) return;
+        musicPrimed = true;
         try {
           var pp = bgMusic.play();
-          var settle = function () {
-            musicPriming = false; musicPrimed = true;
-            // If a run started while priming, leave playback alone
-            // — startMusic owns it now. Otherwise park at 0.
-            if (!musicRunWanted) {
-              try { bgMusic.pause(); bgMusic.currentTime = 0; } catch (e) {}
-              applyMusicLevel(0);
-            }
-          };
-          if (pp && pp.then) pp.then(function () { setTimeout(settle, 60); }, function () { musicPriming = false; });
-          else setTimeout(settle, 60);
-        } catch (e) { musicPriming = false; }
-      }
-      function beginFade() {
-        // A fresh fade always starts from silence.
-        musicFadeP = 0;
-        musicFadedIn = false;
-        applyMusicLevel(0);
-        runFadeTimer();
-      }
-      function resumeFade() {
-        // Playback resumed (e.g. back to the tab) before the fade
-        // finished: keep fading from where it left off instead of
-        // jumping straight to full volume.
-        if (musicFadedIn) { applyMusicLevel(1); return; }
-        applyMusicLevel(Math.pow(musicFadeP, 1.7));
-        runFadeTimer();
+          bgMusic.pause();
+          bgMusic.currentTime = 0;
+          if (pp && pp.catch) pp.catch(function () {});
+        } catch (e) {}
       }
       function startMusic(fromStart) {
         if (!bgMusic) return;
-        ensureAudio();
-        musicOut();
         musicRunWanted = true;
+        try { bgMusic.volume = 1; } catch (e) {}
         try {
           if (fromStart) {
             // A new run always starts the song from the very
-            // beginning — never resume mid-song. Silence is forced
-            // FIRST, and only then does playback begin, so the
-            // first audible frame is already under the fade's
-            // control. The element is rewound ONLY if it isn't
-            // already parked at the start: stopMusic() and
-            // primeMusic() both leave it at time 0, and seeking on
-            // every start was itself stalling playback (the old
-            // "faint… pause… blast" hitch). Because the file was
-            // preloaded and primed, play() below sounds instantly.
-            stopFadeTimer();
-            musicFadeP = 0;
-            musicFadedIn = false;
-            applyMusicLevel(0);
-            try {
-              if (bgMusic.currentTime > 0.08 || bgMusic.ended) {
-                try { bgMusic.pause(); } catch (e) {}
-                bgMusic.currentTime = 0;
-              }
-            } catch (e) {}
-            if (bgMusic.paused) { var pf = bgMusic.play(); if (pf && pf.catch) pf.catch(function () {}); }
-            runFadeTimer();
-          } else {
-            // Plain resume (returning to the tab): play first, then
-            // continue an unfinished fade from where it froze —
-            // the gated timer discards the hidden time, so there
-            // is no jump on return either.
-            if (bgMusic.paused) { var p = bgMusic.play(); if (p && p.catch) p.catch(function () {}); }
-            resumeFade();
+            // beginning — never resume mid-song. The element is
+            // rewound ONLY if it isn't already parked at the start:
+            // stopMusic() and primeMusic() both leave it at time 0,
+            // and seeking on every start can stall playback.
+            if (bgMusic.currentTime > 0.08 || bgMusic.ended) {
+              try { bgMusic.pause(); } catch (e) {}
+              bgMusic.currentTime = 0;
+            }
           }
+          if (bgMusic.paused) { var p = bgMusic.play(); if (p && p.catch) p.catch(function () {}); }
         } catch (e) {}
       }
       function stopMusic() {
         if (!bgMusic) return;
         musicRunWanted = false;
-        stopFadeTimer();
-        musicFadeP = 0;
-        musicFadedIn = false;
         // Pause and rewind NOW, while nothing is playing, so the
         // next start needs no seek and sounds instantly.
         try { bgMusic.pause(); bgMusic.currentTime = 0; } catch (e) {}
-        // Leave the level at silence — never reset it to full.
-        // The next start fades in from 0 like every other start.
-        applyMusicLevel(0);
       }
       function pauseMusic() {
         if (!bgMusic) return;
         musicRunWanted = false;
-        // Freeze the fade where it is; a later resume picks it
-        // back up via resumeFade() instead of blasting.
-        stopFadeTimer();
         try { bgMusic.pause(); } catch (e) {}
       }
-      // Park the element at silence from the moment the page loads,
-      // so there is no state in which it could sound at full volume.
-      try { bgMusic.volume = 0; } catch (e) {}
       function ensureAudio() {
         if (!audioCtx) {
           try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
