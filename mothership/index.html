@@ -260,11 +260,6 @@
   }
   #submitBtn:active { background: #cfccd8; }
   #submitBtn:disabled { opacity: 0.45; }
-  #cancelBtn {
-    padding: 15px 18px; border-radius: 12px; cursor: pointer;
-    background: transparent; color: #8a8a98; border: 1px solid #2c2c37;
-    font-size: 14px; font-weight: 600; font-family: inherit;
-  }
   #sheet.shake { animation: shake 0.35s ease; }
   @keyframes shake { 0%,100% { transform: translateY(0);} 25% { transform: translateY(0) translateX(-6px);} 75% { transform: translateY(0) translateX(6px);} }
   /* duplicate-question note, in the Mothership's voice. It always reserves
@@ -367,7 +362,6 @@
   <div id="moreRow"><button id="moreBtn" type="button" class="chip">More examples…</button></div>
   <div id="dupNote"></div>
   <div id="sheetActions">
-    <button id="cancelBtn" type="button">CANCEL</button>
     <button id="submitBtn" type="button">SUBMIT TO MOTHERSHIP</button>
   </div>
 </div>
@@ -404,7 +398,7 @@
       recordList = $('recordList'),
       sheet = $('sheet'), backdrop = $('sheetBackdrop'), reqInput = $('reqInput'),
       micBtn = $('micBtn'), micHint = $('micHint'), submitBtn = $('submitBtn'),
-      cancelBtn = $('cancelBtn'), chipsEl = $('chips'), dupNote = $('dupNote'),
+      chipsEl = $('chips'), dupNote = $('dupNote'),
       stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
       digitEl = $('verdictDigit'), noteEl = $('verdictNote'),
       decidingOn = $('decidingOn'), decidingOnText = $('decidingOnText'),
@@ -1213,7 +1207,6 @@
     audio(); thunk();
     openSheet();
   });
-  cancelBtn.addEventListener('click', closeSheet);
   backdrop.addEventListener('click', closeSheet);
 
   /* ---------- no duplicate questions ---------- */
