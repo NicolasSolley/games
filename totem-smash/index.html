@@ -4,7 +4,6 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <meta name="color-scheme" content="light dark" />
-<meta name="theme-color" content="#7ec8e8" />
 <link rel="icon" href="data:," />
 <title>Totem Smash</title>
 <style>
@@ -99,8 +98,13 @@
      itself paints the themed scene edge-to-edge over the full stage.
      The status-bar / toolbar regions outside the 100dvh stage are
      covered by the painted map itself: the root background image and
-     the #bg layer (both synced to the theme in startGame). The
-     theme-color meta is only a fallback tint for Safari's chrome. */
+     the #bg layer (both synced to the theme in startGame).
+     NOTE: there is deliberately NO theme-color meta any more. The
+     5182586f/e0df420f fixes painted the page regions, but on real
+     iOS Safari the blue bars Nick kept seeing were Safari's own
+     toolbars, tinted flat #7ec8e8 by the theme-color meta — browser
+     chrome no page CSS can paint. Removing the meta stops Safari
+     tinting its chrome blue; it falls back to its default chrome. */
 </style>
 </head>
 <body>
@@ -918,8 +922,11 @@
     // outside the 100dvh stage: the root background paints the canvas
     // behind Safari's chrome, and #bg (stretched past the safe areas)
     // paints under the toolbar. Flat colour alone can never do this —
-    // in the day theme the flat colour IS the blue Nick sees. The
-    // theme-color meta stays as a fallback tint for the chrome itself.
+    // in the day theme the flat colour IS the blue Nick sees.
+    // There is NO theme-color meta any more (removed Dec 6): it was
+    // tinting Safari's own top/bottom toolbars flat theme-blue, which
+    // no page CSS can paint over — that was the blue Nick kept seeing
+    // after the page-side fix. Without it Safari uses default chrome.
     document.documentElement.style.backgroundColor = themeBg;
     document.documentElement.style.backgroundImage = themeBgUrl;
     var bgEl = document.getElementById('bg');
@@ -928,8 +935,6 @@
     // sizing already applies to both layers)
     var wash = theme === 'night' ? 'rgba(19,26,58,.12)' : (theme === 'snow' ? 'rgba(190,220,245,.10)' : 'rgba(126,200,232,.10)');
     if (bgEl) { bgEl.style.backgroundColor = themeBg; bgEl.style.backgroundImage = themeBgUrl === 'none' ? 'none' : 'linear-gradient(' + wash + ',' + wash + '), ' + themeBgUrl; }
-    var tcMeta = document.querySelector('meta[name="theme-color"]');
-    if (tcMeta) tcMeta.setAttribute('content', themeBg);
     reset();
     scoreEl.classList.add('show'); // the score is the one HUD element now — up from the first frame
     state = 'playing';
