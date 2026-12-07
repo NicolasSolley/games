@@ -1278,11 +1278,12 @@
         // release any more. Spam away; the heat is the only brake.
         G.cooldownDur = 0.3 + ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)) * 0.4;
         G.cooldownT = G.cooldownDur;
-        // Fired volleys stoke the string's heat, scaled by how hard
-        // the player is spamming (nothing at normal fire). Doubled
-        // from 0.10 to 0.20 so sustained spam overheats the string
-        // in about half the shots it used to take.
-        G.heat = Math.min(1, G.heat + 0.20 * ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)));
+        // Fired volleys stoke the string's heat: a base 0.08 per
+        // volley so even steady, measured shooting keeps heating
+        // the string toward a snap, plus up to 0.20 more scaled by
+        // how hard the player is spamming. The string only cools
+        // when the player stops shooting entirely (see below).
+        G.heat = Math.min(1, G.heat + 0.08 + 0.20 * ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)));
         // Direction from the slingshot aim (see getAim): opposite the
         // drag, amplified sideways, up to 82° from vertical.
         var aim = getAim();
@@ -1574,14 +1575,14 @@
           updateSpam(dt);
           // String cooldown ticks down (visual sag only).
           if (G.cooldownT > 0) G.cooldownT = Math.max(0, G.cooldownT - dt);
-          // Heat cooling: the moment the player stops firing, the
-          // string starts shedding heat properly — pause for ~0.45s
-          // and it visibly cools back down the colour scale, which
-          // is what makes a brief stay in the red survivable.
-          // Measured, non-spam fire also bleeds a little heat off.
+          // Heat cooling: the string ONLY cools when the player
+          // stops shooting completely — a full second with no
+          // volley, then it sheds 0.55/s. Any shot inside that
+          // second keeps the heat climbing (see launchVolley), so
+          // steady repeated shooting always ends in a snap unless
+          // the player actually pauses.
           if (G.restringT <= 0 && G.heat > 0) {
-            if (T - G.lastShotT > 0.45) G.heat = Math.max(0, G.heat - 0.55 * dt);
-            else if (G.spamTarget <= 1) G.heat = Math.max(0, G.heat - 0.18 * dt);
+            if (T - G.lastShotT > 1.0) G.heat = Math.max(0, G.heat - 0.55 * dt);
           }
           // Smoke: the hotter the string, the denser the puffs —
           // one every 0.38s as it warms up, every 0.08s near snap.
