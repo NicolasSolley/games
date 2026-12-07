@@ -551,9 +551,9 @@
       // gradual ramp, and it eases back down when firing slows.
       var SPAM_WINDOW = 2;       // seconds of fire history that count
       var SPAM_FREE_SHOTS = 2;   // shots in the window that cost nothing (<=1/sec)
-      var SPAM_FULL_SHOTS = 8;   // shots in the window that mean full spam (4/sec)
+      var SPAM_FULL_SHOTS = 5;   // shots in the window that mean full spam (2.5/sec) — halved spam tolerance
       var SPAM_MAX_MULT = 2.5;   // hardest the punishment gets
-      var SPAM_RISE_RATE = 0.9;  // multiplier points per second while ramping up
+      var SPAM_RISE_RATE = 1.8;  // multiplier points per second while ramping up (twice as fast as before)
       var SPAM_FALL_RATE = 0.5;  // multiplier points per second while easing back
 
       function spamTargetFor(count) {
@@ -593,13 +593,16 @@
       // random pocket holes, so the design coming down is different
       // every run and every few seconds within a run.
       //
-      // It is also deliberately SPARSE. A section is 7-9 rows tall
-      // but only ~22-34% of its cells are filled (was ~80%+ in the
-      // old solid mass). That is roughly a third of the old block
-      // count: a screen that used to hold 80-100 tiles now holds
-      // ~25-35, so a few well-aimed shots visibly clear real space
-      // instead of needing spam fire. Sections are also separated
-      // by 1-2 completely empty breathing rows.
+      // It is DENSE now — Nick found the sparse field way too easy,
+      // with barely any blocks on screen. A section is 7-9 rows
+      // tall and ~48-60% of its cells are filled: overlapping
+      // clusters merge into chunky procedural masses with the
+      // tunnel and holes carved through them, so a screen holds
+      // roughly double the old tile count and clearing real space
+      // takes sustained, aimed fire. It is still NOT a solid wall:
+      // the tunnel, entry/exit, and pocket holes below are carved
+      // AFTER the fill, so there is always a way in. Breathing
+      // rows between sections are now occasional, not routine.
       //
       // Guarantees in every section:
       //  - A winding tunnel (1-2 cells wide) carved top to bottom,
@@ -641,9 +644,12 @@
           for (c = 0; c < COLS; c++) row.push(".");
           grid.push(row);
         }
-        // Small scattered clusters — the only "walls" there are.
-        // Each cluster is just 1-4 tiles, so the field is islands
-        // and short bars with air all around them, not a slab.
+        // Scattered clusters, placed thickly enough that they
+        // overlap and merge into bigger procedural masses. Each
+        // cluster is 1-6 tiles; on their own they are islands and
+        // short bars, but at this count they join up into real
+        // structure — still shaped by the tunnel and holes carved
+        // afterwards, never a uniform slab.
         var shapes = [
           [[0, 0]],
           [[0, 0], [0, 1]],
@@ -652,9 +658,13 @@
           [[0, 0], [0, 1], [1, 0]],
           [[0, 0], [0, 1], [0, 2]],
           [[0, 0], [1, 0], [2, 0]],
-          [[0, 0], [0, 1], [1, 0], [1, 1]]
+          [[0, 0], [0, 1], [1, 0], [1, 1]],
+          [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]],
+          [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
+          [[0, 0], [0, 1], [0, 2], [1, 1]],
+          [[0, 0], [1, 0], [1, 1], [1, 2]]
         ];
-        var nClusters = 5 + Math.floor(Math.random() * 3); // 5-7
+        var nClusters = 12 + Math.floor(Math.random() * 4); // 12-15 (was 5-7)
         for (var ci = 0; ci < nClusters; ci++) {
           var shape = shapes[Math.floor(Math.random() * shapes.length)];
           var br = Math.floor(Math.random() * rows);
@@ -724,7 +734,9 @@
         grid[0][exitC] = ".";
         grid[0][exitC + 1] = ".";
         // Density cap: if clusters + rings filled too much, thin
-        // random tiles back out to at most ~34% filled.
+        // random tiles back out to at most ~60% filled — dense,
+        // but the carved tunnel/holes/entry keep it from ever
+        // reading as a solid wall.
         function countFilled() {
           var n = 0;
           for (var qr = 0; qr < rows; qr++) for (var qc = 0; qc < COLS; qc++) if (grid[qr][qc] === "#") n++;
@@ -732,20 +744,38 @@
         }
         var total = rows * COLS;
         var guard = 0;
-        while (countFilled() / total > 0.34 && guard < 200) {
+        while (countFilled() / total > 0.60 && guard < 200) {
           guard++;
           var tr = Math.floor(Math.random() * rows), tcc = Math.floor(Math.random() * COLS);
           if (grid[tr][tcc] === "#") grid[tr][tcc] = ".";
         }
-        // Density floor: a freak empty section gets two clusters
-        // back, so there is still something to shoot at.
-        if (countFilled() / total < 0.14) {
-          for (var ai = 0; ai < 2; ai++) {
-            var ar = Math.floor(Math.random() * rows), ac = Math.floor(Math.random() * (COLS - 1));
-            grid[ar][ac] = "#"; grid[ar][ac + 1] = "#";
+        // Density floor: a section that came out under ~48% filled
+        // gets whole clusters added back until it clears the floor,
+        // so no section drifts down half-empty any more.
+        var fguard = 0;
+        while (countFilled() / total < 0.48 && fguard < 60) {
+          fguard++;
+          var fshape = shapes[Math.floor(Math.random() * shapes.length)];
+          var fr = Math.floor(Math.random() * rows);
+          var fc = Math.floor(Math.random() * COLS);
+          for (var fsi = 0; fsi < fshape.length; fsi++) {
+            var frr = fr + fshape[fsi][0], fcc = fc + fshape[fsi][1];
+            if (frr < 0 || frr >= rows || fcc < 0 || fcc >= COLS) continue;
+            // Never fill a pocket hole back in — the cavities (and
+            // the power-ups that live in them) stay open.
+            var inCav = false;
+            for (var cvi = 0; cvi < cavities.length; cvi++) {
+              var cv = cavities[cvi];
+              if (frr >= cv.top && frr < cv.top + cv.h && fcc >= cv.left && fcc < cv.left + cv.w) { inCav = true; break; }
+            }
+            if (!inCav) grid[frr][fcc] = "#";
           }
-          // Re-open the bottom entry the floor may have covered.
+        }
+        if (fguard > 0) {
+          // Re-open the bottom entry and top exit the floor fill
+          // may have covered, so the way in is never sealed.
           grid[rows - 1][entryC] = "."; grid[rows - 1][entryC + 1] = ".";
+          grid[0][exitC] = "."; grid[0][exitC + 1] = ".";
         }
         // Power-ups INSIDE the holes: ~60% of cavities hold one
         // floating pickup in the cavity centre. Weighted toward
@@ -768,8 +798,8 @@
       // pure open space are mixed in between sections.
       function makeSection(attachMask, edge) {
         var rows = makeProceduralSection();
-        if (Math.random() < 0.85) rows.unshift("..........");
-        if (Math.random() < 0.4) rows.push("..........");
+        if (Math.random() < 0.3) rows.unshift("..........");
+        if (Math.random() < 0.18) rows.push("..........");
         return rows;
       }
 
@@ -832,12 +862,14 @@
         return { nextY: y + rows.length * step, bottomMask: mask, topMask: maskOf(rows[0]), rows: rows.length };
       }
 
-      // Seed the field with ONE sparse section only, sitting in the
-      // upper part of the screen. Its bottom edge stays far above
-      // the string and most of its cells are open anyway (tunnel,
-      // holes, breathing row), so the player has real open space
-      // and can start shooting and clearing from the first second
-      // instead of facing a wall of blocks.
+      // Seed the field with dense sections filling most of the
+      // space above the string from the first second — a run
+      // should open on a real field to work on, not a few stray
+      // tiles. The seeded mass still starts well above the string
+      // (the top section begins two rows above the field top and
+      // ~12 rows leaves a clear gap below it), and every section
+      // keeps its carved entry, so the player can start shooting
+      // into it immediately.
       function initField() {
         G.blocks.length = 0;
         G.patRows = null;
@@ -848,7 +880,7 @@
         var topMask = placed.topMask;
         var placedRows = placed.rows;
         y = placed.nextY;
-        while (placedRows < 8) {
+        while (placedRows < 12) {
           placed = placeSection(y, placed.bottomMask);
           placedRows += placed.rows;
           y = placed.nextY;
@@ -1158,9 +1190,11 @@
         // release any more. Spam away; the heat is the only brake.
         G.cooldownDur = 0.3 + ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)) * 0.4;
         G.cooldownT = G.cooldownDur;
-        // Fired volleys stoke the string's heat a little, scaled by
-        // how hard the player is spamming (nothing at normal fire).
-        G.heat = Math.min(1, G.heat + 0.10 * ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)));
+        // Fired volleys stoke the string's heat, scaled by how hard
+        // the player is spamming (nothing at normal fire). Doubled
+        // from 0.10 to 0.20 so sustained spam overheats the string
+        // in about half the shots it used to take.
+        G.heat = Math.min(1, G.heat + 0.20 * ((G.spamMult - 1) / (SPAM_MAX_MULT - 1)));
         // Direction from the slingshot aim (see getAim): opposite the
         // drag, amplified sideways, up to 82° from vertical.
         var aim = getAim();
@@ -1484,12 +1518,11 @@
           }
           // Red grace: reaching full red does NOT snap the string
           // on the spot. It has to SIT red for RED_GRACE seconds
-          // first — long enough that a player who needed a few
-          // extra spam shots can take them and ease off in time
-          // (stopping firing cools the string out of the red and
-          // resets the clock), but a player who just keeps spamming
-          // through the red gets the snap and the 3s restring.
-          var RED_GRACE = 0.9;
+          // first — halved from 0.9s to 0.45s so a player who keeps
+          // spamming through the red gets the snap and the 3s
+          // restring in about half the time; easing off immediately
+          // can still cool the string out of the red in time.
+          var RED_GRACE = 0.45;
           if (G.restringT <= 0) {
             if (G.heat >= 0.999) {
               G.redT += dt;
