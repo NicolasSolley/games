@@ -39,7 +39,7 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel show how much of it is left to beat.</p>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel show how much of it is left to beat. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
 
 <script>
 (function () {
@@ -373,9 +373,13 @@
     if (boss) {
       // each roster type tunes its own fight
       if (bossType === 'hole') { pre = 6; toShoot = 9; }        // 9 pins, 3 must find the socket
-      else if (bossType === 'layers') { pre = 5; toShoot = 12; } // 4 pins per layer, 3 layers
+      else if (bossType === 'layers') { pre = 5; toShoot = L === 5 ? 9 : 12; } // pins per layer: 3 on the first boss, 4 after
       else if (bossType === 'counter') { pre = 10; }             // half of them orbit backwards
     }
+    // The FIRST boss (level 5) is a fair introduction, not a wall:
+    // its wheel turns noticeably slower than the boss recipe deals.
+    // Later bosses keep the full recipe and stay hard.
+    if (L === 5) speedDeg *= 0.8;
     // keep the wheel physically fittable (the boss wheel is bigger,
     // so more pins fit around it)
     var cap = boss ? 30 : 23;
@@ -394,8 +398,9 @@
     // Collisions only start judging tighter deep into a run.
     var chordScale = 1 + Math.min(Math.max(L - 10, 0) * 0.005, 0.10);
     // A boss judges tighter from the first pin — its gaps are the
-    // narrowest in the game, on top of its mechanics.
-    if (boss) chordScale = Math.max(chordScale, 1.14);
+    // narrowest in the game, on top of its mechanics. The first boss
+    // is the exception: level 5 judges at normal tightness.
+    if (boss && L !== 5) chordScale = Math.max(chordScale, 1.14);
     return { boss: boss, bossType: bossType, toShoot: toShoot, pre: pre, speed: speedDeg * Math.PI / 180, dir: dir, vary: vary, varyAmp: varyAmp, flip: flip, flipInterval: flipInterval, stickRamp: stickRamp, chordScale: chordScale };
   }
 
@@ -417,6 +422,14 @@
   var LAYER_R = [88, 74, 60];                 // layers boss: wheel radius per layer
   var LAYER_PRE = [5, 7, 9];                  // layers boss: pre-placed pins per layer
   var LAYER_MULT = [1, 1.18, 1.4];            // layers boss: speed multiplier per layer
+  // First boss (level 5) only: a bigger core, sparser layers and a
+  // much gentler speed climb, so the fight teaches the layered boss
+  // instead of walling the run. Later layered bosses use the tables
+  // above, untouched.
+  var LAYER_R_FIRST = [88, 78, 68];
+  var LAYER_PRE_FIRST = [4, 5, 6];
+  var LAYER_MULT_FIRST = [1, 1.08, 1.18];
+  var curLayerR = LAYER_R, curLayerPre = LAYER_PRE, curLayerMult = LAYER_MULT;
   var HOLE_TOL = 0.27;                        // hole boss: socket catch tolerance (rad)
   var bossType = null;     // null on normal levels, else the roster type
   var bossPhase = 0;       // phase (phases boss) or layer (layers boss), 0..2
@@ -426,6 +439,21 @@
   var holeHits = 0;        // hole boss: socket hits so far
   var holeNeed = 3;        // hole boss: socket hits needed to win
   var layerStuck = 0;      // layers boss: pins landed in the current layer
+  // ---------- Flip telegraph / wind-up ----------
+  // A boss never reverses direction without warning. Markers above
+  // the wheel count down the pins left before the flip (see
+  // pinsUntilFlip / drawFlipCountdown), and when the flip is due the
+  // wheel first winds down: for WINDUP_DUR seconds it slows to a
+  // stop and shudders, shooting is held, and only then does the
+  // pending flip apply and the wheel spin back up the other way.
+  // Purely visual — no text, no labels.
+  var WINDUP_DUR = 0.85;   // seconds of slow-and-shudder before a flip
+  var SPINUP_DUR = 0.35;   // seconds to ease back to full speed after it
+  var windUp = 0;          // seconds of wind-up left (0 = not winding up)
+  var spinUp = 0;          // seconds of post-flip ease-in left
+  var pendingFlipKind = null; // 'phase' | 'layer' | 'hole' — the flip waiting on the wind-up
+  var pendingPhase = 0;    // phases boss: the phase the wind-up will apply
+  var holeFlipPending = false; // hole boss: its last-layer flip is waiting on the wind-up
 
   // A pin's live WORLD angle. Normal pins ride the wheel. On the
   // phases boss they also drift off their spokes, so the gaps move.
@@ -469,7 +497,12 @@
     INK = theme.ink;
     isBoss = !!cfg.boss;
     bossType = cfg.bossType || null;
-    wheelR = isBoss ? (bossType === 'layers' ? LAYER_R[0] : 74) : 56;
+    // the first boss fights with the gentler layered tables
+    var firstBoss = (L === 5);
+    curLayerR = firstBoss ? LAYER_R_FIRST : LAYER_R;
+    curLayerPre = firstBoss ? LAYER_PRE_FIRST : LAYER_PRE;
+    curLayerMult = firstBoss ? LAYER_MULT_FIRST : LAYER_MULT;
+    wheelR = isBoss ? (bossType === 'layers' ? curLayerR[0] : 74) : 56;
     orbitR = wheelR + PIN_LEN;
     document.body.style.background = BG;
     hudBest.style.color = theme.hud;
@@ -480,6 +513,11 @@
     bossFlash = 0;
     holeHits = 0;
     layerStuck = 0;
+    windUp = 0;
+    spinUp = 0;
+    pendingFlipKind = null;
+    pendingPhase = 0;
+    holeFlipPending = false;
     phaseLen = Math.max(1, Math.ceil(cfg.toShoot / 3));
     var seedBase = (L * 97531 + 7) >>> 0;
     if (isBoss && bossType === 'counter') {
@@ -496,7 +534,7 @@
         }
       }
     } else if (isBoss && bossType === 'layers') {
-      spawnPre(LAYER_PRE[0], seedBase, false);
+      spawnPre(curLayerPre[0], seedBase, false);
     } else {
       spawnPre(cfg.pre, seedBase, isBoss && bossType === 'phases');
     }
@@ -528,16 +566,79 @@
         sp *= BOSS_PHASE_MULT[bossPhase];
         if (bossPhase % 2 === 1) sp = -sp;
       } else if (bossType === 'layers') {
-        sp *= LAYER_MULT[bossPhase];
+        sp *= curLayerMult[bossPhase];
         if (bossPhase === 2) sp = -sp; // the core spins the other way
       } else if (bossType === 'hole') {
         sp *= (1 + 0.16 * holeHits);
-        if (holeHits >= holeNeed - 1) sp = -sp; // the last layer spins the other way
+        // while the last-layer flip is winding up, the wheel still
+        // turns the OLD way — the reversal only lands with the flip
+        var hh = holeFlipPending ? holeNeed - 2 : holeHits;
+        if (hh >= holeNeed - 1) sp = -sp; // the last layer spins the other way
       }
+    }
+    // Wind-up: the wheel bleeds its speed off to a stop (smoothstep)
+    // in its current direction, so the reversal is a visible event,
+    // never a snap. After the flip it eases back up to full speed.
+    if (windUp > 0) {
+      var wf = windUp / WINDUP_DUR;
+      sp *= wf * wf * (3 - 2 * wf);
+    } else if (spinUp > 0) {
+      sp *= 1 - spinUp / SPINUP_DUR;
     }
     if (sp > MAX_SPEED) sp = MAX_SPEED;
     else if (sp < -MAX_SPEED) sp = -MAX_SPEED;
     return sp;
+  }
+
+  // A direction flip is due: hold the reversal for one wind-up beat
+  // (slow + shudder, shooting held) and apply it when the beat ends.
+  function startWindUp(kind) {
+    if (windUp > 0) return;
+    windUp = WINDUP_DUR;
+    pendingFlipKind = kind;
+  }
+  function applyPendingFlip() {
+    var kind = pendingFlipKind;
+    pendingFlipKind = null;
+    if (kind === 'phase') {
+      bossPhase = pendingPhase;
+      bossFlash = 1;
+      shake = Math.max(shake, 7);
+      sndPhase();
+    } else if (kind === 'layer') {
+      breakLayer(); // flashes, shakes and thuds itself
+    } else if (kind === 'hole') {
+      holeFlipPending = false;
+      bossFlash = 1;
+      shake = Math.max(shake, 6);
+      sndPhase();
+    } else {
+      return;
+    }
+    spinUp = SPINUP_DUR;
+  }
+
+  // How many pins are left before this boss next reverses direction
+  // — what the countdown markers above the wheel show. 0 means no
+  // flip is coming (final phase / core, a flip already winding up,
+  // or a boss that never flips, like the counter boss).
+  function pinsUntilFlip() {
+    if (!isBoss || windUp > 0) return 0;
+    if (bossType === 'phases') {
+      if (bossPhase >= 2) return 0; // every phase boundary flips; the last phase has none left
+      return Math.max(0, (bossPhase + 1) * phaseLen - stuck);
+    }
+    if (bossType === 'layers') {
+      if (bossPhase >= 2) return 0; // only the core flips — count through the layer break to it
+      return Math.max(0, (phaseLen - layerStuck) + (bossPhase === 0 ? phaseLen : 0));
+    }
+    if (bossType === 'hole') {
+      // the flip rides on socket hits, not pins: markers count the
+      // hits left before the last layer turns the other way
+      if (holeFlipPending || holeHits >= holeNeed - 1) return 0;
+      return (holeNeed - 1) - holeHits;
+    }
+    return 0;
   }
 
   // ---------- Shooting: one tap, one pin ----------
@@ -545,7 +646,9 @@
   // can never put two pins in flight and a flying pin is never
   // joined by a second one.
   function shoot() {
-    if (queue.length === 0 || flies.length > 0) return;
+    // shooting is held during a flip wind-up, so a reversal can
+    // never catch a pin in the air
+    if (queue.length === 0 || flies.length > 0 || windUp > 0) return;
     var num = queue.shift();
     flies.push({ t: 0, dur: FLY_TIME, num: num, fromY: QUEUE_TOP });
     sndShoot();
@@ -574,10 +677,10 @@
   // already seeded with its own denser set of pins.
   function breakLayer() {
     bossPhase++;
-    wheelR = LAYER_R[bossPhase];
+    wheelR = curLayerR[bossPhase];
     orbitR = wheelR + PIN_LEN;
     pins = [];
-    spawnPre(LAYER_PRE[bossPhase], (level * 131 + bossPhase * 17 + 5) >>> 0, false);
+    spawnPre(curLayerPre[bossPhase], (level * 131 + bossPhase * 17 + 5) >>> 0, false);
     layerStuck = 0;
     bossFlash = 1;
     shake = Math.max(shake, 8);
@@ -613,6 +716,12 @@
       shake = Math.max(shake, 7);
       if (holeHits >= holeNeed) { clearLevel(); return; }
       sndHole();
+      // This hit arms the last layer, whose wheel turns the other
+      // way — but not yet: the flip waits out a wind-up beat first.
+      if (holeHits === holeNeed - 1) {
+        holeFlipPending = true;
+        startWindUp('hole');
+      }
       // the socket jumps to a fresh spot, well away from this pin
       for (var tries = 0; tries < 12; tries++) {
         var cand = Math.random() * Math.PI * 2;
@@ -637,20 +746,24 @@
 
     if (isBoss && bossType === 'phases') {
       // Phase boundary: the fight escalates — direction flips, speed
-      // steps up, the pins drift further. Signalled with a thud, a
-      // ring flash and a shake so it reads as an event, not a glitch.
+      // steps up, the pins drift further. The flip itself waits out
+      // a wind-up beat (wheel slows and shudders, shooting held),
+      // then lands with the thud, ring flash and shake.
       var np = Math.min(2, Math.floor(stuck / phaseLen));
       if (np > bossPhase) {
-        bossPhase = np;
-        bossFlash = 1;
-        shake = Math.max(shake, 7);
-        sndPhase();
+        pendingPhase = np;
+        startWindUp('phase');
         return; // the thud replaces the stick sound on a boundary pin
       }
     }
     if (isBoss && bossType === 'layers') {
       layerStuck++;
-      if (layerStuck >= phaseLen && bossPhase < 2) { breakLayer(); return; }
+      if (layerStuck >= phaseLen && bossPhase < 2) {
+        // Breaking into the core reverses the wheel — that flip
+        // winds up first. The shell break (no flip) stays instant.
+        if (bossPhase === 1) { startWindUp('layer'); return; }
+        breakLayer(); return;
+      }
     }
     sndStick();
   }
@@ -997,6 +1110,37 @@
     }
   }
 
+  // Flip countdown markers: one small pip per pin left before the
+  // boss reverses direction, in a row above the wheel. The count
+  // itself is the tell — no numbers, no labels. When a single pin
+  // is left, its pip pulses and a soft ring breathes around the
+  // wheel: the next pin you land flips it.
+  function drawFlipCountdown() {
+    var n = pinsUntilFlip();
+    if (n <= 0) return;
+    var gap = 17, baseR = 5;
+    var totalW = (n - 1) * gap;
+    var y = CY - wheelR - 46;
+    for (var i = 0; i < n; i++) {
+      var rr = baseR;
+      if (n === 1) rr = baseR + Math.sin(elapsed * 6) * 1.4;
+      ctx.beginPath();
+      ctx.arc(CX - totalW / 2 + i * gap, y, rr, 0, Math.PI * 2);
+      ctx.fillStyle = BOSS_FILL;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+    }
+    if (n === 1) {
+      ctx.beginPath();
+      ctx.arc(CX, CY, wheelR + 36, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(163,22,33,' + (0.28 + 0.16 * Math.sin(elapsed * 6)) + ')';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  }
+
   // Progress arcs around a boss wheel: lit arcs are what is left to
   // beat (phases, layers or socket hits), dim ones are beaten.
   function drawBossArcs(total, beaten) {
@@ -1029,6 +1173,14 @@
 
     if (shake > 0) {
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+
+    // flip wind-up shudder: a subtle tremble that swells and fades
+    // across the beat while the wheel slows to a stop
+    if (windUp > 0) {
+      var wp = 1 - windUp / WINDUP_DUR;
+      var wamp = 3.4 * Math.sin(wp * Math.PI);
+      ctx.translate(Math.sin(elapsed * 72) * wamp, Math.cos(elapsed * 59) * wamp * 0.7);
     }
 
     drawPattern();
@@ -1121,6 +1273,16 @@
           ctx.lineWidth = 4;
           ctx.stroke();
         }
+        if (windUp > 0) {
+          // wind-up ring: a fast, faint pulse while the wheel slows
+          // and shudders — the reversal is visibly loading
+          ctx.beginPath();
+          ctx.arc(CX, CY, wheelR + 36, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(163,22,33,' + (0.30 + 0.20 * Math.sin(elapsed * 26)) + ')';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+        drawFlipCountdown();
       }
       ctx.fillStyle = isBoss ? '#fff' : BG;
       ctx.textAlign = 'center';
@@ -1171,6 +1333,13 @@
     last = now;
 
     elapsed += dt;
+    // flip wind-up clock: when the beat runs out, the pending flip
+    // applies and the wheel starts turning the other way
+    if (windUp > 0) {
+      windUp -= dt;
+      if (windUp <= 0) { windUp = 0; applyPendingFlip(); }
+    }
+    if (spinUp > 0) spinUp = Math.max(0, spinUp - dt);
     rotation += currentSpeed() * dt;
     // counter-boss blockers circle on their own backwards orbit
     for (var oi = 0; oi < pins.length; oi++) {
