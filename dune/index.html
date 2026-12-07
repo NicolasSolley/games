@@ -26,7 +26,7 @@
   </head>
   <body>
     <canvas id="game" aria-label="Slopes game — the ball starts on a stick-bow mounted on a post on a dock on a green hill, in the very middle of the screen; drag to aim the bow and pull the string way back, release to launch the ball into the sky, then hold to dive down the hills and gain speed, release at a crest to fly over the hills while the view zooms out upward into the sky the higher you climb — past birds first, then the sky darkens and stars fade in as it turns toward space, and only speed built up over many chained dives carries the ball that high — hold in the air to dive back down, land on the green downslope to score; with no input the ball sits still on the hill"></canvas>
-    <p class="sr-only">Slopes — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on the string of a simple bent-stick bow mounted on a wooden post, standing on a small dock on a green hill, in the very middle of the screen — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you drag to aim the bow up, pull its string way back, and release to shoot the ball up into the sky off the hill; the deeper the pull, the stronger the launch. The ball only ever moves because you play: with no input it sits still on the hill. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. The sky changes with altitude, too: birds flap through the mid-sky as you climb, then the light thins and the sky darkens, stars fade in, and at the very top of a huge flight a moon and a slow satellite appear — the edge of space. Early flights stay low: only speed built up over many chained dives carries the ball up there. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Leave a crest fast and upward to stack perfect slides — four in a row light FEVER — and touch down on a downslope, matching its angle, to bank the multiplier and keep your speed; land on an upslope or slam down hard and your momentum bleeds away, but a held press always keeps the ball creeping slowly forward — the run ends only when the ball rolls to a complete stop, and restarts on its own from there. One slide on its own only buys a modest hop: height and speed build gradually, over many dives chained well. The faster the ball travels — and the longer it stays fast — the more it catches fire, escalating through stages you cannot fully predict: small flames, then blazing tongues, blue-rooted inferno plasma, a molten meteor with shockwave rings and tumbling chunks, and finally a white-hot supernova with a rotating corona and orbiting sparks. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
+    <p class="sr-only">Slopes — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on the string of a simple bent-stick bow mounted on a wooden post, standing on a small dock on a green hill, in the very middle of the screen — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you drag to aim the bow up, pull its string way back, and release to shoot the ball up into the sky off the hill; the deeper the pull, the stronger the launch. The ball only ever moves because you play: with no input it sits still on the hill. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. The sky changes with altitude, too: birds flap through the mid-sky as you climb, then the light thins and the sky darkens, stars fade in, and at the very top of a huge flight a moon and a slow satellite appear — the edge of space. Early flights stay low: only speed built up over many chained dives carries the ball up there. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Leave a crest fast and upward to stack perfect slides — four in a row light FEVER — and touch down on a downslope, matching its angle, to bank the multiplier and keep your speed; land on an upslope or slam down hard and your momentum bleeds away, but a held press always keeps the ball creeping slowly forward — a wall of water chases you from behind, and if it catches you the run ends and restarts on its own from there. One slide on its own only buys a modest hop: height and speed build gradually, over many dives chained well. The faster the ball travels — and the longer it stays fast — the more it catches fire, escalating through stages you cannot fully predict: small flames, then blazing tongues, blue-rooted inferno plasma, a molten meteor with shockwave rings and tumbling chunks, and finally a white-hot supernova with a rotating corona and orbiting sparks. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
     <script>
     (function () {
       'use strict';
@@ -173,7 +173,22 @@
         // landing verdict thresholds in land() are scaled to the
         // steeper slopes, so landings stay just as forgiving.
         // Dramatic where it launches you, forgiving where you land.
-        return 452 + 1.85 * (terrainBase(LAUNCH_WX + (wx - LAUNCH_WX) / 1.22) - 452);
+        var base = 452 + 1.85 * (terrainBase(LAUNCH_WX + (wx - LAUNCH_WX) / 1.22) - 452);
+        // ROLLING HILLS past the start (Nick, Dec 7): the base sines
+        // cancel in places, leaving flat stretches, and add in others
+        // into sheer kickers. This extra layer fades in past the
+        // starting stretch (nothing changes before ~1400px out, so
+        // the opening map is EXACTLY as it was) and guarantees a
+        // regular crest-and-downslope rhythm everywhere after — a
+        // hill every ~780px to dive into and launch off, so there is
+        // always a next slope to hit. Smooth sines only: rolling,
+        // never sheer.
+        var dx = wx - LAUNCH_WX;
+        var fade = Math.max(0, Math.min(1, (dx - 1400) / 1600));
+        if (fade > 0) {
+          base += fade * (30 * Math.sin(wx * 0.0081 + 0.9) + 14 * Math.sin(wx * 0.0163 + 3.7));
+        }
+        return base;
       }
       function groundSlope(wx) {
         var e = 2.5;
@@ -364,7 +379,8 @@
           kick: 0,                // camera kick from the release
           camX: LAUNCH_WX - BALL_X,
           speed: 0,
-          stuckT: 0,              // time spent stopped dead on the hill
+          waveX: LAUNCH_WX - 900,  // chasing wave front (world x) — the way to lose: it rolls in from behind and never stops
+          waveT: 0,              // seconds the wave has been chasing (its speed grows with this)
           graceT: 0,              // seconds of post-landing roll-on left — an uphill landing can never strand the run
           dove: false,            // a hold since the last touchdown —
                                   // the only thing that can earn a launch
@@ -386,7 +402,7 @@
           ringT: 0,               // timer for meteor shockwave rings
           spiral: 0,              // orbiting spark angle at supernova stage
           fireStage: 0,           // current fire stage 0..5
-          zoom: 1,                // dynamic camera zoom: eases out as the ball climbs
+          zoom: 0.86,             // dynamic camera zoom: eases out as the ball climbs — baseline 0.86, a little zoomed out at all times (Nick, Dec 7)
           skyAlt: 0,              // smoothed height above the terrain (px) — drives the sky's climb from birds to stars to space
           coins: [],
           nextCoinX: LAUNCH_WX - BALL_X + 620,
@@ -586,7 +602,7 @@
         if (S.state === 'crashed') {
           S.skyAlt = Math.max(0, (S.skyAlt || 0) - dt * 500);
           S.crashT -= dt;
-          S.zoom += (1 - S.zoom) * Math.min(1, dt * 4.2);
+          S.zoom += (0.86 - S.zoom) * Math.min(1, dt * 4.2);
           S.shake = Math.max(0, S.shake - dt * 2.2);
           if (S.crashT <= 0) { var keepHint = 0; resetRun(); S.hint = keepHint; }
           return;
@@ -625,8 +641,9 @@
           //    applies any upward force, anywhere.
           //  - NO INPUT: friction bleeds the speed away until the
           //    ball settles and sticks on the hill, exactly like the
-          //    bird in Tiny Wings sitting still until you dive. Left
-          //    stopped long enough, the run ends and resets to the bow.
+          //    bird in Tiny Wings sitting still until you dive. The
+          //    ball can sit still safely — the chasing wave is what
+          //    ends the run now, not stopping.
           var slope = groundSlope(wx);
           if (S.holding) {
             S.dove = true;
@@ -650,18 +667,17 @@
             // above can slow the creep but never cancel it, so a bad
             // touchdown that bleeds the ball's speed to nothing (an
             // upslope or flat landing instead of the downslope) can
-            // never strand it or end the run on the spot. A run now
-            // ends only when the ball truly stops dead, and that can
-            // only happen with no input at all.
+            // never strand it. A stalled ball is safe until the
+            // chasing wave catches it.
             if (S.speed < 52) S.speed = 52;
           } else {
             S.speed -= (35 + S.speed * 0.5) * dt;
             if (S.speed < 6) S.speed = 0;
             // Post-landing grace (Nick, Dec 7): for a few seconds
             // after any touchdown the ball keeps rolling forward on
-            // its own, so landing on an uphill can never strand it
-            // and end the run on the spot. The run ends only if the
-            // player still gives no input long after the grace runs out.
+            // its own, so landing on an uphill can never strand it.
+            // The grace just keeps the ball rolling — the chasing
+            // wave is the only thing that can end the run.
             if (S.graceT > 0) {
               S.graceT -= dt;
               if (S.speed < 60) S.speed = 60;
@@ -675,11 +691,11 @@
           S.ballY = gy - BALL_R;
           // velocity follows the surface exactly (tangent projection)
           S.vy = S.speed * slope;
-          // stuck on the hill with nothing happening: end the run
-          if (S.speed < 8) {
-            S.stuckT += dt;
-            if (S.stuckT > 1.6) { resetRun(); S.hint = 0; return; }
-          } else S.stuckT = 0;
+          // Stopping dead no longer ends the run by itself (Nick,
+          // Dec 7): the chasing wave is the pressure now. Dawdle
+          // and it catches you; keep chaining slopes and you pull
+          // away. The ball can sit still on the hill until the
+          // wave arrives.
           // rolling sparkle, occasionally
           if (S.speed > 40 && Math.random() < dt * 6) {
             S.particles.push({ x: BALL_X - 8, y: S.ballY + BALL_R - 2, vx: -40 - Math.random() * 40, vy: -20 - Math.random() * 30, r: 1 + Math.random() * 1.6, life: 0.6, color: '#fff7cf' });
@@ -781,7 +797,7 @@
         // Dynamic camera zoom: the higher the ball flies above the
         // terrain, the further the camera pulls back, so big air stays
         // readable and the landing stays in view; it eases smoothly
-        // back to full size as the ball comes down. The pull-back is
+        // back to the 0.86 baseline as the ball comes down. The pull-back is
         // deliberately STRONG (Nick: at height he couldn't see where
         // to land or what was in front of him): it now bottoms out at
         // 0.30 instead of 0.42 and gets there sooner, so at altitude
@@ -790,13 +806,37 @@
         // bottom edge (see draw()), so all of that extra view opens
         // upward into the sky and forward over the hills, never down
         // under the map, and the ball stays on screen throughout.
+        // The baseline is 0.86, not 1 (Nick, Dec 7): the camera sits
+        // a little zoomed out at all times, so the next slope is
+        // readable and chaining slopes feels easy — roughly 16% more
+        // terrain ahead on screen at ground level. The altitude
+        // pull-back still bottoms out at 0.30.
         var airH = S.grounded ? 0 : Math.max(0, gy - BALL_R - S.ballY);
         // smoothed altitude for the sky: eases toward the true height
         // so the darkening / birds / stars fade in and out smoothly
         // instead of snapping as the ball bobs
         S.skyAlt += (airH - (S.skyAlt || 0)) * Math.min(1, dt * 2.4);
-        var zoomT = 1 - Math.min(0.70, airH * 0.0023);
+        var zoomT = 0.86 - Math.min(0.56, airH * 0.0023);
         S.zoom += (zoomT - S.zoom) * Math.min(1, dt * 4.2);
+        // Chasing wave (Nick, Dec 7): the way to lose. A wall of
+        // water rolls in from behind and never stops — go fast and
+        // you pull away, dawdle and it catches you. It starts 900px
+        // behind the ball and advances at 150 px/s, speeding up
+        // +2.5/s to a 260 cap, so a stalled ball is caught in a few
+        // seconds while decent play (500+ px/s) stays well ahead.
+        // Stopping dead no longer ends the run by itself.
+        if (S.state === 'play') {
+          S.waveT += dt;
+          S.waveX += Math.min(260, 150 + S.waveT * 2.5) * dt;
+          var wGap = (S.camX + BALL_X) - S.waveX;
+          if (wGap < 260) S.shake = Math.max(S.shake, 0.15); // rumble as it nears
+          if (wGap <= BALL_R) {
+            burst(BALL_X, S.ballY, 26, '#7dd7ff', 260);
+            burst(BALL_X, S.ballY, 14, '#ffffff', 200);
+            sndCrash();
+            resetRun(); S.hint = 0; return;
+          }
+        }
         spawnCoinsAhead();
         if (S.grounded) {
           S.trail.unshift({ x: BALL_X, y: S.ballY, life: 1 });
@@ -1070,8 +1110,8 @@
         S.pending = 0; S.maxHeight = 0; S.airTime = 0;
         // Post-landing grace: 4 seconds of roll-on after ANY
         // touchdown, so an uphill landing can never strand the ball
-        // and end the run on the spot — it keeps creeping forward
-        // even with no input until the player holds and takes over.
+        // — it keeps creeping forward even with no input until the
+        // player holds and takes over.
         S.graceT = 4;
         // However it came down, a landing ends on the ground, hugging the
         // terrain — holding never bounces the ball back into the air.
@@ -1695,6 +1735,53 @@
           ctx.strokeStyle = '#7a4e28'; ctx.lineWidth = 3;
           ctx.beginPath(); ctx.moveTo(bgm.cx - perpX * 4, bgm.cy - perpY * 4); ctx.lineTo(bgm.cx - perpX * 10 - dirX * 3, bgm.cy - perpY * 10 - dirY * 3); ctx.stroke();
           ctx.restore();
+        }
+        // Chasing wave — a rolling wall of water behind the ball,
+        // drawn in world space. Teal body, foamy crest, curled lip
+        // at the front. Only drawn when it is near the visible
+        // window; a pulsing glow at the left screen edge warns
+        // before the wave itself comes into view.
+        if (S.state === 'play') {
+          var wvGap = (S.camX + BALL_X) - S.waveX;
+          if (S.waveX > wL - 340 && S.waveX < wR + 40) {
+            var wTop = groundY(S.waveX) - 150 - Math.sin(t * 2.2) * 6;
+            var wBot = wB + 120;
+            var wGrad = ctx.createLinearGradient(0, wTop, 0, wBot);
+            wGrad.addColorStop(0, 'rgba(125,215,255,0.95)');
+            wGrad.addColorStop(0.35, 'rgba(43,120,190,0.92)');
+            wGrad.addColorStop(1, 'rgba(16,60,120,0.95)');
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(wL - 40, wBot);
+            ctx.lineTo(wL - 40, wTop + 40);
+            for (var wxi = wL - 40; wxi <= S.waveX; wxi += 24) {
+              ctx.lineTo(wxi, wTop + Math.sin(wxi * 0.05 + t * 3) * 8);
+            }
+            ctx.lineTo(S.waveX, wBot);
+            ctx.closePath();
+            ctx.fillStyle = wGrad; ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            for (var wfi = wL - 40; wfi <= S.waveX; wfi += 24) {
+              var wfy = wTop + Math.sin(wfi * 0.05 + t * 3) * 8;
+              if (wfi === wL - 40) ctx.moveTo(wfi, wfy); else ctx.lineTo(wfi, wfy);
+            }
+            ctx.stroke();
+            ctx.beginPath(); ctx.arc(S.waveX - 6, wTop + 6, 16, 0, 6.284);
+            ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+            ctx.restore();
+          }
+          if (wvGap < 600) {
+            var warnA = (0.10 + 0.10 * Math.sin(t * 6)) * Math.min(1, (600 - wvGap) / 300);
+            ctx.save();
+            var wg = ctx.createLinearGradient(wL, 0, wL + 120, 0);
+            wg.addColorStop(0, 'rgba(90,180,255,' + warnA.toFixed(3) + ')');
+            wg.addColorStop(1, 'rgba(90,180,255,0)');
+            ctx.fillStyle = wg;
+            ctx.fillRect(wL, wT, 120, wB - wT);
+            ctx.restore();
+          }
         }
         if (S.state !== 'crashed') {
           var fire = (S.heat || 0); // flames/halo/corona come from earned heat only — raw speed never lights the ball
