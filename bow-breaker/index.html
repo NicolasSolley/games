@@ -168,6 +168,13 @@
             G.balls[j].x *= sx; G.balls[j].y *= sy;
           }
           for (var m = 0; m < G.rest.length; m++) G.rest[m].x *= sx;
+          // A viewport change in the opening seconds (browser
+          // chrome settling, webview sizing) must not be able to
+          // shove the seeded field down onto the string either —
+          // re-apply the same safe-gap cull while the run is young.
+          if (typeof enforceSafeGap === "function" && G.state === "play" && G.elapsed < 3) {
+            enforceSafeGap(stringY() - (rowH() + rowGap()) * 6);
+          }
         }
       }
 
@@ -593,9 +600,12 @@
       // random pocket holes, so the design coming down is different
       // every run and every few seconds within a run.
       //
-      // It is DENSE now — Nick found the sparse field way too easy,
-      // with barely any blocks on screen. A section is 7-9 rows
-      // tall and ~48-60% of its cells are filled: overlapping
+      // Density RAMPS with run time (see makeProceduralSection):
+      // sections start sparse (~18-34% filled) and build to the
+      // full dense field (~48-60% of cells filled) over ~90
+      // seconds — Nick found the sparse field too easy, but the
+      // fuller map dumped in at full density from the first frame
+      // made the opening unplayable. At full density overlapping
       // clusters merge into chunky procedural masses with the
       // tunnel and holes carved through them, so a screen holds
       // roughly double the old tile count and clearing real space
@@ -635,8 +645,16 @@
         return n;
       }
 
-      function makeProceduralSection() {
-        var rows = 7 + Math.floor(Math.random() * 3); // 7-9 rows
+      function makeProceduralSection(opts) {
+        opts = opts || {};
+        // Density ramp: a run opens SPARSE and gets denser the
+        // longer it lasts. rampT runs 0 at the start to 1 after
+        // ~90 seconds; cluster count, the density floor, and the
+        // density cap all ride it, so the fuller map arrives over
+        // time instead of being dumped on the player at 0:00.
+        // Callers (the opening seed) can pin exact values via opts.
+        var rampT = Math.max(0, Math.min(1, (G.elapsed || 0) / 90));
+        var rows = opts.rows || (7 + Math.floor(Math.random() * 3)); // 7-9 rows
         var grid = [];
         var r, c;
         for (r = 0; r < rows; r++) {
@@ -664,7 +682,8 @@
           [[0, 0], [0, 1], [0, 2], [1, 1]],
           [[0, 0], [1, 0], [1, 1], [1, 2]]
         ];
-        var nClusters = 12 + Math.floor(Math.random() * 4); // 12-15 (was 5-7)
+        var nClusters = opts.clusters != null ? opts.clusters
+          : Math.round(6 + 7 * rampT) + Math.floor(Math.random() * 3); // ~6-8 early → ~13-15 late
         for (var ci = 0; ci < nClusters; ci++) {
           var shape = shapes[Math.floor(Math.random() * shapes.length)];
           var br = Math.floor(Math.random() * rows);
@@ -743,8 +762,10 @@
           return n;
         }
         var total = rows * COLS;
+        var capFrac = opts.cap != null ? opts.cap : 0.34 + 0.26 * rampT; // 0.34 early → 0.60 late
+        var floorFrac = opts.floor != null ? opts.floor : 0.18 + 0.30 * rampT; // 0.18 early → 0.48 late
         var guard = 0;
-        while (countFilled() / total > 0.60 && guard < 200) {
+        while (countFilled() / total > capFrac && guard < 200) {
           guard++;
           var tr = Math.floor(Math.random() * rows), tcc = Math.floor(Math.random() * COLS);
           if (grid[tr][tcc] === "#") grid[tr][tcc] = ".";
@@ -753,7 +774,7 @@
         // gets whole clusters added back until it clears the floor,
         // so no section drifts down half-empty any more.
         var fguard = 0;
-        while (countFilled() / total < 0.48 && fguard < 60) {
+        while (countFilled() / total < floorFrac && fguard < 60) {
           fguard++;
           var fshape = shapes[Math.floor(Math.random() * shapes.length)];
           var fr = Math.floor(Math.random() * rows);
@@ -796,8 +817,8 @@
       // only so the existing spawner calls still work; nothing is
       // attached, welded, or repeated any more. Breathing rows of
       // pure open space are mixed in between sections.
-      function makeSection(attachMask, edge) {
-        var rows = makeProceduralSection();
+      function makeSection(attachMask, edge, opts) {
+        var rows = makeProceduralSection(opts);
         if (Math.random() < 0.3) rows.unshift("..........");
         if (Math.random() < 0.18) rows.push("..........");
         return rows;
@@ -851,8 +872,8 @@
 
       // Place a whole section top-first starting at y (used when
       // seeding the field). Returns the y just below it.
-      function placeSection(y, attachMask) {
-        var rows = makeSection(attachMask, "top");
+      function placeSection(y, attachMask, opts) {
+        var rows = makeSection(attachMask, "top", opts);
         var step = rowH() + rowGap();
         var mask = null;
         for (var i = 0; i < rows.length; i++) {
@@ -862,31 +883,59 @@
         return { nextY: y + rows.length * step, bottomMask: mask, topMask: maskOf(rows[0]), rows: rows.length };
       }
 
-      // Seed the field with dense sections filling most of the
-      // space above the string from the first second — a run
-      // should open on a real field to work on, not a few stray
-      // tiles. The seeded mass still starts well above the string
-      // (the top section begins two rows above the field top and
-      // ~12 rows leaves a clear gap below it), and every section
-      // keeps its carved entry, so the player can start shooting
-      // into it immediately.
+      // Hard opening guarantee: no block may sit at or below
+      // `limit`. The old seeder stacked whole sections until it
+      // passed 12 rows, overshooting by an entire section — on a
+      // phone-height screen that put the lowest blocks at or past
+      // the string line, so the very first descent frame ended the
+      // run at 0:00 with blocks already below the string. This
+      // cull runs after every seed (and after an early resize), so
+      // a run can NEVER open with blocks near the string, whatever
+      // the screen height.
+      function enforceSafeGap(limit) {
+        for (var i = G.blocks.length - 1; i >= 0; i--) {
+          if (G.blocks[i].y + G.blocks[i].h > limit) G.blocks.splice(i, 1);
+        }
+      }
+
+      // Seed the field HIGH and SPARSE: one short, light section
+      // at the very top of the screen, with at least six rows of
+      // clear air between its lowest block and the string — real
+      // time to aim and shoot before anything gets close. Extra
+      // early sections stack underneath only while they still fit
+      // fully above that safe line (tall screens get a slightly
+      // fuller top field; short screens just get the one section).
+      // Density then ramps in over time — the sections streamed in
+      // during play ride the elapsed-time ramp in
+      // makeProceduralSection, so the fuller map builds up over
+      // the first ~90 seconds instead of starting at full density.
       function initField() {
         G.blocks.length = 0;
         G.patRows = null;
         G.topMask = null;
         var step = rowH() + rowGap();
-        var y = topY() - step * 2;
-        var placed = placeSection(y, null);
+        var safeBottom = stringY() - step * 6;
+        // Start at the field top — but on a short screen, start
+        // higher still so the whole opening section fits above
+        // the safe line instead of being culled down to nothing.
+        var y = Math.max(0, Math.min(topY() - step, safeBottom - step * 6));
+        var placed = placeSection(y, null, {
+          rows: 5 + Math.floor(Math.random() * 2), // 5-6 rows
+          clusters: 5 + Math.floor(Math.random() * 2), // 5-6 clusters: sparse
+          cap: 0.30,
+          floor: 0.12
+        });
         var topMask = placed.topMask;
-        var placedRows = placed.rows;
         y = placed.nextY;
-        while (placedRows < 12) {
+        var guard = 0;
+        while (y + step * 7 <= safeBottom && guard < 2) {
+          guard++;
           placed = placeSection(y, placed.bottomMask);
-          placedRows += placed.rows;
           y = placed.nextY;
         }
         G.topMask = topMask;
-        if (!G.blocks.length) spawnRow(-step * 1.5, false); // never start empty
+        enforceSafeGap(safeBottom);
+        if (!G.blocks.length) emitStructureRow(topY(), "..##..##.."); // never start empty, still high up
         G.spawnIn = step;
       }
 
