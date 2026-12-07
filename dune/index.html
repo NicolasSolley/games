@@ -813,21 +813,21 @@
 
         if (S.state === 'play' && fireF > 0.02) {
           // base embers — rate, size and throw all scale with stage
-          var emberRate = 34 + stage * 30 + S.heat * 30;
+          var emberRate = 22 + stage * 16 + S.heat * 16;
           if (Math.random() < dt * emberRate) {
             var emberCols = stage >= 3
-              ? ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a', '#7dd7ff', '#ffffff']
+              ? ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a', '#7dd7ff']
               : ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a'];
             S.particles.push({
               type: 'ember',
               x: BALL_X - BALL_R * 0.6, y: S.ballY + (Math.random() - 0.5) * (8 + stage * 2),
               vx: -70 - Math.random() * 130 - S.speed * 0.18, vy: -30 - Math.random() * 50 - stage * 8,
-              r: 1.4 + Math.random() * (2.2 + stage * 0.5), life: 0.55 + Math.random() * 0.3,
+              r: 1.2 + Math.random() * (1.6 + stage * 0.3), life: 0.55 + Math.random() * 0.3,
               color: emberCols[Math.floor(Math.random() * emberCols.length)]
             });
           }
           // stage 2+: licking flame wisps that stretch and curl back
-          if (stage >= 2 && Math.random() < dt * (10 + stage * 7)) {
+          if (stage >= 2 && Math.random() < dt * (8 + stage * 4)) {
             S.particles.push({
               type: 'wisp',
               x: BALL_X - BALL_R * 0.4, y: S.ballY + (Math.random() - 0.5) * 10,
@@ -837,7 +837,7 @@
             });
           }
           // stage 3+: white-hot streak sparks shooting straight back
-          if (stage >= 3 && Math.random() < dt * 26) {
+          if (stage >= 3 && Math.random() < dt * 16) {
             S.particles.push({
               type: 'streak',
               x: BALL_X - BALL_R, y: S.ballY + (Math.random() - 0.5) * 12,
@@ -871,14 +871,14 @@
             }
           }
           // stage 5: orbiting sparks that spiral around the ball, then shed
-          if (stage >= 5 && Math.random() < dt * 30) {
+          if (stage >= 5 && Math.random() < dt * 18) {
             var oa = S.spiral + Math.random() * 0.8;
             S.particles.push({
               type: 'orbit',
               x: BALL_X + Math.cos(oa) * 20, y: S.ballY + Math.sin(oa) * 14,
               vx: -90 - Math.random() * 80, vy: Math.sin(oa) * 40,
               r: 1.2 + Math.random() * 1.8, life: 0.6 + Math.random() * 0.3,
-              color: ['#ffffff', '#aee9ff', '#ffd6ff', '#ffe98a'][Math.floor(Math.random() * 4)]
+              color: ['#aee9ff', '#ffd6ff', '#ffe98a', '#ffc93c'][Math.floor(Math.random() * 4)]
             });
           }
         }
@@ -1060,7 +1060,7 @@
           }
           if (p.life <= 0) S.particles.splice(i, 1);
         }
-        if (S.particles.length > 240) S.particles.splice(0, S.particles.length - 240);
+        if (S.particles.length > 160) S.particles.splice(0, S.particles.length - 160);
         for (var j = S.popups.length - 1; j >= 0; j--) {
           var u = S.popups[j];
           u.life -= dt * 0.85; u.y -= 44 * dt;
@@ -1498,14 +1498,14 @@
               var fr2 = 1 - ti / nT; // 1 at the ball, 0 at the tail tip
               var lf = Math.min(ta.life, tb.life);
               if (lf <= 0.02) continue;
-              var wBase = (9 + fireStageNow * 2.2) * Math.pow(fr2, 1.15) * lf;
+              var wBase = (8 + fireStageNow * 1.6) * Math.pow(fr2, 1.15) * lf;
               // Colour journey along the tail as fire grows: white
               // comet -> gold -> orange -> deep red, and at meteor /
               // supernova the head goes white-hot with a cyan-violet
               // fringe at the very tip — the tail tells the stage.
               var segC = trailC;
               if (fireNow > 0.04) {
-                if (fr2 > 0.72) segC = fireStageNow >= 4 ? [255, 255, 255] : mix([255, 214, 80], [255, 255, 255], fr2 - 0.72);
+                if (fr2 > 0.72) segC = mix([255, 214, 80], [255, 232, 160], fr2 - 0.72);
                 else if (fr2 > 0.42) segC = [255, 150, 16];
                 else if (fr2 > 0.16) segC = [255, 84, 0];
                 else segC = fireStageNow >= 5 ? [150, 110, 255] : fireStageNow >= 3 ? [190, 40, 10] : trailC;
@@ -1514,9 +1514,9 @@
               }
               ctx.beginPath();
               ctx.moveTo(ta.x, ta.y); ctx.lineTo(tb.x, tb.y);
-              if (pass === 0) { ctx.lineWidth = wBase * (2.6 + fireStageNow * 0.35) + 1; ctx.strokeStyle = css(segC, 0.10 * lf * trailA); }
-              else if (pass === 1) { ctx.lineWidth = wBase * 1.4 + 0.6; ctx.strokeStyle = css(segC, (0.28 + fireNow * 0.14) * lf * trailA); }
-              else { ctx.lineWidth = Math.max(wBase * 0.55, 0.4); ctx.strokeStyle = css(mix(segC, [255, 255, 255], 0.7), (0.55 * lf * fr2 + 0.05) * trailA); }
+              if (pass === 0) { ctx.lineWidth = wBase * (2.0 + fireStageNow * 0.25) + 1; ctx.strokeStyle = css(segC, 0.06 * lf * trailA); }
+              else if (pass === 1) { ctx.lineWidth = wBase * 1.4 + 0.6; ctx.strokeStyle = css(segC, (0.16 + fireNow * 0.08) * lf * trailA); }
+              else { ctx.lineWidth = Math.max(wBase * 0.55, 0.4); ctx.strokeStyle = css(mix(segC, [255, 232, 160], 0.35), (0.30 * lf * fr2 + 0.03) * trailA); }
               ctx.stroke();
             }
           }
@@ -1529,17 +1529,17 @@
           var pa = Math.max(0, Math.min(1, pp.life));
           if (pp.type === 'ring') {
             ctx.beginPath(); ctx.arc(pp.x, pp.y, pp.r, 0, 6.284);
-            ctx.strokeStyle = pp.color; ctx.globalAlpha = pa * 0.55;
+            ctx.strokeStyle = pp.color; ctx.globalAlpha = pa * 0.35;
             ctx.lineWidth = 2.2; ctx.stroke(); ctx.globalAlpha = 1;
           } else if (pp.type === 'streak') {
             ctx.save(); ctx.globalCompositeOperation = 'lighter';
             ctx.beginPath(); ctx.moveTo(pp.x, pp.y); ctx.lineTo(pp.x - pp.vx * 0.055, pp.y - pp.vy * 0.055);
-            ctx.strokeStyle = pp.color; ctx.globalAlpha = pa; ctx.lineWidth = pp.r; ctx.lineCap = 'round'; ctx.stroke();
+            ctx.strokeStyle = pp.color; ctx.globalAlpha = pa * 0.8; ctx.lineWidth = pp.r; ctx.lineCap = 'round'; ctx.stroke();
             ctx.restore(); ctx.globalAlpha = 1;
           } else if (pp.type === 'wisp') {
             ctx.save(); ctx.globalCompositeOperation = 'lighter';
             ctx.beginPath(); ctx.arc(pp.x, pp.y, pp.r * pa, 0, 6.284);
-            ctx.globalAlpha = pa * 0.34; ctx.fillStyle = pp.color; ctx.fill();
+            ctx.globalAlpha = pa * 0.20; ctx.fillStyle = pp.color; ctx.fill();
             ctx.restore(); ctx.globalAlpha = 1;
           } else {
             ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(0.3, pp.r * pp.life), 0, 6.284);
@@ -1665,9 +1665,9 @@
             var flick = 0.88 + 0.16 * Math.sin(t * 43) + 0.08 * Math.sin(t * 71 + 1.3) + (fStage >= 2 ? 0.07 * Math.sin(t * 97 + 2.1) : 0);
             // Outer glow halo — appears at BLAZE, swells through METEOR
             if (fStage >= 2) {
-              var haloR = BR * (2.2 + fStage * 0.55) * flick;
+              var haloR = BR * (1.9 + fStage * 0.4) * flick;
               var halo = ctx.createRadialGradient(drawBX, drawBY, BR * 0.4, drawBX, drawBY, haloR);
-              halo.addColorStop(0, fStage >= 5 ? 'rgba(190,230,255,0.42)' : fStage >= 3 ? 'rgba(255,170,40,0.38)' : 'rgba(255,140,20,0.30)');
+              halo.addColorStop(0, fStage >= 5 ? 'rgba(190,230,255,0.22)' : fStage >= 3 ? 'rgba(255,170,40,0.20)' : 'rgba(255,140,20,0.16)');
               halo.addColorStop(1, 'rgba(255,90,0,0)');
               ctx.save(); ctx.globalCompositeOperation = 'lighter';
               ctx.beginPath(); ctx.arc(drawBX, drawBY, haloR, 0, 6.284); ctx.fillStyle = halo; ctx.fill();
@@ -1686,12 +1686,12 @@
               var tLen = fl * (1 - fFrac * 0.48);
               var tH = BR * (1.05 - fFrac * 0.45) * flick;
               var cols = fStage >= 5
-                ? [[168, 220, 255], [255, 120, 220], [255, 150, 16], [255, 214, 80], [255, 255, 255]]
+                ? [[168, 220, 255], [255, 120, 220], [255, 150, 16], [255, 214, 80], [255, 232, 160]]
                 : fStage >= 3
                 ? [[84, 170, 255], [255, 84, 0], [255, 150, 16], [255, 214, 80], [255, 246, 190]]
                 : [[255, 84, 0], [255, 150, 16], [255, 214, 80]];
               var fc2 = cols[Math.min(cols.length - 1, Math.floor(fFrac * cols.length))];
-              var fa = (0.34 + 0.36 * (1 - fFrac)) * Math.min(1, fire * 1.25);
+              var fa = (0.18 + 0.20 * (1 - fFrac)) * Math.min(1, fire * 1.25);
               ctx.beginPath();
               ctx.ellipse(drawBX - tLen * 0.52, drawBY + wob, tLen * 0.52, tH, 0, 0, 6.284);
               ctx.fillStyle = 'rgba(' + fc2[0] + ',' + fc2[1] + ',' + fc2[2] + ',' + fa.toFixed(3) + ')';
@@ -1699,14 +1699,14 @@
             }
             // SUPERNOVA corona — rotating spikes of light around the ball
             if (fStage >= 5) {
-              ctx.strokeStyle = 'rgba(210,240,255,0.65)'; ctx.lineCap = 'round';
+              ctx.strokeStyle = 'rgba(210,240,255,0.35)'; ctx.lineCap = 'round';
               for (var sp = 0; sp < 8; sp++) {
                 var sa = (S.spiral || 0) * 0.7 + sp * 0.785 + Math.sin(t * 9 + sp) * 0.08;
                 var sLen = BR * (1.5 + 0.35 * Math.sin(t * 13 + sp * 2.3));
                 ctx.beginPath();
                 ctx.moveTo(drawBX + Math.cos(sa) * BR * 0.9, drawBY + Math.sin(sa) * BR * 0.9);
                 ctx.lineTo(drawBX + Math.cos(sa) * sLen, drawBY + Math.sin(sa) * sLen);
-                ctx.lineWidth = 2; ctx.stroke();
+                ctx.lineWidth = 1.4; ctx.stroke();
               }
             }
             ctx.restore();
@@ -1740,11 +1740,11 @@
           }
           if (fire > 0.02) {
             ctx.beginPath(); ctx.arc(drawBX, drawBY, BR + 0.5 + fStage * 0.35, 0, 6.284);
-            ctx.strokeStyle = fStage >= 5 ? 'rgba(180,230,255,' + (0.7 * fire).toFixed(3) + ')' : fStage >= 3 ? 'rgba(120,190,255,' + (0.45 * fire).toFixed(3) + ')' : 'rgba(255,130,20,' + (0.55 * fire).toFixed(3) + ')';
-            ctx.lineWidth = 1.6 + fStage * 0.3; ctx.stroke();
+            ctx.strokeStyle = fStage >= 5 ? 'rgba(180,230,255,' + (0.35 * fire).toFixed(3) + ')' : fStage >= 3 ? 'rgba(120,190,255,' + (0.25 * fire).toFixed(3) + ')' : 'rgba(255,130,20,' + (0.30 * fire).toFixed(3) + ')';
+            ctx.lineWidth = 1.3 + fStage * 0.2; ctx.stroke();
           }
           ctx.beginPath(); ctx.arc(drawBX - 3 * rf, drawBY - 3.5 * rf, 2.4 * rf, 0, 6.284);
-          ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
           // Stage label — tiny, fleeting, only on the frame a new stage ignites is handled in update via banner; HUD stays clean here.
         }
 
