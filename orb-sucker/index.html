@@ -219,6 +219,8 @@
         width:100vw; width:100dvw;
         height:100vh; height:100dvh;
         touch-action:none; overflow:hidden;
+        transform-origin:50% 50%;
+        will-change:transform;
       }
       #scene{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
 
@@ -1589,7 +1591,7 @@
       var combo = 0, comboTimer = 0;
       var holdStreak = 0; // good orbs sucked up in the CURRENT hold — drives the multiplier
       var holding = false, lockout = 0, invulnFlash = 0;
-      var redTimer = 3, redAlive = 0, shake = 0, timeScale = 1, slowmo = 0;
+      var redTimer = 3, redAlive = 0, shake = 0, windShake = 0, timeScale = 1, slowmo = 0;
       var elapsed = 0, started = false;
       var pointerActive = false;
       var holdTime = 0, breathF = 1, exhaleT = 0;
@@ -2205,6 +2207,42 @@
           if(effR < circleR) effR = circleR;
         } else {
           effR = SUCTION_R;
+        }
+
+        // WIND SHAKE — the whole game view trembles as the wind
+        // gets huge, like the pull is straining to hold together.
+        // Applied as a transform on #game itself (canvas + HUD +
+        // overlays together), never to individual orbs. Scales
+        // with effR: nothing below ~7.2 (about a ~1s hold), then
+        // eases in subtly to a max of only a few pixels at the
+        // 13.5 cap — enough to feel out of control, never enough
+        // to hurt play. Only while holding with a big circle:
+        // the moment wantVortex drops (release, lockout, death)
+        // the transform is cleared that same frame.
+        if(!wantVortex || REDUCED){
+          if(windShake !== 0){
+            windShake = 0;
+            try{ gameEl.style.transform = ''; }catch(e){}
+          } else if(gameEl && gameEl.style.transform){
+            try{ gameEl.style.transform = ''; }catch(e){}
+          }
+        } else {
+          var wsT = (effR - 7.2) / (WIND_MAX_R - 7.2);
+          if(wsT < 0) wsT = 0; else if(wsT > 1) wsT = 1;
+          // smoothstep easing keeps the onset barely-there:
+          // ~0.03 at effR 7.9, ~0.28 at 9.5, ~0.71 at 11.2 (3s),
+          // ~0.95 at 12.7 (5s), 1 at the cap
+          var wsEase = wsT * wsT * (3 - 2 * wsT);
+          windShake += (wsEase - windShake) * Math.min(1, rawDt * 7);
+          if(windShake < 0.004){
+            if(gameEl.style.transform) gameEl.style.transform = '';
+          } else {
+            var wsAmp = windShake * 3.4; // px — subtle by design
+            var wsX = (Math.random()*2-1) * wsAmp + Math.sin(elapsed * 39.7) * wsAmp * 0.35;
+            var wsY = (Math.random()*2-1) * wsAmp * 0.85 + Math.cos(elapsed * 43.3) * wsAmp * 0.30;
+            var wsRot = (Math.random()*2-1) * windShake * 0.28; // degrees, tiny wobble
+            gameEl.style.transform = 'translate(' + wsX.toFixed(2) + 'px,' + wsY.toFixed(2) + 'px) rotate(' + wsRot.toFixed(3) + 'deg)';
+          }
         }
 
         // wind lines + the pull-boundary ring: visible exactly
