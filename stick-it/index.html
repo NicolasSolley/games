@@ -51,7 +51,10 @@
   var PIN_LEN = 108;               // line length from wheel edge to pin head centre
   var wheelR = 56;                 // centre circle radius (bigger on boss levels)
   var orbitR = wheelR + PIN_LEN;   // pin head orbit radius
-  var HEAD_R = 16;                 // pin head radius
+  var HEAD_R = 16;                 // pin head radius (base: small levels)
+  var pinScale = 1;                // per-level shrink: big queues get smaller heads
+  var headR = HEAD_R;              // this level's pin head radius
+  var pinNums = true;              // numbers on stuck pins (off on big levels)
   var QUEUE_X = 200;
   var QUEUE_TOP = 486;
   var QUEUE_GAP = 47;
@@ -701,7 +704,7 @@
         dPhase: r2() * Math.PI * 2,
         dAmp: 0,
         dAmpT: 0,
-        r: (armoured && i % 2 === 0) ? HEAD_R + 5 : HEAD_R
+        r: (armoured && i % 2 === 0) ? headR + 5 * pinScale : headR
       });
     }
   }
@@ -709,6 +712,17 @@
   function setupLevel(L) {
     level = L;
     cfg = levelConfig(L);
+    // Pin size scales with the level's pin count (Nick, Dec 7): a
+    // ~30-pin level with full-size heads leaves almost no gaps on
+    // the wheel, so the heads shrink as the total grows — total head
+    // coverage stays roughly constant past 16 pins, and the smallest
+    // heads are still readable dots. Numbers stop helping once the
+    // heads are small, so stuck pins go numberless on big levels;
+    // the number survives only on the next pin to fire.
+    var totalPins = cfg.pre + cfg.toShoot;
+    pinScale = Math.max(0.55, Math.min(1, 16 / totalPins));
+    headR = HEAD_R * pinScale;
+    pinNums = pinScale >= 0.8;
     // A fresh theme world every single level; boss levels keep the
     // level's backdrop and pin shapes but grow their own boss wheel.
     theme = genTheme(L);
@@ -747,9 +761,9 @@
       for (var ci = 0; ci < cfg.pre; ci++) {
         var ca = coff + (ci / cfg.pre) * Math.PI * 2;
         if (ci % 2 === 0) {
-          pins.push({ free: true, abs: ca, rate: -(cfg.speed * cfg.dir) * 0.55, num: null, bad: false, orb: true, r: HEAD_R });
+          pins.push({ free: true, abs: ca, rate: -(cfg.speed * cfg.dir) * 0.55, num: null, bad: false, orb: true, r: headR });
         } else {
-          pins.push({ rel: ca, num: null, bad: false, osc: crng() * Math.PI * 2, dFreq: 0.25 + crng() * 0.3, dPhase: crng() * Math.PI * 2, dAmp: 0, dAmpT: 0, r: HEAD_R });
+          pins.push({ rel: ca, num: null, bad: false, osc: crng() * Math.PI * 2, dFreq: 0.25 + crng() * 0.3, dPhase: crng() * Math.PI * 2, dAmp: 0, dAmpT: 0, r: headR });
         }
       }
     } else if (isBoss && bossType === 'layers') {
@@ -949,7 +963,7 @@
     for (var i = 0; i < pins.length; i++) {
       var diff = angDiff(landWorld, liveAngle(pins[i]));
       var chord = 2 * orbitR * Math.abs(Math.sin(diff / 2));
-      var need = (HEAD_R + (pins[i].r || HEAD_R)) * 0.94 * cfg.chordScale;
+      var need = (headR + (pins[i].r || headR)) * 0.94 * cfg.chordScale;
       if (chord < need) { hit = pins[i]; break; }
     }
     if (hit) { failRun(); return; }
@@ -957,7 +971,7 @@
     // Hole boss: a pin that lands in the glowing socket doesn't just
     // stick — it plugs the socket and cracks a layer off the boss.
     if (isBoss && bossType === 'hole' && Math.abs(angDiff(rel, holeRel)) <= HOLE_TOL) {
-      pins.push({ rel: holeRel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R, plug: true, dFreq: 0.3, dPhase: 0, dAmp: 0, dAmpT: 0 });
+      pins.push({ rel: holeRel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: headR, plug: true, dFreq: 0.3, dPhase: 0, dAmp: 0, dAmpT: 0 });
       stuck++;
       holeHits++;
       bossFlash = 1;
@@ -983,7 +997,7 @@
     // slide range starts at zero — then it eases into its drift
     // like the pins around it, whose tracks shrink to make room.
     var nf = 0.25 + Math.random() * 0.3;
-    pins.push({ rel: rel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R,
+    pins.push({ rel: rel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: headR,
       dFreq: nf, dPhase: (Math.random() < 0.5 ? 0 : Math.PI) - elapsed * nf, dAmp: 0, dAmpT: 0 });
     stuck++;
     refreshDrift(false);
@@ -1061,11 +1075,11 @@
 
   // ---------- Drawing ----------
   // Pin head in the theme's shape: circle, rounded square, diamond,
-  // hexagon, triangle, star or donut. r defaults to HEAD_R; armoured
+  // hexagon, triangle, star or donut. r defaults to headR; armoured
   // boss pins pass a bigger r and get an inner ring so they read as
   // heavier.
   function drawPinHead(x, y, num, isBad, r) {
-    r = r || HEAD_R;
+    r = r || headR;
     var shape = theme.pin;
     ctx.beginPath();
     if (shape === 'square') {
@@ -1116,7 +1130,7 @@
       ctx.fillStyle = isBad ? '#fff' : BG;
       ctx.fill();
     }
-    if (r > HEAD_R) {
+    if (r > headR) {
       // armoured pin: inner ring in the background colour
       ctx.beginPath();
       ctx.arc(x, y, r - 5.5, 0, Math.PI * 2);
@@ -1126,8 +1140,8 @@
     }
     if (num !== null && num !== undefined) {
       ctx.fillStyle = isBad ? '#fff' : (shape === 'donut' ? INK : BG);
-      var fs = (shape === 'triangle' || shape === 'star') ? (num >= 10 ? 9 : 10.5)
-             : (num >= 10 ? 13 : 15) * (r / HEAD_R);
+      var fs = (shape === 'triangle' || shape === 'star') ? Math.max(8, (num >= 10 ? 9 : 10.5) * (r / HEAD_R))
+             : Math.max(11, (num >= 10 ? 13 : 15) * (r / HEAD_R));
       ctx.font = '900 ' + fs + 'px ' + theme.font;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1568,11 +1582,11 @@
       for (var j = 0; j < pins.length; j++) {
         var a2 = liveAngle(pins[j]);
         var px2 = CX + Math.cos(a2) * orbitR, py2 = CY + Math.sin(a2) * orbitR;
-        drawPinHead(px2, py2, pins[j].num, pins[j].bad, pins[j].r);
+        drawPinHead(px2, py2, pinNums ? pins[j].num : null, pins[j].bad, pins[j].r);
         if (pins[j].orb) {
           // counter-boss blocker: white collar so it reads as foreign
           ctx.beginPath();
-          ctx.arc(px2, py2, (pins[j].r || HEAD_R) + 3.5, 0, Math.PI * 2);
+          ctx.arc(px2, py2, (pins[j].r || headR) + 3.5, 0, Math.PI * 2);
           ctx.strokeStyle = '#FFFFFF';
           ctx.lineWidth = 2;
           ctx.stroke();
@@ -1580,7 +1594,7 @@
         if (pins[j].plug) {
           // a pin seated in the boss socket, ringed in the accent
           ctx.beginPath();
-          ctx.arc(px2, py2, (pins[j].r || HEAD_R) + 3.5, 0, Math.PI * 2);
+          ctx.arc(px2, py2, (pins[j].r || headR) + 3.5, 0, Math.PI * 2);
           ctx.strokeStyle = theme.accent;
           ctx.lineWidth = 3;
           ctx.stroke();
@@ -1601,7 +1615,7 @@
           // pulsing so the eye finds it instantly — land a pin in it
           var ha3 = holeRel + rotation;
           var hx3 = CX + Math.cos(ha3) * orbitR, hy3 = CY + Math.sin(ha3) * orbitR;
-          var pulse = HEAD_R + 5 + Math.sin(elapsed * 5) * 1.6;
+          var pulse = headR + 5 * pinScale + Math.sin(elapsed * 5) * 1.6;
           ctx.beginPath();
           ctx.arc(hx3, hy3, pulse, 0, Math.PI * 2);
           ctx.strokeStyle = '#FFFFFF';
@@ -1613,7 +1627,7 @@
           ctx.lineWidth = 2;
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(hx3, hy3, HEAD_R - 2, 0, Math.PI * 2);
+          ctx.arc(hx3, hy3, headR - 2, 0, Math.PI * 2);
           ctx.fillStyle = 'rgba(18,6,6,0.88)';
           ctx.fill();
         } else if (bossType === 'counter') {
@@ -1678,7 +1692,7 @@
         var targetY = CY + orbitR;
         var p = Math.min(fl.t / fl.dur, 1);
         var fy = fl.fromY + (targetY - fl.fromY) * p;
-        drawPinHead(QUEUE_X, fy, fl.num, false);
+        drawPinHead(QUEUE_X, fy, fl.num, false, headR);
       }
 
       // queue (next pin at the top, numbers descending, like the screenshot)
@@ -1688,8 +1702,8 @@
       var show = queue;
       for (var q = 0; q < show.length; q++) {
         var qy = QUEUE_TOP + q * QUEUE_GAP;
-        if (qy > LH + HEAD_R) break;
-        drawPinHead(QUEUE_X, qy, show[q], false);
+        if (qy > LH + headR) break;
+        drawPinHead(QUEUE_X, qy, (pinNums || q === 0) ? show[q] : null, false, headR);
       }
     }
 
