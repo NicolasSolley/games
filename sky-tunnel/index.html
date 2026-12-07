@@ -78,37 +78,28 @@
         return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
       }
 
-      // ---------- Themes (same Tiny Wings family as Dune), cross-faded as you travel ----------
+      // ---------- Themes: day or night only (Dec 7, Nick) — the super
+      // bright sunset is gone entirely. Each run is fully one theme,
+      // alternating per run (like Totem's day/night rotation). Day is a
+      // clean soft Tiny Wings day; night is dark sky, stars and a moon.
       var THEMES = [
-        { // green grassland — every run opens here
+        { // clean day — soft pale sky, green hills
           skyTop: '#93d5c9', skyMid: '#c2ecdf', skyBot: '#f6f9de',
           duneBack: '#a9c9de', duneMid: '#6fb84e', duneFront: '#9ede57',
           crest: '#efffce', bokeh: '#ffffff', trail: '#ffffff',
-          night: 0, ocean: 1, clouds: 1, stripes: 1, mount: 1, pills: 0
+          night: 0, ocean: 1, clouds: 1, mount: 1, pills: 0
         },
-        { // golden sunset
-          skyTop: '#8a2b06', skyMid: '#e8760a', skyBot: '#ffc93c',
-          duneBack: '#b97e35', duneMid: '#dfa94e', duneFront: '#fdf27a',
-          crest: '#fffbe8', bokeh: '#fff3c4', trail: '#ffd94d',
-          night: 0, ocean: 0, clouds: 0.18, stripes: 0.25, mount: 0, pills: 1
-        },
-        { // teal lagoon
-          skyTop: '#0aa5a4', skyMid: '#2fd3b8', skyBot: '#a8ecd2',
-          duneBack: '#7fae8e', duneMid: '#c9d96a', duneFront: '#fdf27a',
-          crest: '#fffbe8', bokeh: '#eafffb', trail: '#ffffff',
-          night: 0, ocean: 0, clouds: 0.45, stripes: 0.15, mount: 0, pills: 1
-        },
-        { // purple night
-          skyTop: '#1c0533', skyMid: '#5b1a7a', skyBot: '#e8760a',
-          duneBack: '#8a5a34', duneMid: '#c98f45', duneFront: '#f7e37b',
-          crest: '#fff6d8', bokeh: '#ffe9b0', trail: '#ff5fa2',
-          night: 1, ocean: 0, clouds: 0, stripes: 0, mount: 0, pills: 1
+        { // clean night — dark sky, no orange sunset wash anywhere
+          skyTop: '#0b1030', skyMid: '#1b2a55', skyBot: '#3b2a6e',
+          duneBack: '#274b63', duneMid: '#1d5c46', duneFront: '#2c7a55',
+          crest: '#dceeff', bokeh: '#cfe4ff', trail: '#ffffff',
+          night: 1, ocean: 0, clouds: 0, mount: 0, pills: 1
         }
       ];
       THEMES.forEach(function (t) {
         Object.keys(t).forEach(function (k) { if (typeof t[k] === 'string') t[k] = hexRgb(t[k]); });
       });
-      var themeFrom = 0, themeTo = 0, themeBlend = 1, themeTimer = 0;
+      var themeFrom = 0, themeTo = 0, themeBlend = 1;
       function themeColor(key) {
         return mix(THEMES[themeFrom][key], THEMES[themeTo][key], themeBlend);
       }
@@ -310,6 +301,12 @@
           time: 0
         };
         runCount++;
+        // Day or night only (Dec 7, Nick): no sunset — each run is fully
+        // one theme, alternating per run like Totem. First run is day.
+        themeFrom = (runCount - 1) % 2;
+        themeTo = themeFrom;
+        themeBlend = 1;
+        syncChrome();
         if (S.holding && S.atRest) launch();
         spawnObstaclesAhead();
       }
@@ -424,17 +421,6 @@
         }
 
         S.time += dt;
-        // theme rotation
-        themeTimer += dt;
-        if (themeBlend < 1) {
-          themeBlend = Math.min(1, themeBlend + dt / 2.4);
-          syncChrome();
-        }
-        else if (themeTimer > 26) {
-          themeTimer = 0; themeFrom = themeTo;
-          themeTo = (themeTo + 1) % THEMES.length; themeBlend = 0;
-          syncChrome();
-        }
         // hint fades after the first few seconds of the first run
         if (S.hint > 0 && S.time > 3.5) S.hint = Math.max(0, S.hint - dt * 0.7);
 
@@ -475,8 +461,8 @@
         if (S.vy > 640) S.vy = 640;
         S.ballY += S.vy * dt;
 
-        // distance score
-        S.score += S.speed * dt * 0.02;
+        // scoring (Dec 7, Nick): points ONLY for passing a pipe (+5) and
+        // collecting a gold coin (+1) — no points for distance or time.
 
         // faint white trail
         S.trail.unshift({ x: BALL_X, y: S.ballY, life: 1 });
@@ -569,18 +555,32 @@
         var t = S.time;
         var wt = performance.now() / 1000;   // wall-clock: keeps the jar + hint pulsing even while the run is frozen
 
-        // sun — a soft glowing disc in the corridor sky, fixed ahead of
-        // the ball; dims toward dusk as the night theme blends in.
-        // (Drawn before the walls, so the hills occlude it whenever the
-        // corridor moves off it — it reads as a sun behind the hills.)
-        var sunX = VW * 0.8, sunY = 292;
-        var sunA = 1 - 0.6 * night;
-        var sunG = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 92);
-        sunG.addColorStop(0, 'rgba(255,246,190,' + (0.95 * sunA).toFixed(3) + ')');
-        sunG.addColorStop(0.35, 'rgba(255,236,140,' + (0.55 * sunA).toFixed(3) + ')');
-        sunG.addColorStop(1, 'rgba(255,236,140,0)');
-        ctx.fillStyle = sunG;
-        ctx.fillRect(sunX - 96, sunY - 96, 192, 192);
+        // Day gets a clean soft sun; night gets a moon instead — no
+        // sunset phase anywhere (Dec 7, Nick). (Drawn before the walls,
+        // so the hills occlude it whenever the corridor moves off it.)
+        if (night < 0.5) {
+          var sunX = VW * 0.8, sunY = 292;
+          var sunG = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 92);
+          sunG.addColorStop(0, 'rgba(255,246,190,0.95)');
+          sunG.addColorStop(0.35, 'rgba(255,236,140,0.55)');
+          sunG.addColorStop(1, 'rgba(255,236,140,0)');
+          ctx.fillStyle = sunG;
+          ctx.fillRect(sunX - 96, sunY - 96, 192, 192);
+        } else {
+          var moonX = VW * 0.22, moonY = 190;
+          var moonG = ctx.createRadialGradient(moonX, moonY, 4, moonX, moonY, 70);
+          moonG.addColorStop(0, 'rgba(244,241,222,0.98)');
+          moonG.addColorStop(0.5, 'rgba(226,222,196,0.85)');
+          moonG.addColorStop(1, 'rgba(226,222,196,0)');
+          ctx.fillStyle = moonG;
+          ctx.fillRect(moonX - 72, moonY - 72, 144, 144);
+          ctx.beginPath(); ctx.arc(moonX, moonY, 30, 0, 6.284);
+          ctx.fillStyle = '#f4f1de'; ctx.fill();
+          // a couple of faint craters so it reads as a moon
+          ctx.beginPath(); ctx.arc(moonX - 10, moonY - 6, 5, 0, 6.284);
+          ctx.arc(moonX + 9, moonY + 10, 4, 0, 6.284);
+          ctx.fillStyle = 'rgba(200,194,168,0.8)'; ctx.fill();
+        }
 
         // distant hills, two parallax layers, seen through the corridor
         // window — the corridor stops being empty sky. Their bases ride
@@ -691,63 +691,6 @@
         fg2.addColorStop(0, css(wallC2));
         fg2.addColorStop(1, css(mix(wallC, [10, 50, 20], 0.25)));
         ctx.fillStyle = fg2; ctx.fill();
-
-        // diagonal stripes on both walls (Tiny Wings look), clipped to
-        // each wall shape; alpha follows the theme's stripes value.
-        // Two tones — a pale set and a darker set offset by half a
-        // period — so the walls read as striped hills, not flat slabs.
-        var stripeA = themeVal('stripes');
-        if (stripeA > 0.02) {
-          ctx.lineCap = 'butt';
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(visL - 2, visT - 2);
-          ctx.lineTo(visL + visW + 2, visT - 2);
-          for (var cxx = VW + 10; cxx >= -6; cxx -= 7) ctx.lineTo(cxx, ceilY(S.camX + cxx));
-          ctx.closePath();
-          ctx.clip();
-          ctx.strokeStyle = css(themeColor('crest'), 0.14 * stripeA);
-          ctx.lineWidth = 13;
-          for (var st1 = -visH; st1 < visW + visH; st1 += 52) {
-            ctx.beginPath();
-            ctx.moveTo(visL + st1, visT - 2);
-            ctx.lineTo(visL + st1 + 110, visT + visH + 2);
-            ctx.stroke();
-          }
-          ctx.strokeStyle = css(mix(wallC, [10, 50, 20], 0.5), 0.12 * stripeA);
-          ctx.lineWidth = 8;
-          for (var st1b = -visH + 26; st1b < visW + visH; st1b += 52) {
-            ctx.beginPath();
-            ctx.moveTo(visL + st1b, visT - 2);
-            ctx.lineTo(visL + st1b + 110, visT + visH + 2);
-            ctx.stroke();
-          }
-          ctx.restore();
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(visL - 2, visT + visH + 2);
-          ctx.lineTo(visL + visW + 2, visT + visH + 2);
-          for (var fxx = VW + 10; fxx >= -6; fxx -= 7) ctx.lineTo(fxx, floorY(S.camX + fxx));
-          ctx.closePath();
-          ctx.clip();
-          ctx.strokeStyle = css(themeColor('crest'), 0.14 * stripeA);
-          ctx.lineWidth = 13;
-          for (var st2 = -visH; st2 < visW + visH; st2 += 52) {
-            ctx.beginPath();
-            ctx.moveTo(visL + st2, visT - 2);
-            ctx.lineTo(visL + st2 + 110, visT + visH + 2);
-            ctx.stroke();
-          }
-          ctx.strokeStyle = css(mix(wallC, [10, 50, 20], 0.5), 0.12 * stripeA);
-          ctx.lineWidth = 8;
-          for (var st2b = -visH + 26; st2b < visW + visH; st2b += 52) {
-            ctx.beginPath();
-            ctx.moveTo(visL + st2b, visT - 2);
-            ctx.lineTo(visL + st2b + 110, visT + visH + 2);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
 
         // soft shadow just inside the corridor along both deadly edges —
         // a depth cue that also makes the edge read at a glance
