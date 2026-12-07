@@ -39,7 +39,7 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. The socket never sits on or over a pin that is already stuck: it is always placed in a clear gap between pins, and if a pin lands too close to it, it moves to the nearest clear gap, so there is always a fair shot at it. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel are its sections, and a numbered badge on each arc shows how many pins are left to break that section — not just the total left for the whole boss. A badge showing a check mark means that section is already broken. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. When the last pin of a level sticks, it lands with a deeper stick sound and a soft chime, and the finished wheel holds for a beat while that sound rings out in full before the next level starts; hitting a stuck pin restarts at level 1. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every new run deals a completely fresh set of levels, so the same level number never plays the same way twice, and every level is dealt on a difficulty floor that climbs with its number — no level comes out empty for its depth. From one level to the next the wheel's pace is dealt fresh around a curve that climbs with the level number: some levels spin slow, some spin fast, though the pace never changes during a level. Now and then a level deals a big queue of pins, up around thirty to shoot, where the challenge is fitting them all in by placing them close together. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. The socket never sits on or over a pin that is already stuck: it is always placed in a clear gap between pins, and if a pin lands too close to it, it moves to the nearest clear gap, so there is always a fair shot at it. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel are its sections, and a numbered badge on each arc shows how many pins are left to break that section — not just the total left for the whole boss. A badge showing a check mark means that section is already broken. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
 
 <script>
 (function () {
@@ -61,8 +61,18 @@
     return Math.atan2(Math.sin(a - b), Math.cos(a - b));
   }
 
+  // ---------- Run seed: every run deals a fresh set of levels ----------
+  // All procedural generation below is seeded by BOTH the level
+  // number and this run seed. The run seed is rolled fresh when the
+  // page loads and again every time a run ends (a fail restarts at
+  // level 1), so level 1 — and every level after it — is a brand-new
+  // deal each run: different pin counts, speed, direction, theme and
+  // boss. Nothing about a level repeats from one run to the next.
+  var runSeed = (Math.random() * 4294967296) >>> 0;
+
   // ---------- Procedural themes: a generated WORLD for every level ----------
-  // A seeded RNG (mulberry32) keyed on the level number generates the
+  // A seeded RNG (mulberry32) keyed on the level number and the run
+  // seed generates the
   // whole scene. First it picks a palette MOOD — paper (soft light),
   // ink (deep dark, glowing), noir (near-black monochrome), vivid
   // (saturated colour, pale ink), mono (one hue throughout) or candy
@@ -73,8 +83,9 @@
   // dashed, halo, ticked, sun), the pin head shape (circle, square,
   // diamond, hexagon, triangle, star, donut), an accent colour used
   // for two-tone pattern details and an optional wheel rim, the
-  // pattern scale, the spoke weight and dash, and the typeface. The
-  // same level always generates the same world, and a level is never
+  // pattern scale, the spoke weight and dash, and the typeface.
+  // Within a run the same level always generates the same world,
+  // but a new run re-deals every level, and a level is never
   // dealt the same construction as the one before it. Boss levels
   // keep their generated backdrop and pin shapes but grow their own
   // spiked red wheel.
@@ -115,7 +126,7 @@
   ];
   function pickFrom(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
   function rawTheme(L) {
-    var rng = mulberry32((L * 2654435761) >>> 0);
+    var rng = mulberry32(((L * 2654435761) ^ runSeed) >>> 0);
     var arch = pickFrom(rng, ['paper', 'ink', 'vivid', 'mono', 'candy', 'noir']);
     var hue = Math.floor(rng() * 360);
     // Boss levels wear a red wheel — keep the backdrop off red so it reads.
@@ -256,24 +267,34 @@
     o.start(t); o.stop(t + dur + 0.05);
   }
   function sndShoot() { tone(300, 0.06, 'square', 0.10, 0, 520); }
-  // Pin landing: a weighty thunk, not a retro blip — a low sine body
-  // that drops 165→58 Hz (the mass of the pin seating), a short woody
-  // knock on top, and a tiny high-passed noise click for the contact
-  // transient. All synthesized, no samples.
+  // Pin landing: a weighty, satisfying thunk — a low sine body that
+  // drops 180→52 Hz (the mass of the pin seating), a short woody
+  // knock on top, a bright metallic ring off the pin head (the
+  // "ting" that makes a stick feel seated), and a tiny high-passed
+  // noise click for the contact transient. The FINAL pin of a level
+  // (final = true) hits harder, its ring rings out much longer, and
+  // a soft two-note chime lands just after it — so a finished level
+  // sounds finished. All synthesized, no samples.
   var noiseBuf = null;
-  function sndStick() {
+  function sndStick(final) {
     var ac = audio(); if (!ac) return;
     var t = ac.currentTime;
     var o = ac.createOscillator(), g = ac.createGain();
     o.type = 'sine';
-    o.frequency.setValueAtTime(165, t);
-    o.frequency.exponentialRampToValueAtTime(58, t + 0.09);
+    o.frequency.setValueAtTime(180, t);
+    o.frequency.exponentialRampToValueAtTime(52, t + 0.11);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.42, t + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+    g.gain.exponentialRampToValueAtTime(final ? 0.55 : 0.46, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (final ? 0.22 : 0.16));
     o.connect(g); g.connect(ac.destination);
-    o.start(t); o.stop(t + 0.16);
-    tone(430, 0.045, 'triangle', 0.18, 0, 190);
+    o.start(t); o.stop(t + (final ? 0.26 : 0.20));
+    tone(430, 0.05, 'triangle', 0.20, 0, 180);
+    tone(2093, final ? 0.34 : 0.09, 'sine', final ? 0.10 : 0.055);
+    tone(2960, final ? 0.22 : 0.06, 'sine', final ? 0.05 : 0.028, 0.004);
+    if (final) {
+      tone(784, 0.16, 'triangle', 0.10, 0.10);
+      tone(1175, 0.30, 'triangle', 0.09, 0.19);
+    }
     try {
       if (!noiseBuf) {
         var len = Math.floor(ac.sampleRate * 0.03);
@@ -283,14 +304,12 @@
       }
       var src = ac.createBufferSource(); src.buffer = noiseBuf;
       var hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
-      var ng = ac.createGain(); ng.gain.value = 0.22;
+      var ng = ac.createGain(); ng.gain.value = final ? 0.26 : 0.22;
       src.connect(hp); hp.connect(ng); ng.connect(ac.destination);
       src.start(t);
     } catch (e) {}
   }
   function sndFail()  { tone(220, 0.28, 'sawtooth', 0.16, 0, 70); }
-  // Level clear is the only changed sound: one minimal, short, quiet tick.
-  function sndClear() { tone(880, 0.03, 'sine', 0.05); }
   // Boss phase / layer change: a low thud so the escalation is heard coming.
   function sndPhase() { tone(110, 0.16, 'triangle', 0.26, 0, 55); tone(660, 0.05, 'square', 0.06, 0.02); }
   // Socket hit on the hole boss: a deep seat-thud with a bright ring on
@@ -299,8 +318,9 @@
 
   // ---------- Boss roster ----------
   // Every 5th level is a boss, and the boss is dealt from a roster of
-  // four, seeded by boss number and never the same type twice in a
-  // row — so every boss battle is a different fight:
+  // four, seeded by boss number and the run seed and never the same
+  // type twice in a row — so every boss battle is a different fight,
+  // and a new run can deal a different boss than the last one did:
   //   phases  — the three-phase wheel: each phase flips the spin,
   //             steps the speed up and makes stuck pins drift.
   //   hole    — a glowing socket circles the wheel; land pins IN the
@@ -317,7 +337,7 @@
   function bossTypeFor(L) {
     var idx = Math.floor(L / 5), prev = null, chosen = null;
     for (var b = 1; b <= idx; b++) {
-      var r = mulberry32((b * 7919 + 13) >>> 0);
+      var r = mulberry32(((b * 7919 + 13) ^ runSeed) >>> 0);
       var opts = [];
       for (var i = 0; i < BOSS_TYPES.length; i++) if (BOSS_TYPES[i] !== prev) opts.push(BOSS_TYPES[i]);
       chosen = opts[Math.floor(r() * opts.length)];
@@ -331,23 +351,47 @@
     var boss = (L % 5 === 0); // every 5th level is a boss wheel
 
     // Procedurally generated layout: a seeded RNG keyed on the level
-    // number deals the pin counts, the speed and the direction — the
-    // hand-set level table is gone. Counts grow slowly with depth
-    // (roughly one extra pin every three levels, so crowding never
-    // spikes) and the speed keeps the flattened curve — about
-    // 2-3 deg/s a level early on, a mild bend later, a low ceiling —
-    // with a small generated wobble, so a run climbs into the teens
+    // number and the run seed deals the pin counts, the speed and
+    // the direction — the hand-set level table is gone. Counts grow
+    // slowly with depth (roughly one extra pin every three levels,
+    // so crowding never spikes) and the depth curve — about 2-3
+    // deg/s a level early on, a mild bend later, a low ceiling —
+    // sets the level's CENTRE pace, so a run climbs into the teens
     // and twenties before the wheel gets genuinely wild, and no
     // level is dealt the level before's recipe.
+    // Around that centre, each level's actual pace is dealt fresh:
+    // a tempo roll swings the wheel well under or well over the
+    // curve, so one level can spin slow and the next fast instead of
+    // every level just creeping a touch faster than the last. The
+    // pace is still set once per level and never changes during it.
+    // And now and then the deal is a CROWD level: a big queue of
+    // pins, up around thirty to place, where the fight is fitting
+    // them all in by placing them close together.
+    // The random rolls only ever ADD to a level, never subtract:
+    // every count sits on a floor that climbs with the level number,
+    // so no level can come out a freebie — an early level is a fair
+    // fight for its depth, never an empty wheel.
     function genLayout(n) {
-      var r = mulberry32((n * 40503 + 12345) >>> 0); // its own stream, separate from the theme's
-      var ts = 6 + Math.floor((n - 1) * 0.35) + (n > 1 ? Math.floor(r() * 3) - 1 : 0);
-      var pr = Math.floor((n - 1) * 0.32) + (n > 2 ? Math.floor(r() * 3) - 1 : 0);
+      var r = mulberry32(((n * 40503 + 12345) ^ runSeed) >>> 0); // its own stream, separate from the theme's
+      var ts = 6 + Math.floor((n - 1) * 0.35) + (n > 1 ? Math.floor(r() * 3) : 0);
+      var pr = Math.floor((n - 1) * 0.32) + (n > 2 ? Math.floor(r() * 2) : 0);
       var base;
       if (n <= 20) base = 40 + (n - 1) * 2.35;
       else if (n <= 30) base = 84.6 + (n - 20) * 3;
       else base = Math.min(114.6 + (n - 30) * 4, 175);
-      var sp = base + (n > 1 ? r() * 6 - 3 : 0);
+      var sp = base + (n > 1 ? r() * 4 - 1 : 0); // at most 1 deg/s under the curve, up to 3 over it
+      if (n > 1) {
+        // Tempo roll: this level's pace swings around the depth
+        // curve — roughly a third of levels spin slow, a third sit
+        // near the curve, a third spin fast. A gentle floor keeps
+        // even the slowest deal turning, and the hard cap in
+        // currentSpeed keeps the fastest deal short of a blur.
+        var tempo = r();
+        if (tempo < 0.32) sp *= 0.55 + r() * 0.25;      // slow spin: 0.55–0.80x the curve
+        else if (tempo < 0.68) sp *= 0.88 + r() * 0.27; // near the curve: 0.88–1.15x
+        else sp *= 1.30 + r() * 0.45;                   // fast spin: 1.30–1.75x the curve
+        if (sp < 26) sp = 26;
+      }
       var dr = r() < 0.5 ? 1 : -1;
       if (n % 5 === 0) {
         // Boss battle: a bigger wheel already packed with pins, and
@@ -356,33 +400,73 @@
         ts = Math.min(ts + 4, 18);
         sp *= 1.15; // boss wheels spin faster — and then their mechanics bite
       }
+      if (sp > 235) sp = 235; // dealt pace stays under the runtime hard cap, boss phase steps aside
       if (ts > 18) ts = 18;
       if (ts < 5) ts = 5;
       if (pr < 0) pr = 0;
       if (n % 5 !== 0 && pr > 10) pr = 10;
-      return { toShoot: ts, pre: pr, speed: sp, dir: dr };
+      // Difficulty floor on the whole deal: pins already on the
+      // wheel plus pins still to land never total less than a
+      // minimum that climbs with depth — topped up into the queue
+      // first, then into pre-placed pins, always inside the caps
+      // above — so no level pairs a thin queue with an empty wheel.
+      var minTotal = Math.min(8 + Math.floor((n - 1) * 0.55), 22);
+      while (pr + ts < minTotal && ts < 18) ts++;
+      while (pr + ts < minTotal && pr < 10) pr++;
+      // Crowd levels (normal levels only, never level 1 or 2):
+      // about one deal in five swaps the recipe for a big queue —
+      // 26–30 pins in total, almost all of them still to shoot, so
+      // the fight is squeezing them all onto the wheel by placing
+      // them close together. The total is capped at what can
+      // physically fit around this wheel at this depth's judging
+      // tightness (minimum pin spacing, with margin to spare), so
+      // a crowd level is always hard, never impossible.
+      var crowd = false;
+      if (n % 5 !== 0 && n >= 3 && r() < 0.2) {
+        crowd = true;
+        var total = 26 + Math.floor(r() * 5); // 26–30 pins in total
+        var csFit = 1 + Math.min(Math.max(n - 10, 0) * 0.005, 0.10);
+        var minArc = 2 * Math.asin(Math.min(1, (2 * HEAD_R * 0.94 * csFit) / (2 * (56 + PIN_LEN))));
+        var fitMax = Math.floor((Math.PI * 2) / minArc) - 2;
+        if (total > fitMax) total = fitMax;
+        pr = Math.floor(r() * 4); // 0–3 already stuck — the crowd is the player's to place
+        ts = total - pr;
+      }
+      return { toShoot: ts, pre: pr, speed: sp, dir: dr, crowd: crowd };
     }
     var lay = genLayout(L);
     if (L > 1) {
       // never deal the same recipe twice in a row
       var prevLay = genLayout(L - 1);
-      if (lay.toShoot === prevLay.toShoot && lay.pre === prevLay.pre && lay.dir === prevLay.dir) lay.dir = -lay.dir;
+      if (lay.toShoot === prevLay.toShoot && lay.pre === prevLay.pre && lay.dir === prevLay.dir && lay.crowd === prevLay.crowd) lay.dir = -lay.dir;
     }
     var toShoot = lay.toShoot, pre = lay.pre, speedDeg = lay.speed, dir = lay.dir;
+    var crowdLevel = !!lay.crowd;
     var bossType = boss ? bossTypeFor(L) : null;
     if (boss) {
       // each roster type tunes its own fight
       if (bossType === 'hole') { pre = 6; toShoot = 9; }        // 9 pins, 3 must find the socket
       else if (bossType === 'layers') { pre = 5; toShoot = L === 5 ? 9 : 12; } // pins per layer: 3 on the first boss, 4 after
       else if (bossType === 'counter') { pre = 10; }             // half of them orbit backwards
+      // The difficulty floor applies to bosses too: the roster
+      // overrides above reset the counts to fixed values, which at
+      // deeper bosses would deal a fight far below the level's
+      // depth — so top the total back up to the same depth-scaled
+      // minimum normal levels get (pins already stuck + pins still
+      // to shoot), into the queue first, then into pre-placed pins.
+      var bossMinTotal = Math.min(8 + Math.floor((L - 1) * 0.55), 22);
+      while (pre + toShoot < bossMinTotal && toShoot < 18) toShoot++;
+      while (pre + toShoot < bossMinTotal && pre < 14) pre++;
+      while (pre + toShoot < bossMinTotal) toShoot++;
     }
     // The FIRST boss (level 5) is a fair introduction, not a wall:
     // its wheel turns noticeably slower than the boss recipe deals.
     // Later bosses keep the full recipe and stay hard.
     if (L === 5) speedDeg *= 0.8;
     // keep the wheel physically fittable (the boss wheel is bigger,
-    // so more pins fit around it)
-    var cap = boss ? 30 : 23;
+    // so more pins fit around it; a crowd level's total was already
+    // fit-checked when it was dealt, so it keeps the wider cap)
+    var cap = boss ? 30 : (crowdLevel ? 30 : 23);
     while (pre + toShoot > cap && toShoot > 8) toShoot--;
     while (pre + toShoot > cap && pre > 0) pre--;
     // Steady speed for the whole level — no breathing, no mid-level
@@ -601,7 +685,7 @@
     pendingPhase = 0;
     holeFlipPending = false;
     phaseLen = Math.max(1, Math.ceil(cfg.toShoot / 3));
-    var seedBase = (L * 97531 + 7) >>> 0;
+    var seedBase = ((L * 97531 + 7) ^ runSeed) >>> 0;
     if (isBoss && bossType === 'counter') {
       // Half the pre-placed pins are welded to the wheel; the other
       // half are blockers on their own backwards orbit.
@@ -629,6 +713,8 @@
     for (var n = cfg.toShoot; n >= 1; n--) queue.push(n);
     flies = [];
     stuck = 0;
+    clearPending = false;
+    clearTimer = 0;
     state = 'playing';
     refreshBestLabels();
   }
@@ -730,28 +816,48 @@
   // joined by a second one.
   function shoot() {
     // shooting is held during a flip wind-up, so a reversal can
-    // never catch a pin in the air
-    if (queue.length === 0 || flies.length > 0 || windUp > 0) return;
+    // never catch a pin in the air — and during the level-clear
+    // hold, while the last pin's sound rings out
+    if (queue.length === 0 || flies.length > 0 || windUp > 0 || clearPending) return;
     var num = queue.shift();
     flies.push({ t: 0, dur: FLY_TIME, num: num, fromY: QUEUE_TOP });
     sndShoot();
   }
 
   // Death: straight back to level 1, instantly — no fail state, no
-  // waiting. The red flash and shake are set after the reset so they
-  // play over the fresh level 1.
+  // waiting. The new run rolls a fresh run seed first, so the levels
+  // it deals are a brand-new set, never a replay of the run that
+  // just ended. The red flash and shake are set after the reset so
+  // they play over the fresh level 1.
   function failRun() {
     sndFail();
+    runSeed = (Math.random() * 4294967296) >>> 0;
     setupLevel(1);
     shake = 14;
     flashRed = 1;
   }
 
-  function clearLevel() {
-    // Level clear: no particles, no fanfare — the next level just
-    // starts in this same frame, clean and immediate.
+  // ---------- Level clear: let the last pin's sound ring out ----------
+  // The final pin used to be swallowed: the level switched in the
+  // same frame it landed, so its stick sound was cut off — usually
+  // it never played at all. Now landing the last pin plays the full
+  // final stick sound (see sndStick(true)) and the finished wheel
+  // HOLDS on screen for CLEAR_HOLD seconds — still spinning, a ring
+  // pulsing out from it — while that sound rings out in full. Only
+  // when the hold ends does the next level start. Shooting is held
+  // for the whole beat.
+  var CLEAR_HOLD = 0.9; // seconds the finished wheel stays up
+  var clearPending = false;
+  var clearTimer = 0;
+  function beginClear() {
     if (level > best) { best = level; saveBest(); }
-    sndClear();
+    clearPending = true;
+    clearTimer = CLEAR_HOLD;
+    shake = Math.max(shake, 5);
+  }
+  function finishClear() {
+    clearPending = false;
+    clearTimer = 0;
     setupLevel(level + 1);
   }
 
@@ -763,7 +869,7 @@
     wheelR = curLayerR[bossPhase];
     orbitR = wheelR + PIN_LEN;
     pins = [];
-    spawnPre(curLayerPre[bossPhase], (level * 131 + bossPhase * 17 + 5) >>> 0, false);
+    spawnPre(curLayerPre[bossPhase], ((level * 131 + bossPhase * 17 + 5) ^ runSeed) >>> 0, false);
     layerStuck = 0;
     bossFlash = 1;
     shake = Math.max(shake, 8);
@@ -797,7 +903,7 @@
       holeHits++;
       bossFlash = 1;
       shake = Math.max(shake, 7);
-      if (holeHits >= holeNeed) { clearLevel(); return; }
+      if (holeHits >= holeNeed) { sndStick(true); beginClear(); return; }
       sndHole();
       // This hit arms the last layer, whose wheel turns the other
       // way — but not yet: the flip waits out a wind-up beat first.
@@ -823,9 +929,12 @@
 
     if (queue.length === 0 && flies.length === 0) {
       // Out of pins. On the hole boss that means the socket survived
-      // — a loss, same as a collision. Everywhere else it's a clear.
+      // — a loss, same as a collision. Everywhere else it's a clear:
+      // the last pin plays its full final stick sound and the
+      // finished wheel holds until the sound has rung out.
       if (isBoss && bossType === 'hole') { failRun(); return; }
-      clearLevel();
+      sndStick(true);
+      beginClear();
       return;
     }
 
@@ -1464,6 +1573,19 @@
         ctx.fillText('L E V E L', CX, CY + 24);
       }
 
+      // level-clear hold: a ring pulses out from the finished wheel
+      // while the last pin's sound rings out
+      if (clearPending) {
+        var cp = 1 - clearTimer / CLEAR_HOLD;
+        ctx.beginPath();
+        ctx.arc(CX, CY, wheelR + 12 + cp * 34, 0, Math.PI * 2);
+        ctx.strokeStyle = theme.accent;
+        ctx.globalAlpha = 0.55 * (1 - cp);
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
       // the flying pin — at most one is ever in the air at a time
       for (var fi = 0; fi < flies.length; fi++) {
         var fl = flies[fi];
@@ -1523,6 +1645,13 @@
     if (shake > 0) shake = Math.max(0, shake - dt * 30);
     if (flashRed > 0) flashRed = Math.max(0, flashRed - dt * 1.6);
     if (bossFlash > 0) bossFlash = Math.max(0, bossFlash - dt * 1.8);
+    // level-clear hold: the finished wheel stays up while the last
+    // pin's sound rings out in full; the next level starts as the
+    // hold ends
+    if (clearPending) {
+      clearTimer -= dt;
+      if (clearTimer <= 0) finishClear();
+    }
 
     draw();
     requestAnimationFrame(frame);
