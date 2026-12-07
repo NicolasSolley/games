@@ -601,15 +601,18 @@
       // every run and every few seconds within a run.
       //
       // Density RAMPS with run time (see makeProceduralSection):
-      // sections start sparse (~18-34% filled) and build to the
-      // full dense field (~48-60% of cells filled) over ~90
-      // seconds — Nick found the sparse field too easy, but the
-      // fuller map dumped in at full density from the first frame
-      // made the opening unplayable. At full density overlapping
-      // clusters merge into chunky procedural masses with the
-      // tunnel and holes carved through them, so a screen holds
-      // roughly double the old tile count and clearing real space
-      // takes sustained, aimed fire. It is still NOT a solid wall:
+      // sections start fairly full (~30-45% filled) and build to
+      // the packed field (~58-70% of cells filled) over ~60
+      // seconds — Nick found the sparse field far too easy (he was
+      // clearing the whole map faster than blocks could arrive),
+      // but the fuller map dumped in at full density from the
+      // first frame made the opening unplayable, so the density
+      // still arrives over time, just much faster and much higher
+      // than before. At full density overlapping clusters merge
+      // into chunky procedural masses with the tunnel and holes
+      // carved through them, so a screen holds far more tiles
+      // than the old sparse field and clearing real space takes
+      // sustained, aimed fire. It is still NOT a solid wall:
       // the tunnel, entry/exit, and pocket holes below are carved
       // AFTER the fill, so there is always a way in. Breathing
       // rows between sections are now occasional, not routine.
@@ -647,13 +650,14 @@
 
       function makeProceduralSection(opts) {
         opts = opts || {};
-        // Density ramp: a run opens SPARSE and gets denser the
-        // longer it lasts. rampT runs 0 at the start to 1 after
-        // ~90 seconds; cluster count, the density floor, and the
-        // density cap all ride it, so the fuller map arrives over
-        // time instead of being dumped on the player at 0:00.
-        // Callers (the opening seed) can pin exact values via opts.
-        var rampT = Math.max(0, Math.min(1, (G.elapsed || 0) / 90));
+        // Density ramp: a run opens fairly full and gets denser
+        // the longer it lasts. rampT runs 0 at the start to 1
+        // after ~60 seconds; cluster count, the density floor,
+        // and the density cap all ride it, so the packed map
+        // arrives quickly without being dumped on the player at
+        // 0:00. Callers (the opening seed) can pin exact values
+        // via opts.
+        var rampT = Math.max(0, Math.min(1, (G.elapsed || 0) / 60));
         var rows = opts.rows || (7 + Math.floor(Math.random() * 3)); // 7-9 rows
         var grid = [];
         var r, c;
@@ -683,7 +687,7 @@
           [[0, 0], [1, 0], [1, 1], [1, 2]]
         ];
         var nClusters = opts.clusters != null ? opts.clusters
-          : Math.round(6 + 7 * rampT) + Math.floor(Math.random() * 3); // ~6-8 early → ~13-15 late
+          : Math.round(10 + 9 * rampT) + Math.floor(Math.random() * 3); // ~10-12 early → ~19-21 late
         for (var ci = 0; ci < nClusters; ci++) {
           var shape = shapes[Math.floor(Math.random() * shapes.length)];
           var br = Math.floor(Math.random() * rows);
@@ -753,7 +757,7 @@
         grid[0][exitC] = ".";
         grid[0][exitC + 1] = ".";
         // Density cap: if clusters + rings filled too much, thin
-        // random tiles back out to at most ~60% filled — dense,
+        // random tiles back out to at most ~70% filled — packed,
         // but the carved tunnel/holes/entry keep it from ever
         // reading as a solid wall.
         function countFilled() {
@@ -762,16 +766,16 @@
           return n;
         }
         var total = rows * COLS;
-        var capFrac = opts.cap != null ? opts.cap : 0.34 + 0.26 * rampT; // 0.34 early → 0.60 late
-        var floorFrac = opts.floor != null ? opts.floor : 0.18 + 0.30 * rampT; // 0.18 early → 0.48 late
+        var capFrac = opts.cap != null ? opts.cap : 0.45 + 0.25 * rampT; // 0.45 early → 0.70 late
+        var floorFrac = opts.floor != null ? opts.floor : 0.30 + 0.28 * rampT; // 0.30 early → 0.58 late
         var guard = 0;
         while (countFilled() / total > capFrac && guard < 200) {
           guard++;
           var tr = Math.floor(Math.random() * rows), tcc = Math.floor(Math.random() * COLS);
           if (grid[tr][tcc] === "#") grid[tr][tcc] = ".";
         }
-        // Density floor: a section that came out under ~48% filled
-        // gets whole clusters added back until it clears the floor,
+        // Density floor: a section that came out under the floor
+        // gets whole clusters added back until it clears it,
         // so no section drifts down half-empty any more.
         var fguard = 0;
         while (countFilled() / total < floorFrac && fguard < 60) {
@@ -816,11 +820,11 @@
       // Every section is generated fresh — attachMask/edge are kept
       // only so the existing spawner calls still work; nothing is
       // attached, welded, or repeated any more. Breathing rows of
-      // pure open space are mixed in between sections.
+      // pure open space are now rare — the field should stay full.
       function makeSection(attachMask, edge, opts) {
         var rows = makeProceduralSection(opts);
-        if (Math.random() < 0.3) rows.unshift("..........");
-        if (Math.random() < 0.18) rows.push("..........");
+        if (Math.random() < 0.12) rows.unshift("..........");
+        if (Math.random() < 0.07) rows.push("..........");
         return rows;
       }
 
@@ -898,17 +902,19 @@
         }
       }
 
-      // Seed the field HIGH and SPARSE: one short, light section
-      // at the very top of the screen, with at least six rows of
-      // clear air between its lowest block and the string — real
-      // time to aim and shoot before anything gets close. Extra
-      // early sections stack underneath only while they still fit
-      // fully above that safe line (tall screens get a slightly
-      // fuller top field; short screens just get the one section).
-      // Density then ramps in over time — the sections streamed in
-      // during play ride the elapsed-time ramp in
-      // makeProceduralSection, so the fuller map builds up over
-      // the first ~90 seconds instead of starting at full density.
+      // Seed the field HIGH: one section at the very top of the
+      // screen — fuller than the old sparse seed, but still with
+      // at least six rows of clear air between its lowest block
+      // and the string, so there is real time to aim and shoot
+      // before anything gets close and a run can never open with
+      // blocks at the bottom. Extra early sections stack
+      // underneath only while they still fit fully above that
+      // safe line (tall screens get a fuller top field; short
+      // screens just get the one section). Density then ramps in
+      // over time — the sections streamed in during play ride the
+      // elapsed-time ramp in makeProceduralSection, so the packed
+      // map builds up over the first ~60 seconds instead of
+      // starting at full density.
       function initField() {
         G.blocks.length = 0;
         G.patRows = null;
@@ -920,10 +926,10 @@
         // the safe line instead of being culled down to nothing.
         var y = Math.max(0, Math.min(topY() - step, safeBottom - step * 6));
         var placed = placeSection(y, null, {
-          rows: 5 + Math.floor(Math.random() * 2), // 5-6 rows
-          clusters: 5 + Math.floor(Math.random() * 2), // 5-6 clusters: sparse
-          cap: 0.30,
-          floor: 0.12
+          rows: 6 + Math.floor(Math.random() * 2), // 6-7 rows
+          clusters: 9 + Math.floor(Math.random() * 2), // 9-10 clusters: a real field from the first frame
+          cap: 0.44,
+          floor: 0.26
         });
         var topMask = placed.topMask;
         y = placed.nextY;
@@ -944,19 +950,19 @@
       // run lasts — no wave breaks, it just keeps creeping faster until a
       // block reaches the string.
       function descendSpeed() {
-        // Descent starts SLOW — the opening of a run should feel
-        // relaxed, not rushed — and gets steadily faster the longer
-        // the run lasts, but it is CAPPED so it never turns insane:
-        // an easing ramp that climbs from ~13 px/s toward a hard
-        // ceiling of 60 px/s. The climb is deliberately spread out
-        // (13 → ~24 by 0:30, ~33 by 1:00, ~45 by 2:00, ~53 by 3:30)
-        // and then levels off, so the early game breathes and a long
-        // run still ends up tense but fair.
+        // Descent is brisk from the start — the old crawl let a
+        // decent player clear the whole map faster than blocks
+        // could arrive — and it keeps getting faster the longer
+        // the run lasts, but it is CAPPED so it never turns
+        // insane: an easing ramp that climbs from ~21 px/s toward
+        // a hard ceiling of 92 px/s (21 → ~41 by 0:30, ~56 by
+        // 1:00, ~74 by 2:00, ~83 by 3:30), then levels off, so a
+        // long run ends up tense but fair.
         // Spam punishment multiplies this base ramp: at full spam
         // the blocks come down at 2.5x the speed they otherwise
         // would at this point in the run — harder, but the base
         // ceiling keeps it survivable rather than instant death.
-        var base = 13 + 47 * (1 - Math.exp(-G.elapsed / 110));
+        var base = 21 + 71 * (1 - Math.exp(-G.elapsed / 95));
         // While the string is snapped and restringing, the descent
         // multiplier is pinned at the max — the lockout hurts.
         var mult = G.restringT > 0 ? SPAM_MAX_MULT : (G.spamMult || 1);
