@@ -141,7 +141,7 @@
       inset 0 -8px 16px rgba(0,0,0,0.35),
       inset 0 6px 12px rgba(255,255,255,0.28);
     animation: btnBreathe 3.2s ease-in-out infinite;
-    transition: transform 0.08s ease, opacity 0.5s ease, filter 0.5s ease;
+    transition: transform 0.08s ease, opacity 0.5s ease, filter 0.5s ease, box-shadow 0.15s ease;
   }
   /* Dimmed while Mothership is deciding: the button NEVER disappears —
      it just grays out in place and fades back to red when the verdict
@@ -158,9 +158,25 @@
     box-shadow: 0 0 0 0 rgba(255, 45, 45, 0.45);
     animation: btnRing 3.2s ease-out infinite;
   }
-  @keyframes btnBreathe { 0%,100% { box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 34px rgba(255,30,30,0.28), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} 50% { box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 58px rgba(255,30,30,0.5), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} }
-  @keyframes btnRing { 0% { box-shadow: 0 0 0 0 rgba(255,45,45,0.4);} 70% { box-shadow: 0 0 0 22px rgba(255,45,45,0);} 100% { box-shadow: 0 0 0 22px rgba(255,45,45,0);} }
-  #redBtn:active { transform: translate(-50%, -50%) scale(0.93); animation: none; }
+  /* Idle invite: the button gently breathes — glow swells and it
+     grows a touch — so the eye lands on it, the centerpiece. The
+     scale is inside the keyframes (with the centering translate)
+     so it never fights the base transform. */
+  @keyframes btnBreathe { 0%,100% { transform: translate(-50%,-50%) scale(1); box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 30px rgba(255,30,30,0.28), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} 50% { transform: translate(-50%,-50%) scale(1.025); box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 72px rgba(255,30,30,0.55), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} }
+  @keyframes btnRing { 0% { box-shadow: 0 0 0 0 rgba(255,45,45,0.45);} 70% { box-shadow: 0 0 0 26px rgba(255,45,45,0);} 100% { box-shadow: 0 0 0 26px rgba(255,45,45,0);} }
+  /* Press: sinks in AND flares — a bright glow answers the tap
+     (animation is off while pressed, so the full stack is restated
+     here with the glow turned up). */
+  #redBtn:active {
+    transform: translate(-50%, -50%) scale(0.92); animation: none;
+    box-shadow:
+      0 6px 18px rgba(0,0,0,0.65),
+      0 0 0 7px #1c0505,
+      0 0 0 9px #3a0a0a,
+      0 0 80px rgba(255,45,45,0.6),
+      inset 0 -8px 16px rgba(0,0,0,0.35),
+      inset 0 6px 12px rgba(255,255,255,0.35);
+  }
   #btnCaption {
     position: absolute; left: 0; right: 0; top: calc(50% + 84px); text-align: center;
     font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #8a8a98; font-weight: 600;
@@ -252,7 +268,7 @@
      alone on a row can never stretch wide/tall and look massive.
      14.5px text, 68px tall: the box holds up to 3 lines
      (3 x 14.5 x 1.25 = 54.4px in a 56px content box), and every one
-     of the 150 examples fits in at most 3 lines at 375px and 430px
+     of the 300 examples fits in at most 3 lines at 375px and 430px
      viewports, so there is no ellipsis cut anywhere; the full
      proposal still fills the input on tap. Scoped to #chips so the
      More button (also .chip, in #moreRow) is untouched. */
@@ -570,7 +586,157 @@
     'Give every citizen a monthly transit pass',
     'Tax billionaires like teachers',
     'Ban stock buybacks',
-    'Move Election Day to a Saturday'
+    'Move Election Day to a Saturday',
+    'Make elevators play the national anthem',
+    'Ban wet socks forever',
+    'Make all socks match by law',
+    'Outlaw squeaky shopping carts',
+    'Make the weekend start on Thursday',
+    'Ban homework on weekends',
+    'Give every office a nap pod',
+    'Make lunch breaks two hours long',
+    'Ban the snooze button on Mondays',
+    'Outlaw sand in shoes',
+    'Make umbrellas free on rainy days',
+    'Ban pop quizzes',
+    'Make every day a snow day',
+    'Outlaw running out of snacks',
+    'Make beds make themselves',
+    'Cancel Mondays permanently',
+    'Make pizza the official food of Fridays',
+    'Outlaw lukewarm coffee',
+    'Give everyone a personal theme song',
+    'Make all chairs recliners',
+    'Ban alarm clocks',
+    'Make it illegal to skip dessert',
+    'Outlaw itchy sweaters',
+    'Naps are a human right',
+    'Ban all meetings on Fridays',
+    'Make all desserts tax-free',
+    'Outlaw cold pizza',
+    'Make every month have a holiday',
+    'Ban the word \"moist\"',
+    'Give ducks the right of way',
+    'Make all printers print money',
+    'Outlaw tangled earbuds',
+    'Make walking the official sport',
+    'Ban squeaky floorboards',
+    'Make every parking spot the good one',
+    'Outlaw pants on Fridays',
+    'Make brunch a legal meal',
+    'Ban waiting in line',
+    'Give every kid a pet dinosaur',
+    'Make the floor lava on Fridays',
+    'Replace the moon with a disco ball',
+    'Make gravity optional on Tuesdays',
+    'Ban the sun on weekends',
+    'Give the ocean a lifeguard',
+    'Make time travel illegal before it exists',
+    'Outlaw Tuesdays',
+    'Declare war on Tuesdays',
+    'Make clouds rain lemonade',
+    'Ban gravity on the first of the month',
+    'Give Mars a second moon',
+    'Make the Earth spin backwards on Sundays',
+    'Outlaw mirrors',
+    'Replace rain with confetti',
+    'Make all birds sing in harmony',
+    'Ban the number 7',
+    'Give the sun a day off',
+    'Make winter last one day',
+    'Declare the ocean a swimming pool',
+    'Outlaw shadows',
+    'Make the stars closer',
+    'Ban Tuesdays, Wednesdays and Thursdays',
+    'Replace the president with a retriever',
+    'Give the moon Wi-Fi',
+    'Make everyone speak in rhymes on Fridays',
+    'Ban the word \"actually\"',
+    'Turn the moon into a giant mirror',
+    'Outlaw leftovers',
+    'Make pigeons deliver all mail',
+    'Declare gravity a suggestion',
+    'Make all cats wear tiny crowns',
+    'Give every tree a name',
+    'Make the sky purple on weekends',
+    'Outlaw the alphabet on Sundays',
+    'Replace the ocean with soup',
+    'Make Tuesdays not exist',
+    'Make Congress take a math test',
+    'Ban lobbyists from the cafeteria',
+    'Make politicians fact-check themselves',
+    'Give Congress a bedtime',
+    'Make every bill rhyme',
+    'Ban campaign ads after 9pm',
+    'Make the president do their own laundry',
+    'Require politicians to wear name tags',
+    'Make voting a national sport',
+    'Fine politicians $1 per \"folks\"',
+    'Make Congress pull an all-nighter',
+    'Give every voter a free pizza',
+    'Ban gerrymandering forever',
+    'Make term limits apply to everyone',
+    'Require a pop quiz before every vote',
+    'Make the State of the Union a rap battle',
+    'Ban filibusters entirely',
+    'Give the Supreme Court a group chat',
+    'Make lobbyists wear clown shoes',
+    'Require Congress to answer emails in a day',
+    'Ban political ads during dinner',
+    'Turn Election Day into a festival',
+    'Give every citizen a veto, once a year',
+    'Make all campaign promises legally binding',
+    'Ban the phrase \"thoughts and prayers\"',
+    'Require debates to include a fact-checker',
+    'Politicians must live on minimum wage',
+    'Give the people a direct vote on everything',
+    'Make Congress meet in a school gym',
+    'Ban dark money in politics',
+    'Make every law expire after 10 years',
+    'Require a public vote on every war',
+    'Give mayors a monthly report card',
+    'Make the budget fit on a napkin',
+    'Ban insider trading for real this time',
+    'Paid sick leave for every worker',
+    'Give every child free school meals',
+    'Make clean air a legal right',
+    'Ban child labor worldwide',
+    'Give every worker a living wage',
+    'Make college free for everyone',
+    'Protect whistleblowers by law',
+    'Make mental health days legal',
+    'Ban conversion therapy everywhere',
+    'Give renters the right to repairs',
+    'Make public transit free for students',
+    'Require paid overtime after 8 hours',
+    'Make clean water free in every city',
+    'Ban single-use plastics',
+    'Give every family affordable housing',
+    'Make childcare free for all parents',
+    'Protect the right to vote forever',
+    'Make food deserts illegal',
+    'Give every school a real library',
+    'Ban unpaid internships',
+    'Make insulin free for everyone',
+    'Give workers a four-day week by law',
+    'Make parental leave a full year',
+    'Protect abortion rights everywhere',
+    'Ban book bans in schools',
+    'Make prisons focus on rehabilitation',
+    'Give every town a free clinic',
+    'Make solar panels free for homeowners',
+    'Ban discrimination in hiring',
+    'Make voting by mail available to all',
+    'Outlaw the apocalypse',
+    'Ban the end of the world',
+    'Make doomsday a public holiday',
+    'Give the asteroid a parking ticket',
+    'Declare the sun too hot to handle',
+    'Make the robots ask permission first',
+    'Ban all doomsday predictions',
+    'Turn the meteor into a tourist attraction',
+    'Make the AI overlords pay taxes',
+    'Outlaw the zombie apocalypse'
   ];
 
   /* ---------- the verdict: generated on the spot, never hardcoded ---------- */
@@ -1118,7 +1284,13 @@
   var chipTimer = null;
   function showChips() {
     chipsEl.innerHTML = '';
-    var pool = EXAMPLES.slice();
+    // Never recommend an example the user already asked: filter the
+    // pool against the live record log with the same duplicate check
+    // that blocks re-asking (exact match or >=0.8 meaningful-word
+    // overlap). If fewer than 4 fresh ones remain, show only the
+    // fresh ones — never fall back to a duplicate. Clearing the
+    // records resets this naturally, since findDuplicate reads log.
+    var pool = EXAMPLES.filter(function (s) { return !findDuplicate(s); });
     for (var i = pool.length - 1; i > 0; i--) {
       var j = Math.floor(Math.random() * (i + 1));
       var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
