@@ -661,7 +661,14 @@
             // good play genuinely feels faster. The 2442 base is
             // still the ported haqu/tiny-wings constant.
             var flowMul = 1 + 0.10 * Math.min(5, S.combo);
-            S.speed += 2442 * flowMul * slope / (1 + slope * slope) * dt;
+            // Downhill holds are FASTER (Nick, Dec 7): skating down
+            // a slope should feel powerful — the dive drive is 3200
+            // going down, 2442 going up, so holding down a face
+            // builds speed noticeably quicker. Uphill behaviour is
+            // unchanged (the wave catches grinders); only the
+            // downhill fun is boosted.
+            var diveA = slope > 0 ? 3200 : 2442;
+            S.speed += diveA * flowMul * slope / (1 + slope * slope) * dt;
             // Missed-landing mercy (Nick): while held, the ball
             // ALWAYS keeps creeping slowly forward — the slope drag
             // above can slow the creep but never cancel it, so a bad
@@ -674,16 +681,17 @@
             S.speed -= (35 + S.speed * 0.5) * dt;
             if (S.speed < 6) S.speed = 0;
             // Post-landing grace (Nick, Dec 7): for a few seconds
-            // after any touchdown the ball keeps rolling forward on
-            // its own, so landing on an uphill can never strand it.
-            // The grace just keeps the ball rolling — the chasing
-            // wave is the only thing that can end the run.
+            // after any touchdown the ball keeps rolling forward at
+            // a good clip (150 px/s) on its own, so the flow never
+            // dies on touchdown and an uphill landing can never
+            // strand it. The chasing wave is the only thing that
+            // can end the run.
             if (S.graceT > 0) {
               S.graceT -= dt;
-              if (S.speed < 60) S.speed = 60;
+              if (S.speed < 150) S.speed = 150;
             }
           }
-          S.speed = Math.max(0, Math.min(1200, S.speed));
+          S.speed = Math.max(0, Math.min(1350, S.speed));
           S.camX += S.speed * dt;
           wx = S.camX + BALL_X;
           gy = groundY(wx);
@@ -822,12 +830,21 @@
         // water rolls in from behind and never stops — go fast and
         // you pull away, dawdle and it catches you. It starts 900px
         // behind the ball and advances at 150 px/s, speeding up
-        // +2.5/s to a 260 cap, so a stalled ball is caught in a few
-        // seconds while decent play (500+ px/s) stays well ahead.
-        // Stopping dead no longer ends the run by itself.
+        // +2.5/s to a 260 cap — and it HUNTS: the slower the ball,
+        // the faster the wave closes, so a ball grinding uphill at
+        // the creep gets caught in seconds while decent play
+        // (500+ px/s) stays well ahead. Stopping dead no longer
+        // ends the run by itself.
         if (S.state === 'play') {
           S.waveT += dt;
-          S.waveX += Math.min(260, 150 + S.waveT * 2.5) * dt;
+          // The wave HUNTS a slow ball (Nick, Dec 7): its speed
+          // grows as the ball slows — base 150 px/s (+2.5/s to a
+          // 260 cap) plus up to +240 when the ball is crawling,
+          // capped at 450 total. A ball grinding uphill at the 52
+          // creep is caught in seconds; a ball flowing at 300+
+          // pulls away. The wave is the enforcer, not a timer.
+          var waveSpeed = Math.min(260, 150 + S.waveT * 2.5) + Math.max(0, 200 - S.speed) * 1.2;
+          S.waveX += Math.min(450, waveSpeed) * dt;
           var wGap = (S.camX + BALL_X) - S.waveX;
           if (wGap < 260) S.shake = Math.max(S.shake, 0.15); // rumble as it nears
           if (wGap <= BALL_R) {
@@ -1014,8 +1031,15 @@
         // downslope landing keeps its momentum, an upslope landing
         // bleeds it. The zone verdicts below then adjust that
         // projected speed.
+        var preSpeed = S.speed;
         var vtan = (S.speed + S.vy * slope) / Math.sqrt(1 + slope * slope);
         S.speed = Math.max(0, vtan / Math.sqrt(1 + slope * slope));
+        // Flow after landing (Nick, Dec 7): a touchdown must not dump
+        // the ball to a near-stop — the projected speed keeps at least
+        // half the incoming speed, so the run keeps moving quickly
+        // from slope to slope. Only a genuinely bad slam (the violent
+        // branch below) cuts it further.
+        S.speed = Math.max(S.speed, preSpeed * 0.5);
         // a touchdown spends the dive: the ball cannot leave the
         // ground again until the player holds to build speed anew
         S.dove = false;
@@ -1023,19 +1047,19 @@
         // new contact whose velocity runs more than kMaxAngleDiff
         // (2.4 rad) off the contact normal is a hit — equivalently a
         // landing angle more than ~0.82 rad off the surface tangent.
-        // A hit is the ONLY thing (besides stopping dead) that
-        // resets the perfect-slide streak, exactly as in the
+        // A hit is the ONLY thing that resets the perfect-slide
+        // streak, exactly as in the
         // reference: soft landings of any zone keep the streak alive.
         var isHit = wasBig && diff > 0.82;
         if (isHit) { S.combo = 0; S.fever = false; S.heat = 0; }
 
         if (wasBig && slope >= -0.52 && ((diff > 1.38 && S.vy > 1280) || (S.vy > 1750 && diff > 1.05))) {
           // VIOLENT IMPACT — no longer a wreck (Nick): the ball
-          // slams into the hill and loses most of its speed, but
-          // the run goes on — it ends only when the ball stops
-          // completely. (This landing is always a hit by angle, so
-          // the streak reset already happened above.)
-          S.speed *= 0.38;
+          // slams into the hill and loses nearly half its speed, but
+          // the run goes on — only the chasing wave can end it.
+          // (This landing is always a hit by angle, so the streak
+          // reset already happened above.)
+          S.speed *= 0.55;
           S.shake = Math.max(S.shake, 0.55);
           burst(BALL_X, S.ballY, 22, '#ffffff', 230);
           burst(BALL_X, S.ballY, 12, css(themeColor('glow')), 170);
@@ -1049,9 +1073,9 @@
           // gentler upslopes fall through to the
           // butter/valley handling below instead of killing the run's
           // pace. Even here the speed cut is far softer than before
-          // (keeps ~68%, was ~42%). The streak survives unless the
+          // (keeps ~85%, was ~42%). The streak survives unless the
           // landing was a hit (handled above).
-          S.speed = S.speed * 0.68;
+          S.speed = S.speed * 0.85;
           if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 20, '#ffffff');
           burst(BALL_X, gy - 2, 10, '#ffffff', 120);
           S.pending = 0; S.maxHeight = 0; S.airTime = 0;
@@ -1083,7 +1107,7 @@
           // FLOW: a butter slide banks speed that grows with the
           // streak — +12 base, +8 per combo level up to +52 at a
           // 5-streak, so consistent slope hits make the ball faster.
-          S.speed = Math.min(1200, S.speed + 12 + Math.min(S.combo, 5) * 8);
+          S.speed = Math.min(1350, S.speed + 12 + Math.min(S.combo, 5) * 8);
           var mult = Math.pow(2, Math.min(S.combo, 3)); // 1, 2, 4, 8
           var bonus = mult > 1 ? Math.max(2, Math.round(pts * (mult - 1) * 0.6 * (S.fever ? 1.5 : 1))) : 0;
           S.score += bonus;
@@ -1094,7 +1118,7 @@
           addPopup(BALL_X + 26, S.ballY - 58, '+' + (pts + bonus), 24, '#ffffff');
           burst(BALL_X, gy - 2, 12, '#ffffff', 130);
           if (S.fever) {
-            S.speed = Math.min(1200, S.speed + 26);
+            S.speed = Math.min(1350, S.speed + 26);
             burst(BALL_X, gy - 6, 9, '#ffe98a', 170);
           }
         } else if (wasBig) {
