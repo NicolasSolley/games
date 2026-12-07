@@ -262,7 +262,7 @@
 
       function launch() {
         S.atRest = false;
-        S.vy = -395;   // launch impulse (same constant as Dune)
+        S.vy = -170;   // gentle launch impulse — a calm lift-off, not a yank
         whoosh();
       }
 
@@ -368,10 +368,15 @@
         var wx = S.camX + BALL_X;
 
         if (!S.atRest) {
-          // flight: hold = thrust up, release = fall (Dune's constants, exact)
-          var grav = S.holding ? -1150 : 1560;
+          // flight: hold = thrust up, release = fall.
+          // Rise is TAMED (Dec 6, Nick): holding used to launch the ball
+          // almost straight up (68 deg, capped at -640 px/s) — uncontrollable.
+          // Now the rise is gentler (-950 accel) and capped at the forward
+          // speed, so it always climbs at ~45 deg — fast, but at an angle,
+          // like the fall. It still scales up as the run speeds up.
+          var grav = S.holding ? -950 : 1560;
           S.vy += grav * dt;
-          if (S.holding && S.vy < -640) S.vy = -640;
+          if (S.holding && S.vy < -S.speed) S.vy = -S.speed;
           if (S.vy > 1180) S.vy = 1180;
           S.ballY += S.vy * dt;
         } else {
