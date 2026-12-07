@@ -351,7 +351,7 @@
         S = {
           state: 'aim',           // 'aim' | 'play' | 'crashed'
           crashT: 0,
-          aimPull: 0,             // bow draw, logical px 0..240
+          aimPull: 0,             // bow draw, logical px 0..340
           aimAng: AIM_DEF,        // launch angle the bow is aimed at
           aimHeld: false,
           aimDrag: false,
@@ -365,6 +365,7 @@
           camX: LAUNCH_WX - BALL_X,
           speed: 0,
           stuckT: 0,              // time spent stopped dead on the hill
+          graceT: 0,              // seconds of post-landing roll-on left — an uphill landing can never strand the run
           dove: false,            // a hold since the last touchdown —
                                   // the only thing that can earn a launch
           // the ball starts ON the bow, resting on its string above
@@ -380,7 +381,7 @@
           combo: 0,
           fever: false,
           runCoins: 0,
-          heat: 0,                // builds the longer you stay fast — unlocks hotter fire stages over time
+          heat: 0,                // builds SLOWLY the longer you stay fast — fire is earned over time, not off one slope
           ringT: 0,               // timer for meteor shockwave rings
           spiral: 0,              // orbiting spark angle at supernova stage
           fireStage: 0,           // current fire stage 0..5
@@ -494,7 +495,7 @@
         if (!S || S.state !== 'aim') return;
         var pull = S.aimPull || 0;
         var ang = S.aimAng;
-        var pullF = pull / 240;
+        var pullF = pull / 340;
         S.state = 'play';
         // The bow IS the start: releasing snaps the string and fires
         // the ball along the aimed angle, off the dock and out over
@@ -509,13 +510,15 @@
         S.fireAng = ang; S.firePull = pull; S.snapT = 0;
         S.kick = 0.3 + pullF * 0.75;
         S.shake = Math.max(S.shake, 0.18 + pullF * 0.3);
-        // TONED DOWN (Nick): the old shot (720 + pull*3.6, up to
-        // ~1580) rocketed the ball way too high off a single simple
-        // launch. The bow now tops out under 920, so even a full
-        // pull only buys a modest opening hop — the big heights are
-        // earned later, by chaining held dives until the ball is
-        // carrying serious speed (see the gravity note in flight).
-        var power = 470 + pull * 1.85;
+        // BIGGER PULL (Nick, Dec 7): the draw is deeper now — max
+        // 340px, power 470 + pull*2.2, topping out at ~1218. A full
+        // pull is a proper big launch again (still well under the old
+        // 1580 rocket), while a plain tap stays the same modest hop —
+        // the big heights are earned by chaining held dives until the
+        // ball is carrying serious speed (see the gravity note in
+        // flight). The string pulls visibly farther and trembles
+        // harder at full draw, so the big pull READS big too.
+        var power = 470 + pull * 2.2;
         S.speed = Math.max(300, Math.min(1100, power * Math.cos(ang)));
         S.vy = -power * Math.sin(-ang);
         S.maxHeight = 0; S.airTime = 0; S.pending = 0;
@@ -548,7 +551,7 @@
             var c = (a1 >= lo && a1 <= hi) ? a1 : a2;
             S.aimAng = Math.max(lo, Math.min(hi, c));
           }
-          S.aimPull = Math.max(0, Math.min(240, len * 1.0));
+          S.aimPull = Math.max(0, Math.min(340, len * 1.0));
           var step = Math.floor(S.aimPull / 40);
           if (step > S.creakStep) { S.creakStep = step; sndCreak(); }
         }
@@ -592,7 +595,7 @@
           // resting on the bow, string drawn: holding without dragging
           // winds the pull up on its own; a drag sets it directly.
           if (S.aimHeld && !S.aimDrag) {
-            S.aimPull = Math.min(240, S.aimPull + dt * 135);
+            S.aimPull = Math.min(340, S.aimPull + dt * 150);
             var astep = Math.floor(S.aimPull / 40);
             if (astep > S.creakStep) { S.creakStep = astep; sndCreak(); }
           }
@@ -634,7 +637,13 @@
             // speed is A·slope/(1+slope²) (sinθ·cosθ), exactly the
             // shape this formula already had; only the constant is
             // now the references' number, not a tuned one.
-            S.speed += 2442 * slope / (1 + slope * slope) * dt;
+            // FLOW (Nick, Dec 7): speed is earned by consistently
+            // hitting slopes — the perfect-takeoff streak (combo)
+            // scales the dive, up to +50% at a 5-streak, so chained
+            // good play genuinely feels faster. The 2442 base is
+            // still the ported haqu/tiny-wings constant.
+            var flowMul = 1 + 0.10 * Math.min(5, S.combo);
+            S.speed += 2442 * flowMul * slope / (1 + slope * slope) * dt;
             // Missed-landing mercy (Nick): while held, the ball
             // ALWAYS keeps creeping slowly forward — the slope drag
             // above can slow the creep but never cancel it, so a bad
@@ -647,6 +656,15 @@
           } else {
             S.speed -= (35 + S.speed * 0.5) * dt;
             if (S.speed < 6) S.speed = 0;
+            // Post-landing grace (Nick, Dec 7): for a few seconds
+            // after any touchdown the ball keeps rolling forward on
+            // its own, so landing on an uphill can never strand it
+            // and end the run on the spot. The run ends only if the
+            // player still gives no input long after the grace runs out.
+            if (S.graceT > 0) {
+              S.graceT -= dt;
+              if (S.speed < 60) S.speed = 60;
+            }
           }
           S.speed = Math.max(0, Math.min(1200, S.speed));
           S.camX += S.speed * dt;
@@ -787,18 +805,22 @@
           S.trail[i].x -= S.speed * dt * (S.state === 'play' ? 1 : 0);
           if (S.trail[i].life <= 0 || S.trail[i].x < -30) S.trail.splice(i, 1);
         }
-        // Fire stages — speed lights it, staying fast feeds it.
-        // Stage is driven by speed AND heat: heat builds while you
-        // stay fast and decays slowly, so the longer a fast run
-        // lasts the hotter and wilder it gets — you never quite
-        // know what the next stage will look like.
+        // Fire stages — EARNED over time, never off one slope
+        // (Nick, Dec 7). Heat is the slow accumulator: it builds
+        // only while the ball is actually fast (speedF > 0.15) at
+        // ~0.05–0.17/s, so it takes ~6–10s of sustained fast play
+        // to fill, and it drains fast (0.20/s) the moment the ball
+        // slows. Fire is weighted mostly toward heat (0.65) and
+        // only a little toward instant speed (0.35), so a single
+        // big slope can only ever light IGNITE briefly — BLAZE and
+        // above need a real run of chained dives behind them.
         //  0 emberless  1 IGNITE small flames  2 BLAZE long tongues
         //  3 INFERNO blue-root plasma  4 METEOR molten + rings
         //  5 SUPERNOVA white-hot corona + orbiting sparks
         var speedF = Math.max(0, Math.min(1, (S.speed - 470) / 730));
-        if (S.state === 'play' && speedF > 0) S.heat = Math.min(1, S.heat + dt * (0.10 + speedF * 0.22));
-        else S.heat = Math.max(0, S.heat - dt * 0.14);
-        var fireF = Math.max(0, Math.min(1, speedF * 0.82 + S.heat * 0.38));
+        if (S.state === 'play' && speedF > 0.15) S.heat = Math.min(1, S.heat + dt * (0.05 + speedF * 0.12));
+        else S.heat = Math.max(0, S.heat - dt * 0.20);
+        var fireF = Math.max(0, Math.min(1, speedF * 0.35 + S.heat * 0.65));
         var stage = fireF <= 0.02 ? 0 : fireF < 0.22 ? 1 : fireF < 0.42 ? 2 : fireF < 0.62 ? 3 : fireF < 0.84 ? 4 : 5;
         if (stage > (S.fireStage || 0) && stage >= 2 && S.state === 'play') {
           var stageNames = ['', '', 'BLAZE!', 'INFERNO!', 'METEOR!', 'SUPERNOVA!'];
@@ -983,6 +1005,7 @@
           if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 20, '#ffffff');
           burst(BALL_X, gy - 2, 10, '#ffffff', 120);
           S.pending = 0; S.maxHeight = 0; S.airTime = 0;
+          S.graceT = 4; // post-landing roll-on (see the shared tail)
           S.grounded = true; S.vy = 0;
           return;
         }
@@ -1007,7 +1030,10 @@
           // Speed compounds a little here too: every butter slide
           // feeds a little extra pace into the next dive, so good
           // play chains into bigger air over time, never all at once.
-          S.speed = Math.min(1200, S.speed + 12);
+          // FLOW: a butter slide banks speed that grows with the
+          // streak — +12 base, +8 per combo level up to +52 at a
+          // 5-streak, so consistent slope hits make the ball faster.
+          S.speed = Math.min(1200, S.speed + 12 + Math.min(S.combo, 5) * 8);
           var mult = Math.pow(2, Math.min(S.combo, 3)); // 1, 2, 4, 8
           var bonus = mult > 1 ? Math.max(2, Math.round(pts * (mult - 1) * 0.6 * (S.fever ? 1.5 : 1))) : 0;
           S.score += bonus;
@@ -1032,6 +1058,11 @@
         }
 
         S.pending = 0; S.maxHeight = 0; S.airTime = 0;
+        // Post-landing grace: 4 seconds of roll-on after ANY
+        // touchdown, so an uphill landing can never strand the ball
+        // and end the run on the spot — it keeps creeping forward
+        // even with no input until the player holds and takes over.
+        S.graceT = 4;
         // However it came down, a landing ends on the ground, hugging the
         // terrain — holding never bounces the ball back into the air.
         S.grounded = true; S.vy = 0;
@@ -1486,7 +1517,7 @@
         var trailC = themeColor('trail');
         var trailA = Math.max(0, Math.min(1, (S.speed - 350) / 200));
         var fireStageNow = S.fireStage || 0;
-        var fireNow = Math.max(0, Math.min(1, (S.speed - 470) / 730 * 0.82 + (S.heat || 0) * 0.38));
+        var fireNow = Math.max(0, Math.min(1, (S.speed - 470) / 730 * 0.35 + (S.heat || 0) * 0.65));
         if (S.trail.length > 1 && trailA > 0.02) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
@@ -1560,7 +1591,7 @@
         var aimAngNow = S.state === 'aim' ? S.aimAng : S.fireAng;
         var aimPullNow = S.state === 'aim' ? S.aimPull : 0;
         var dirX = Math.cos(aimAngNow), dirY = Math.sin(aimAngNow);
-        var tremble = S.state === 'aim' ? Math.pow(aimPullNow / 240, 3) * 2.2 : 0;
+        var tremble = S.state === 'aim' ? Math.pow(aimPullNow / 340, 3) * 2.2 : 0;
         var trX = tremble ? (Math.random() - 0.5) * 2 * tremble : 0;
         var trY = tremble ? (Math.random() - 0.5) * 2 * tremble : 0;
         var nockX = bgm.cx + dirX * 4 - dirX * aimPullNow * 0.5 + trX;
@@ -1656,7 +1687,7 @@
           ctx.restore();
         }
         if (S.state !== 'crashed') {
-          var fire = Math.max(0, Math.min(1, (S.speed - 470) / 730 * 0.82 + (S.heat || 0) * 0.38));
+          var fire = Math.max(0, Math.min(1, (S.speed - 470) / 730 * 0.35 + (S.heat || 0) * 0.65));
           var fStage = S.fireStage || 0;
           var rf = zoom < 1 ? Math.min(1.75, Math.pow(1 / zoom, 0.5)) : 1;
           var BR = BALL_R * rf;
@@ -1792,6 +1823,14 @@
         ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
         ctx.fillText(String(Math.floor(S.score)), viewW / 2, topY + 58 * u);
         ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+        // FLOW tier — the earned speed level, visible while it lasts
+        var flowTier = Math.min(5, S.combo);
+        if (S.state === 'play' && flowTier >= 2) {
+          ctx.font = '800 ' + Math.round(16 * u) + 'px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
+          ctx.fillStyle = 'rgba(255,233,138,0.95)';
+          ctx.fillText('FLOW ×' + flowTier, viewW / 2, topY + 102 * u);
+        }
 
         // smooth banner
         if (S.banner) {
