@@ -225,28 +225,30 @@
   #micBtn.unsupported:active { transform: none; background: #20202a; }
   @keyframes micPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,60,60,0.35);} 50% { box-shadow: 0 0 0 9px rgba(255,60,60,0);} }
   #micHint { font-size: 12px; color: #6a6a78; }
-  /* The chips area is exactly 3 rows tall (3 x 46px + 2 x 7px gap =
-     152px) so the More button below it never shifts, and 6 compact
+  /* The chips area is exactly 2 rows tall (2 x 68px + 1 x 7px gap =
+     143px) so the More button below it never shifts, and 4 big
      chips fill it with no dead space. */
-  #chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; height: 152px; overflow: hidden; }
+  #chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; height: 143px; overflow: hidden; }
   #moreRow { display: flex; justify-content: flex-end; margin-top: 10px; }
   .chip {
     padding: 8px 12px; border-radius: 999px; cursor: pointer;
     background: #17171e; color: #b9b7c4; border: 1px solid #2a2a34;
     font-size: 12.5px; font-family: inherit;
   }
-  /* Example chips are locked to one fixed compact size — two per row,
+  /* Example chips are locked to one fixed big size — two per row,
      same width and height no matter how long the text is — so a chip
      alone on a row can never stretch wide/tall and look massive.
-     Every example is shortened at the source to fit in at most 2
-     lines, so there is no ellipsis cut anywhere; the full proposal
-     still fills the input on tap. Scoped to #chips so the More
-     button (also .chip, in #moreRow) is untouched. */
+     14.5px text, 68px tall: the box holds up to 3 lines
+     (3 x 14.5 x 1.25 = 54.4px in a 56px content box), and every one
+     of the 150 examples fits in at most 3 lines at 375px and 430px
+     viewports, so there is no ellipsis cut anywhere; the full
+     proposal still fills the input on tap. Scoped to #chips so the
+     More button (also .chip, in #moreRow) is untouched. */
   #chips .chip {
-    flex: 0 0 calc(50% - 3.5px); height: 46px; box-sizing: border-box;
-    padding: 5px 10px; font-size: 12px;
+    flex: 0 0 calc(50% - 3.5px); height: 68px; box-sizing: border-box;
+    padding: 5px 10px; font-size: 14.5px;
     display: flex; align-items: center; justify-content: center;
-    text-align: center; overflow: hidden; line-height: 1.35;
+    text-align: center; overflow: hidden; line-height: 1.25;
   }
   #chips .chip span { display: block; }
   .chip:active { background: #232330; }
@@ -1101,7 +1103,7 @@
   }
 
   /* ---------- rotating example chips (More reshuffles in place) ---------- */
-  // 6 chips at a time (a tidy 2x3 grid), reshuffled every few seconds while the sheet is open.
+  // 4 chips at a time (a tidy 2x2 grid), reshuffled every few seconds while the sheet is open.
   var chipTimer = null;
   function showChips() {
     chipsEl.innerHTML = '';
@@ -1110,7 +1112,7 @@
       var j = Math.floor(Math.random() * (i + 1));
       var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
     }
-    pool.slice(0, 6).forEach(function (s) {
+    pool.slice(0, 4).forEach(function (s) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'chip';
       // Text lives in a span; the tap handler uses the full string s.
