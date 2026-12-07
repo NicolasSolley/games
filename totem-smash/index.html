@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#7ec8e8" />
 <link rel="icon" href="data:," />
 <title>Totem Smash</title>
 <style>
@@ -20,6 +21,10 @@
   }
   #wrap { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: flex; align-items: stretch; justify-content: stretch; }
   #stage { position: relative; flex: 1 1 auto; width: 100vw; height: 100vh; height: 100dvh; max-width: none; margin: 0; overflow: hidden; background: #7ec8e8; }
+  /* Full-visual-viewport backdrop behind the stage: paints the themed sky
+     colour in the out-of-viewport regions (status-bar and toolbar areas)
+     that the 100dvh stage can't reach, so no default blue ever shows there. */
+  #bg { position: fixed; left: 0; right: 0; top: 0; height: 100vh; height: 100dvh; height: 100lvh; z-index: 0; background: #7ec8e8; }
   canvas { display: block; width: 100%; height: 100%; }
 
   /* ---------- HUD ---------- */
@@ -84,10 +89,15 @@
   }
   /* Body stays the stage sky colour in both colour schemes so no
      dark letterbox colour can ever show at the edges — the canvas
-     itself paints the themed scene edge-to-edge over the full stage. */
+     itself paints the themed scene edge-to-edge over the full stage.
+     The theme-color meta + the full-viewport #bg layer (both synced
+     to the theme in startGame) cover the status-bar / toolbar regions
+     outside the 100dvh stage, which Safari otherwise paints with the
+     default day sky blue. */
 </style>
 </head>
 <body>
+<div id="bg"></div>
 <div id="wrap">
   <div id="stage">
     <canvas id="game"></canvas>
@@ -896,6 +906,10 @@
     stage.style.background = themeBg;
     document.body.style.background = themeBg;
     document.documentElement.style.background = themeBg;
+    var bgEl = document.getElementById('bg');
+    if (bgEl) bgEl.style.background = themeBg;
+    var tcMeta = document.querySelector('meta[name="theme-color"]');
+    if (tcMeta) tcMeta.setAttribute('content', themeBg);
     reset();
     scoreEl.classList.add('show'); // the score is the one HUD element now — up from the first frame
     state = 'playing';
