@@ -141,8 +141,18 @@
       inset 0 -8px 16px rgba(0,0,0,0.35),
       inset 0 6px 12px rgba(255,255,255,0.28);
     animation: btnBreathe 3.2s ease-in-out infinite;
-    transition: transform 0.08s ease;
+    transition: transform 0.08s ease, opacity 0.5s ease, filter 0.5s ease;
   }
+  /* Dimmed while Mothership is deciding: the button NEVER disappears —
+     it just grays out in place and fades back to red when the verdict
+     lands, so it never pops back in. */
+  #redBtn.dimmed {
+    opacity: 0.42;
+    filter: grayscale(0.92) brightness(0.55);
+    animation: none;
+    cursor: default;
+  }
+  #redBtn.dimmed::after { animation: none; }
   #redBtn::after {
     content: ""; position: absolute; inset: 0; border-radius: 50%;
     box-shadow: 0 0 0 0 rgba(255, 45, 45, 0.45);
@@ -155,7 +165,9 @@
     position: absolute; left: 0; right: 0; top: calc(50% + 84px); text-align: center;
     font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #8a8a98; font-weight: 600;
     text-shadow: 0 1px 6px #000;
+    transition: opacity 0.5s ease;
   }
+  #btnCaption.dimmed { opacity: 0.35; }
   /* ---------- RECORD (session log) ---------- */
   #record {
     flex: 0 0 auto; margin: 10px 14px 14px; min-height: 74px;
@@ -1077,9 +1089,14 @@
   }
   function setChamberButtons(mode) {
     // mode: 'red' | 'none' — the red button is the only way to ask again;
-    // it stays visible after a verdict, so there is no ASK ANOTHER button
-    redBtn.classList.toggle('hidden', mode !== 'red');
-    btnCaption.classList.toggle('hidden', mode !== 'red');
+    // it stays visible after a verdict, so there is no ASK ANOTHER button.
+    // The button NEVER hides: while Mothership is deciding it just grays
+    // out in place (dimmed + disabled) and fades back to red when the
+    // verdict lands, so it never pops back in abruptly.
+    var dim = mode !== 'red';
+    redBtn.classList.toggle('dimmed', dim);
+    btnCaption.classList.toggle('dimmed', dim);
+    redBtn.disabled = dim;
   }
 
   /* ---------- ask sheet ---------- */
