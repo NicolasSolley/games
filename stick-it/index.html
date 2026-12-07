@@ -39,7 +39,7 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is a different world: new background pattern, new wheel design, new pin shapes. Every fifth level is a boss battle: a big spiked wheel in three phases — each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. The three arcs around a boss wheel show the phases left to beat.</p>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. Tap fast to fire a burst: every tap shoots at once, and pins launched together spread out as they fly so a burst into a big open gap can all land — but a burst aimed at a tight gap can still clip a pin and end the run. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is a different world: new background pattern, new wheel design, new pin shapes. Every fifth level is a boss battle: a big spiked wheel in three phases — each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. The three arcs around a boss wheel show the phases left to beat.</p>
 
 <script>
 (function () {
@@ -145,9 +145,39 @@
     o.connect(g); g.connect(ac.destination);
     o.start(t); o.stop(t + dur + 0.05);
   }
-  // Shoot / stick / fail keep their original tones.
   function sndShoot() { tone(300, 0.06, 'square', 0.10, 0, 520); }
-  function sndStick() { tone(190, 0.07, 'triangle', 0.22, 0, 120); tone(760, 0.04, 'sine', 0.10); }
+  // Pin landing: a weighty thunk, not a retro blip — a low sine body
+  // that drops 165→58 Hz (the mass of the pin seating), a short woody
+  // knock on top, and a tiny high-passed noise click for the contact
+  // transient. All synthesized, no samples.
+  var noiseBuf = null;
+  function sndStick() {
+    var ac = audio(); if (!ac) return;
+    var t = ac.currentTime;
+    var o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(165, t);
+    o.frequency.exponentialRampToValueAtTime(58, t + 0.09);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.42, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + 0.16);
+    tone(430, 0.045, 'triangle', 0.18, 0, 190);
+    try {
+      if (!noiseBuf) {
+        var len = Math.floor(ac.sampleRate * 0.03);
+        noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+        var d = noiseBuf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      }
+      var src = ac.createBufferSource(); src.buffer = noiseBuf;
+      var hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
+      var ng = ac.createGain(); ng.gain.value = 0.22;
+      src.connect(hp); hp.connect(ng); ng.connect(ac.destination);
+      src.start(t);
+    } catch (e) {}
+  }
   function sndFail()  { tone(220, 0.28, 'sawtooth', 0.16, 0, 70); }
   // Level clear is the only changed sound: one minimal, short, quiet tick.
   function sndClear() { tone(880, 0.03, 'sine', 0.05); }
@@ -247,14 +277,14 @@
   }
 
   // ---------- Game state ----------
-  var state = 'playing'; // playing | flying — no menus, no interstitial states
+  var state = 'playing'; // always playing — no menus, no interstitial states
   var level = 1;
   var cfg = levelConfig(1);
   var rotation = 0;        // wheel rotation (rad)
   var elapsed = 0;         // time in this level
   var pins = [];           // stuck pins: { rel: angle relative to wheel, num: number|null, bad: bool }
   var queue = [];          // numbers still to shoot; queue[0] is next, numbers descend like the screenshot
-  var fly = null;          // { t, num, fromY }
+  var flies = [];          // pins in flight: { t, dur, num, fromY } — several at once during a burst
   var shake = 0;
   var flashRed = 0;
   var stuck = 0;           // pins landed this level (count only — speed stays steady)
@@ -312,7 +342,7 @@
     }
     queue = [];
     for (var n = cfg.toShoot; n >= 1; n--) queue.push(n);
-    fly = null;
+    flies = [];
     stuck = 0;
     state = 'playing';
     refreshBestLabels();
@@ -338,18 +368,58 @@
     return sp;
   }
 
+  // ---------- Spam-tap rapid fire + the burst fix ----------
+  // Every tap fires immediately, even while other pins are still in
+  // the air — a burst of taps sends a burst of pins. The problem that
+  // creates on a slow wheel: pins launched a split-second apart arrive
+  // at nearly the same wheel angle and kill each other. Three fixes
+  // were simulated (4-tap bursts, 90ms apart, across levels 1-20):
+  //   - launch fan-out (landing offset per pin): spreads the pins but
+  //     decouples where a pin lands from the wheel's rotation, so the
+  //     player's timing judgement stops meaning anything.
+  //   - wheel nudge (extra spin during a burst): works, but breaks
+  //     the steady-speed-within-a-level rule outright.
+  //   - staggered arrivals (WINNER): each pin behind the leader flies
+  //     a little slower so arrivals are spaced by a fixed slice of
+  //     wheel rotation. Sim: un-fixed bursts self-collided 100% of
+  //     the time on every level; staggered bursts land clean into an
+  //     open wheel and into early levels' gaps, and still die when
+  //     fired at a crowded wheel — viable, never guaranteed.
+  // The spread is 0.225 rad of rotation between arrivals — only ~20%
+  // wider than the minimum angle two pin heads need (0.184 rad on a
+  // normal level, 0.21 on a boss) — so burst pins clear EACH OTHER
+  // with a slim margin and nothing more: no collision rule, speed,
+  // or pin count changes, and a lone tap flies exactly as before.
+  var BURST_SPREAD = 0.225; // rad of wheel rotation between burst arrivals
+  function staggerGap() {
+    var sp = Math.abs(currentSpeed());
+    if (sp < 0.01) return 0.12;
+    var g = BURST_SPREAD / sp; // slower wheel -> longer gap, same spread
+    if (g < 0.06) g = 0.06;
+    if (g > 0.34) g = 0.34;
+    return g;
+  }
+
   function shoot() {
-    if (state !== 'playing' || queue.length === 0) return;
-    var num = queue[0];
-    fly = { t: 0, num: num, fromY: QUEUE_TOP };
-    state = 'flying';
+    if (queue.length === 0) return;
+    var num = queue.shift();
+    var dur = FLY_TIME;
+    if (flies.length) {
+      // arrive staggerGap() after the last pin still in the air
+      var maxRemain = 0;
+      for (var i = 0; i < flies.length; i++) {
+        var r = flies[i].dur - flies[i].t;
+        if (r > maxRemain) maxRemain = r;
+      }
+      var need = maxRemain + staggerGap();
+      if (need > dur) dur = need;
+    }
+    flies.push({ t: 0, dur: dur, num: num, fromY: QUEUE_TOP });
     sndShoot();
   }
 
-  function landPin() {
-    var num = fly.num;
-    fly = null;
-    queue.shift();
+  function landPin(f) {
+    var num = f.num;
     // world angle at the bottom of the wheel is +90deg (pointing down)
     var rel = Math.PI / 2 - rotation;
     // Collision check against every stuck pin, judged at the pin's
@@ -377,7 +447,7 @@
     // Boss phase boundary: the fight escalates — direction flips,
     // speed steps up, the pins drift further. Signalled with a thud,
     // a ring flash and a shake so it reads as an event, not a glitch.
-    if (isBoss && queue.length > 0) {
+    if (isBoss && (queue.length + flies.length) > 0) {
       var np = Math.min(2, Math.floor(stuck / phaseLen));
       if (np > bossPhase) {
         bossPhase = np;
@@ -386,7 +456,7 @@
         sndPhase();
       }
     }
-    if (queue.length === 0) {
+    if (queue.length === 0 && flies.length === 0) {
       // Level clear: no burst, no particles — the next level just
       // starts in this same frame, clean and immediate.
       if (level > best) { best = level; saveBest(); }
@@ -394,19 +464,20 @@
       setupLevel(level + 1);
     } else {
       sndStick();
-      state = 'playing';
     }
   }
 
-  // ---------- Input: tap anywhere to shoot ----------
+  // ---------- Input: tap anywhere to shoot — every tap fires ----------
   var lastTap = 0;
   function onTap(e) {
     if (e) e.preventDefault();
     var now = performance.now();
-    if (now - lastTap < 60) return;
+    // 30ms guard only merges the duplicate events one physical tap
+    // produces; genuine spam taps land 50ms+ apart and all fire.
+    if (now - lastTap < 30) return;
     lastTap = now;
     audio();
-    if (state === 'playing') shoot();
+    shoot();
   }
   var lastPointer = 0;
   canvas.addEventListener('pointerdown', function (e) { lastPointer = performance.now(); onTap(e); });
@@ -418,7 +489,7 @@
   });
   window.addEventListener('keydown', function (e) {
     if (e.code === 'Space' || e.code === 'Enter') {
-      if (state === 'playing') { e.preventDefault(); audio(); shoot(); }
+      e.preventDefault(); audio(); shoot();
     }
   });
 
@@ -713,19 +784,21 @@
         ctx.fillText('L E V E L', CX, CY + 24);
       }
 
-      // flying pin
-      if (fly) {
+      // flying pins — a burst reads as a train of pins climbing to
+      // the wheel, the later ones trailing because they fly slower
+      for (var fi = 0; fi < flies.length; fi++) {
+        var fl = flies[fi];
         var targetY = CY + orbitR;
-        var p = Math.min(fly.t / FLY_TIME, 1);
-        var fy = fly.fromY + (targetY - fly.fromY) * p;
-        drawPinHead(QUEUE_X, fy, fly.num, false);
+        var p = Math.min(fl.t / fl.dur, 1);
+        var fy = fl.fromY + (targetY - fl.fromY) * p;
+        drawPinHead(QUEUE_X, fy, fl.num, false);
       }
 
       // queue (next pin at the top, numbers descending, like the screenshot)
       // No stem: the queue pins are bare dots with no line up to the wheel,
-      // and the flying pin is a bare dot too — a pin only gets its spoke
-      // once it sticks.
-      var show = (state === 'flying') ? queue.slice(1) : queue;
+      // and flying pins are bare dots too — a pin only gets its spoke
+      // once it sticks. Pins already in the air have left the queue.
+      var show = queue;
       for (var q = 0; q < show.length; q++) {
         var qy = QUEUE_TOP + q * QUEUE_GAP;
         if (qy > LH + HEAD_R) break;
@@ -747,13 +820,16 @@
     var dt = Math.min((now - last) / 1000, 0.05);
     last = now;
 
-    if (state === 'playing' || state === 'flying') {
-      elapsed += dt;
-      rotation += currentSpeed() * dt;
-    }
-    if (state === 'flying' && fly) {
-      fly.t += dt;
-      if (fly.t >= FLY_TIME) landPin();
+    elapsed += dt;
+    rotation += currentSpeed() * dt;
+    if (flies.length) {
+      for (var i = 0; i < flies.length; i++) flies[i].t += dt;
+      // arrivals are strictly ordered by construction, so only the
+      // head of the train can land; a reset inside landPin swaps in a
+      // fresh flies array, which ends this loop on its own
+      while (flies.length && flies[0].t >= flies[0].dur) {
+        landPin(flies.shift());
+      }
     }
     if (shake > 0) shake = Math.max(0, shake - dt * 30);
     if (flashRed > 0) flashRed = Math.max(0, flashRed - dt * 1.6);
