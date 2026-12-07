@@ -110,17 +110,6 @@
   #verdictDigit.yes { text-shadow: 0 0 40px rgba(120, 255, 150, 0.28), 0 0 12px rgba(120,255,150,0.18); }
   #verdictDigit.no  { text-shadow: 0 0 40px rgba(255, 110, 110, 0.30), 0 0 12px rgba(255,110,110,0.18); }
   #digitBox { position: relative; display: inline-block; line-height: 1; }
-  #printBar {
-    position: absolute; left: -8px; right: -8px; top: -2px; height: 4px; border-radius: 2px;
-    background: linear-gradient(90deg, rgba(255,255,255,0.10), rgba(255,255,255,0.30), rgba(255,255,255,0.10));
-    box-shadow: 0 0 12px rgba(255,255,255,0.25);
-    opacity: 0; pointer-events: none;
-  }
-  #printNozzle {
-    position: absolute; top: -3px; left: 0; width: 14px; height: 10px; border-radius: 3px;
-    background: #fff;
-    box-shadow: 0 0 14px rgba(255,255,255,0.8), 0 0 4px rgba(255,255,255,1);
-  }
   #verdictNote {
     margin-top: 8px; font-size: 10px; letter-spacing: 0.28em; text-indent: 0.28em; color: #5d5d6b;
     opacity: 0; transition: opacity 0.6s ease;
@@ -318,7 +307,6 @@
         <div id="verdictWrap">
           <div id="digitBox">
             <div id="verdictDigit">1</div>
-            <div id="printBar"><div id="printNozzle"></div></div>
           </div>
           <div id="verdictNote">THE VERDICT IS FINAL</div>
         </div>
@@ -379,12 +367,10 @@
   'use strict';
 
   /* ---------- state ---------- */
-  var state = 'idle'; // idle | asking | deliberating | printing | verdict
+  var state = 'idle'; // idle | asking | deliberating | verdict
   var currentRequest = '';
   var log = [];
   try { log = JSON.parse(localStorage.getItem('mothership-log') || '[]') || []; } catch (e) { log = []; }
-  var printRaf = null, printNodes = null;
-
   var $ = function (id) { return document.getElementById(id); };
   var monolith = $('monolith'), chamber = $('chamber'),
       redBtn = $('redBtn'), btnCaption = $('btnCaption'),
@@ -395,7 +381,6 @@
       stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
       digitEl = $('verdictDigit'), noteEl = $('verdictNote'),
       decidingOn = $('decidingOn'), decidingOnText = $('decidingOnText'),
-      digitBox = $('digitBox'), printBar = $('printBar'), printNozzle = $('printNozzle'),
       recordOverlay = $('recordOverlay'), recordFull = $('recordFull'),
       clearRecordBtn = $('clearRecord');
 
@@ -898,85 +883,6 @@
   }
   function stopStatusCycle() { if (statusTimer) { clearInterval(statusTimer); statusTimer = null; } }
 
-  /* Printer sound: whirr + dot-matrix chatter + carriage-return clunks
-     and paper-feed ticks. Returns { stop, feed } — call feed() on every
-     line feed so the machine clunks as the paper judders forward. */
-  function startPrinterSound() {
-    var none = { stop: function () {}, feed: function () {} };
-    var c = audio(); if (!c) return none;
-    var master = c.createGain(); master.gain.value = 0; master.connect(c.destination);
-    master.gain.linearRampToValueAtTime(0.10, c.currentTime + 0.15);
-    // whirr: looped noise through a bandpass, slowly wobbling
-    var len = c.sampleRate * 1;
-    var buf = c.createBuffer(1, len, c.sampleRate);
-    var d = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    var src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-    var bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 1.2;
-    var hum = c.createOscillator(); hum.type = 'sine'; hum.frequency.value = 82;
-    var humG = c.createGain(); humG.gain.value = 0.05;
-    var lfo = c.createOscillator(); lfo.frequency.value = 7;
-    var lfoG = c.createGain(); lfoG.gain.value = 350;
-    lfo.connect(lfoG); lfoG.connect(bp.frequency);
-    src.connect(bp); bp.connect(master);
-    hum.connect(humG); humG.connect(master);
-    src.start(); hum.start(); lfo.start();
-    var live = true;
-    function feedTick(delayMs, vol, freq) {
-      setTimeout(function () {
-        if (!live) return;
-        var t = c.currentTime;
-        var n = c.createBufferSource(); n.buffer = buf;
-        var f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2.5;
-        var g = c.createGain();
-        g.gain.setValueAtTime(vol, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
-        n.connect(f); f.connect(g); g.connect(master);
-        n.start(t); n.stop(t + 0.05);
-      }, delayMs);
-    }
-    function feed() {
-      if (!live) return;
-      // carriage return: low mechanical clunk
-      var t = c.currentTime;
-      var o = c.createOscillator(), g = c.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(150, t);
-      o.frequency.exponentialRampToValueAtTime(55, t + 0.1);
-      g.gain.setValueAtTime(0.22, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-      o.connect(g); g.connect(master);
-      o.start(t); o.stop(t + 0.15);
-      // paper feed: two quick ticks as the sheet judders forward
-      feedTick(45, 0.14, 1200);
-      feedTick(95, 0.10, 900);
-    }
-    // chatter: short filtered noise ticks at irregular intervals
-    var chatterOn = true;
-    function tick() {
-      if (!chatterOn) return;
-      var t = c.currentTime;
-      var n = c.createBufferSource(); n.buffer = buf;
-      n.playbackRate.value = 0.7 + Math.random() * 0.9;
-      var f = c.createBiquadFilter(); f.type = 'bandpass';
-      f.frequency.value = 1600 + Math.random() * 2200; f.Q.value = 3;
-      var g = c.createGain();
-      g.gain.setValueAtTime(0.16 + Math.random() * 0.12, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.03 + Math.random() * 0.03);
-      n.connect(f); f.connect(g); g.connect(master);
-      n.start(t); n.stop(t + 0.08);
-      setTimeout(tick, 28 + Math.random() * 55);
-    }
-    tick();
-    return {
-      feed: feed,
-      stop: function () {
-        live = false; chatterOn = false;
-        master.gain.linearRampToValueAtTime(0, c.currentTime + 0.12);
-        setTimeout(function () { try { src.stop(); hum.stop(); lfo.stop(); } catch (e) {} }, 200);
-      }
-    };
-  }
-
   /* ---------- chamber canvas: benches + seated silhouettes ---------- */
   var cv = $('chamberCanvas'), cx = cv.getContext('2d');
   var people = [];
@@ -1297,67 +1203,34 @@
     procStop = startProcessingSounds();
     startStatusCycle();
     var wait = 4500 + Math.random() * 1500;
-    setTimeout(function () { startPrint(); }, wait);
+    setTimeout(function () { revealVerdict(); }, wait);
   }
 
-  function startPrint() {
+  // The reveal: thinking ends, then ~500ms of total silence, then the
+  // boop and the digit fire from the same moment — the beep plays WHILE
+  // the number comes up, never one before the other. No slow print, no
+  // printer chatter, no sketching sound: the digit just appears, whole.
+  function revealVerdict() {
     if (procStop) { procStop(); procStop = null; }
     stopStatusCycle();
-    state = 'printing';
-    var verdict = decideVerdict(currentRequest);
-    var isYes = verdict === 1;
-    showState('verdict');
-    digitEl.textContent = String(verdict);
-    digitEl.classList.toggle('yes', isYes);
-    digitEl.classList.toggle('no', !isYes);
-    noteEl.classList.remove('show');
-    digitEl.style.transform = '';
-    // the print: 12 lines, ~2.8s. The carriage sweeps back and forth
-    // across each line, the paper judders forward a line at a time,
-    // and every line feed lands with a clunk.
-    var LINES = 12;
-    var DURATION = 2800;
-    var start = performance.now();
-    var printer = startPrinterSound();
-    var lastLine = -1;
-    printBar.style.opacity = '1';
-    function frame(now) {
-      var t = Math.min(1, (now - start) / DURATION);
-      var line = Math.min(LINES - 1, Math.floor(t * LINES));
-      if (line !== lastLine) {
-        lastLine = line;
-        if (line > 0) printer.feed();
-      }
-      var stepped = line / LINES;
-      digitEl.style.clipPath = 'inset(0 0 ' + ((1 - stepped) * 100).toFixed(2) + '% 0)';
-      var box = digitBox.getBoundingClientRect();
-      var barW = printBar.getBoundingClientRect().width;
-      printBar.style.top = (stepped * box.height - 2) + 'px';
-      var passT = (t * LINES) - line;
-      var sweep = passT < 0.5 ? passT * 2 : 2 - passT * 2;
-      printNozzle.style.left = (sweep * (barW - 14)) + 'px';
-      digitEl.style.transform = 'translate(' + (Math.random() * 1 - 0.5).toFixed(1) + 'px,' + (line * 0.5 + Math.random() * 0.6 - 0.3).toFixed(1) + 'px)';
-      if (t < 1) {
-        printRaf = requestAnimationFrame(frame);
-      } else {
-        finishPrint(verdict, isYes, printer);
-      }
-    }
-    printRaf = requestAnimationFrame(frame);
-  }
-
-  function finishPrint(verdict, isYes, printer) {
-    if (printer) printer.stop();
-    digitEl.style.clipPath = 'inset(0 0 0% 0)';
-    digitEl.style.transform = '';
-    printBar.style.opacity = '0';
-    boop();
-    state = 'verdict';
     setTimeout(function () {
-      noteEl.classList.add('show');
-      setChamberButtons('red');
-      addToLog(verdict, currentRequest);
-    }, 350);
+      var verdict = decideVerdict(currentRequest);
+      var isYes = verdict === 1;
+      showState('verdict');
+      noteEl.classList.remove('show');
+      digitEl.textContent = String(verdict);
+      digitEl.classList.toggle('yes', isYes);
+      digitEl.classList.toggle('no', !isYes);
+      digitEl.style.clipPath = 'inset(0 0 0% 0)';
+      digitEl.style.transform = '';
+      boop();
+      state = 'verdict';
+      setTimeout(function () {
+        noteEl.classList.add('show');
+        setChamberButtons('red');
+        addToLog(verdict, currentRequest);
+      }, 350);
+    }, 500);
   }
 
   function addToLog(verdict, text) {
@@ -1458,7 +1331,7 @@
     if (!q) return;
     if (q === 'asking') { openSheet(); reqInput.value = 'Raise taxes on billionaires'; }
     else if (q === 'delib') { state = 'deliberating'; showState('delib'); setChamberButtons('none'); }
-    else if (q === 'printing') { currentRequest = 'Raise taxes on billionaires'; startPrint(); }
+    else if (q === 'printing') { currentRequest = 'Raise taxes on billionaires'; revealVerdict(); }
     else if (q === 'verdict') {
       currentRequest = 'Raise taxes on billionaires';
       state = 'verdict';
