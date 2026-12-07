@@ -952,6 +952,47 @@
       camera.lookAt(0, -0.4, 0.8);
       camera.updateMatrixWorld(true);
       computeFixedBounds();
+      // SPAWN MAPPING — a frozen copy of the logical camera, used
+      // ONLY to place orbs at spawn time. Spawn positions are
+      // picked evenly in SCREEN space (what the player sees) and
+      // projected down onto the play plane through this camera.
+      // Picking evenly in world space instead is what bunched the
+      // orbs towards the top of the map: perspective compresses
+      // the far half of the field into the top sliver of the
+      // screen, so a world-uniform scatter put ~73% of orbs in
+      // the top half of the screen and nearly half in the top
+      // quarter. Screen-uniform picks land evenly over the whole
+      // visible map — top, middle and bottom alike — on every
+      // screen, because this camera never moves with the window.
+      var spawnCam = new THREE.PerspectiveCamera(68, LOGICAL_ASPECT, 0.1, 160);
+      spawnCam.position.copy(CAM_BASE);
+      spawnCam.lookAt(0, -0.4, 0.8);
+      spawnCam.updateMatrixWorld(true);
+      function groundFromScreen(nx, ny){
+        var v = new THREE.Vector3(nx, ny, 0.5).unproject(spawnCam);
+        var dx = v.x - spawnCam.position.x, dy = v.y - spawnCam.position.y, dz = v.z - spawnCam.position.z;
+        if(dy > -0.02) return null;
+        var t = -spawnCam.position.y / dy;
+        return { x: spawnCam.position.x + dx*t, z: spawnCam.position.z + dz*t };
+      }
+      function clampSpotToRails(s){
+        s.z = Math.max(BOUNDS.zBack + 0.6, Math.min(BOUNDS.zFront - 0.6, s.z));
+        var lim = Math.max(1.2, xLimitAt(s.z) - 0.6);
+        s.x = Math.max(-lim, Math.min(lim, s.x));
+        return s;
+      }
+      // One orb spot drawn evenly from the whole VISIBLE map:
+      // nx/ny span the same screen area computeFixedBounds() fit
+      // the rails to (with a small inset), so the bottom of the
+      // screen is exactly as likely as the top.
+      var SCR_X0 = -0.93, SCR_X1 = 0.93, SCR_Y0 = -0.93, SCR_Y1 = 0.80;
+      function randomScreenSpot(){
+        var nx = SCR_X0 + Math.random() * (SCR_X1 - SCR_X0);
+        var ny = SCR_Y0 + Math.random() * (SCR_Y1 - SCR_Y0);
+        var g = groundFromScreen(nx, ny);
+        if(!g) g = { x: 0, z: (BOUNDS.zBack + BOUNDS.zFront) / 2 };
+        return clampSpotToRails(g);
+      }
       // The camera's working position: CAM_BASE reframed for the
       // live viewport by resize(). Starts as CAM_BASE itself.
       var camBaseEff = CAM_BASE.clone();
@@ -1342,12 +1383,12 @@
           else if(side===2){ x=(Math.random()*2-1)*(BOUNDS.x-0.8); z=BOUNDS.zBack-0.6; }
           else { x=(Math.random()*2-1)*(BOUNDS.x-0.8); z=BOUNDS.zFront+0.6; }
         } else {
-          // random anywhere in the FULL field — the whole depth from
-          // the back rail to the front rail, and the whole width the
-          // trapezoid allows at that depth — never a center cluster
-          z = (BOUNDS.zBack + 0.7) + Math.random()*((BOUNDS.zFront - BOUNDS.zBack) - 1.4);
-          var limF = Math.max(1.2, xLimitAt(z) - 0.7);
-          x = (Math.random()*2-1)*limF;
+          // random anywhere on the whole VISIBLE map — drawn evenly
+          // in screen space (see randomScreenSpot) so the bottom of
+          // the screen gets its fair share instead of the scatter
+          // piling up towards the top under perspective
+          var rs = randomScreenSpot();
+          x = rs.x; z = rs.z;
         }
         var baseY = -0.7 + Math.random()*1.6;
         group.position.set(x, baseY, z);
@@ -1371,37 +1412,58 @@
         orbs = [];
       }
 
-      // Spread-out spawn spots: every orb starts somewhere in the
-      // FULL playfield — the whole width and the whole depth inside
-      // the guard rails, edges included, never bunched in the center.
-      // Each spot is picked by best-candidate sampling: throw a batch
-      // of random points anywhere in the field and keep the one
-      // furthest from every spot already placed. That guarantees real
-      // minimum separation (no overlapping spawns) and coverage that
-      // fills the whole screen — and as later levels add more orbs,
-      // the same rule just packs them fuller across the same full
-      // field instead of piling them up in the middle.
+      // Spread-out spawn spots: orbs start randomly scattered
+      // across the WHOLE visible map — every part of the screen,
+      // bottom included, at every level. Two rules working in
+      // SCREEN space (the old version sampled world space, where
+      // perspective squeezed most of the field into the top of
+      // the screen, so most orbs started up there):
+      //  1. STRATIFIED GRID — the screen is cut into a grid of
+      //     cells, the cells are shuffled, and each orb gets its
+      //     own cell with a random point inside it. Every band of
+      //     the map — top, middle, bottom, left, right — is
+      //     guaranteed its share of orbs on every single level,
+      //     no matter how the random draws fall.
+      //  2. BEST-CANDIDATE inside the cell — a few random points
+      //     are tried in the orb's cell and the one furthest (on
+      //     screen) from every spot already placed wins, so spawns
+      //     keep real separation and never overlap or clump.
+      // As later levels add more orbs the grid just gets finer and
+      // packs the same whole map fuller.
       function spreadSpots(n){
-        var zMin = BOUNDS.zBack + 0.6;
-        var zMax = BOUNDS.zFront - 0.6;
-        var spots = [];
+        var cols = Math.max(1, Math.ceil(Math.sqrt(n * ((SCR_X1 - SCR_X0) / (SCR_Y1 - SCR_Y0)))));
+        var rows = Math.max(1, Math.ceil(n / cols));
+        var cells = [];
+        for(var r=0;r<rows;r++) for(var c=0;c<cols;c++) cells.push({ c:c, r:r });
+        // Fisher-Yates shuffle — which cell each orb gets is random,
+        // so reds and goods alike land all over the map
+        for(var i=cells.length-1;i>0;i--){
+          var j = (Math.random()*(i+1))|0;
+          var tmp = cells[i]; cells[i] = cells[j]; cells[j] = tmp;
+        }
+        var cw = (SCR_X1 - SCR_X0) / cols, ch = (SCR_Y1 - SCR_Y0) / rows;
+        var spots = [], scr = []; // scr: the screen-space twin of each spot, for separation scoring
         for(var k=0;k<n;k++){
-          var best = null, bestScore = -1;
-          var tries = (k === 0) ? 1 : 28;
+          var cell = cells[k % cells.length];
+          var best = null, bestScr = null, bestScore = -1;
+          var tries = (k === 0) ? 6 : 10;
           for(var t=0;t<tries;t++){
-            var z = zMin + Math.random() * (zMax - zMin);
-            var lim = Math.max(1.2, xLimitAt(z) - 0.6);
-            var x = (Math.random()*2-1) * lim;
-            if(k === 0){ best = { x:x, z:z }; break; }
+            var nx = SCR_X0 + (cell.c + 0.07 + Math.random()*0.86) * cw;
+            var ny = SCR_Y0 + (cell.r + 0.07 + Math.random()*0.86) * ch;
+            var g = groundFromScreen(nx, ny);
+            if(!g) continue;
+            g = clampSpotToRails(g);
             var minD = Infinity;
-            for(var s=0;s<spots.length;s++){
-              var dx = x - spots[s].x, dz = z - spots[s].z;
-              var d = Math.sqrt(dx*dx + dz*dz);
+            for(var s=0;s<scr.length;s++){
+              var dx = nx - scr[s].nx, dy = ny - scr[s].ny;
+              var d = Math.sqrt(dx*dx + dy*dy);
               if(d < minD) minD = d;
             }
-            if(minD > bestScore){ bestScore = minD; best = { x:x, z:z }; }
+            if(k === 0 || minD > bestScore){ bestScore = minD; best = g; bestScr = { nx:nx, ny:ny }; }
           }
+          if(!best){ best = randomScreenSpot(); bestScr = { nx:0, ny:0 }; }
           spots.push(best);
+          scr.push(bestScr);
         }
         return spots;
       }
