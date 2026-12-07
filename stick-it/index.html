@@ -149,15 +149,18 @@
     //   L4: 8 to shoot, 3 pre-placed, counter-clockwise
     //   L5: first boss — bigger red wheel, 5 pre-placed, 9 to shoot
     var EARLY = {
-      1: { toShoot: 6, pre: 0, speed: 46, dir: 1 },
-      2: { toShoot: 7, pre: 1, speed: 52, dir: -1 },
-      3: { toShoot: 8, pre: 2, speed: 58, dir: 1 },
-      4: { toShoot: 8, pre: 3, speed: 63, dir: -1 },
-      5: { toShoot: 9, pre: 5, speed: 64, dir: 1 },
-      6: { toShoot: 9, pre: 3, speed: 68, dir: 1 },
-      7: { toShoot: 9, pre: 4, speed: 73, dir: -1 },
-      8: { toShoot: 10, pre: 4, speed: 79, dir: 1 },
-      9: { toShoot: 10, pre: 5, speed: 85, dir: -1 }
+      1: { toShoot: 6, pre: 0, speed: 40, dir: 1 },
+      2: { toShoot: 7, pre: 1, speed: 43, dir: -1 },
+      3: { toShoot: 8, pre: 2, speed: 46, dir: 1 },
+      4: { toShoot: 8, pre: 3, speed: 49, dir: -1 },
+      5: { toShoot: 9, pre: 5, speed: 50, dir: 1 },
+      6: { toShoot: 9, pre: 3, speed: 52, dir: 1 },
+      7: { toShoot: 9, pre: 4, speed: 55, dir: -1 },
+      8: { toShoot: 10, pre: 4, speed: 58, dir: 1 },
+      9: { toShoot: 10, pre: 5, speed: 61, dir: -1 },
+      10: { toShoot: 10, pre: 6, speed: 62, dir: 1 },
+      11: { toShoot: 10, pre: 5, speed: 64, dir: 1 },
+      12: { toShoot: 11, pre: 5, speed: 67, dir: -1 }
     };
 
     var toShoot, pre, speedDeg, dir;
@@ -168,13 +171,17 @@
       dir = EARLY[L].dir;
     } else {
       // Past the opening, counts grow slowly — roughly one extra pin
-      // every two levels instead of nearly one per level.
-      toShoot = Math.min(10 + Math.floor((L - 9) * 0.45), 18);
-      pre = Math.min(5 + Math.floor((L - 9) * 0.4), 10);
-      // Speed curve stays gentle through level 15 and only bends up
-      // hard after that, so the early game no longer ramps too fast.
-      if (L <= 15) speedDeg = 88 + (L - 9) * 5;
-      else speedDeg = Math.min(118 + (L - 15) * 7.5, 230);
+      // every three levels, so crowding never spikes either.
+      toShoot = Math.min(11 + Math.floor((L - 12) * 0.35), 18);
+      pre = Math.min(5 + Math.floor((L - 12) * 0.3), 10);
+      // Speed curve flattened hard after player feedback that level 6
+      // already felt unplayable: only ~2-3 deg/s per level through
+      // level 20, a mild bend after that, and a much lower ceiling —
+      // so a run can climb into the teens and twenties before the
+      // wheel gets genuinely wild.
+      if (L <= 20) speedDeg = 67 + (L - 12) * 2.2;
+      else if (L <= 30) speedDeg = 84.6 + (L - 20) * 3;
+      else speedDeg = Math.min(114.6 + (L - 30) * 4, 175);
       dir = (Math.floor((L - 1) / 2) % 2 === 0) ? 1 : -1; // flips every 2 levels
       if (boss) {
         // Boss battle: a bigger wheel already packed with pins, and
@@ -183,7 +190,7 @@
         // these later ones.
         pre = Math.min(pre + 4, 14);
         toShoot = Math.min(toShoot + 2, 17);
-        speedDeg *= 1.15; // boss wheels spin faster still
+        speedDeg *= 1.08; // boss wheels spin a touch faster, not a spike
       }
     }
     // keep the wheel physically fittable (the boss wheel is bigger,
@@ -191,17 +198,18 @@
     var cap = boss ? 30 : 23;
     while (pre + toShoot > cap && toShoot > 8) toShoot--;
     while (pre + toShoot > cap && pre > 0) pre--;
-    var vary = L >= 9;    // speed breathes in/out — later and gentler than before
-    var varyAmp = vary ? Math.min(0.20 + (L - 9) * 0.02, 0.5) : 0;
-    var flip = L >= 15;   // direction reverses mid-level — pushed back from level 12
-    var flipInterval = flip ? Math.max(2.4, 4.0 - (L - 15) * 0.18) : 4.0;
-    // Faster every stick: each landed pin speeds the wheel up.
-    // The early bump is smaller than before (2.2% a stick on level 1),
-    // and the per-stick bump itself grows with level, so the end of a
-    // late level is still far faster than the end of an early one.
-    var stickRamp = 0.022 + Math.min((L - 1) * 0.0035, 0.055);
-    // Collisions only start judging tighter after level 6.
-    var chordScale = 1 + Math.min(Math.max(L - 6, 0) * 0.008, 0.14);
+    var vary = L >= 14;   // speed breathes in/out — much later and gentler
+    var varyAmp = vary ? Math.min(0.10 + (L - 14) * 0.012, 0.32) : 0;
+    var flip = L >= 22;   // direction reverses mid-level — deep in a run only
+    var flipInterval = flip ? Math.max(3.0, 4.5 - (L - 22) * 0.12) : 4.5;
+    // Faster every stick: each landed pin speeds the wheel up, but the
+    // bump is small now (1.4% a stick on level 1, ~2.1% on level 6)
+    // and grows very slowly, so the end of an early level no longer
+    // lurches — late levels still finish noticeably faster than they
+    // start, just without the spike.
+    var stickRamp = 0.014 + Math.min((L - 1) * 0.0014, 0.026);
+    // Collisions only start judging tighter deep into a run.
+    var chordScale = 1 + Math.min(Math.max(L - 10, 0) * 0.005, 0.10);
     return { boss: boss, toShoot: toShoot, pre: pre, speed: speedDeg * Math.PI / 180, dir: dir, vary: vary, varyAmp: varyAmp, flip: flip, flipInterval: flipInterval, stickRamp: stickRamp, chordScale: chordScale };
   }
 
@@ -294,7 +302,7 @@
     refreshBestLabels();
   }
 
-  var MAX_SPEED = Math.PI * 2; // hard cap: 360 degrees per second (one revolution per second)
+  var MAX_SPEED = 260 * Math.PI / 180; // hard cap: 260 degrees per second — fast, never a blur
 
   function currentSpeed() {
     var s = cfg.speed;
