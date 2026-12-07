@@ -25,8 +25,8 @@
     </style>
   </head>
   <body>
-    <canvas id="game" aria-label="Dune game — the ball starts on a catapult; pull back and release to launch it into the sky, then hold to dive down the hills and gain speed, release at a crest to fly high over the hills while the view zooms out the higher you climb, hold in the air to dive back down, land on the green downslope to score"></canvas>
-    <p class="sr-only">Dune — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball sits in the cup of a wooden catapult on a green hill — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you pull the catapult arm back and release to launch the ball up into the sky; the deeper the pull, the stronger the launch. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Touch down on a downslope, matching its angle, to earn SMOOTH multipliers and keep your speed; land on an upslope and your momentum dies; land violently and the run ends and restarts on its own. The faster the ball travels, the more it catches fire. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
+    <canvas id="game" aria-label="Dune game — the ball starts on a stick-bow mounted on a post on a dock at the edge of a hill; drag to aim the bow and pull the string back, release to launch the ball into the sky, then hold to dive down the hills and gain speed, release at a crest to fly high over the hills while the view zooms out the higher you climb, hold in the air to dive back down, land on the green downslope to score"></canvas>
+    <p class="sr-only">Dune — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on the string of a simple bent-stick bow mounted on a wooden post, standing on a small dock at the edge of a green hill — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you drag to aim the bow up, pull its string back, and release to shoot the ball up into the sky off the edge of the hill; the deeper the pull, the stronger the launch. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Touch down on a downslope, matching its angle, to earn SMOOTH multipliers and keep your speed; land on an upslope and your momentum dies; land violently and the run ends and restarts on its own. The faster the ball travels, the more it catches fire. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
     <script>
     (function () {
       'use strict';
@@ -36,6 +36,12 @@
       var VH = 700;   // logical height
       var BALL_X = 118; // ball's fixed screen x
       var BALL_R = 11;
+      // The launcher stands on a crest (a local high point of the
+      // terrain) so every run opens on top of a hill with a long
+      // downslope ahead; a little wooden dock juts off the edge of
+      // that hill and the stick-bow's post stands on the dock.
+      var LAUNCH_WX = 441;
+      var AIM_DEF = -0.84; // default launch angle, rad (~48 deg up)
 
       var canvas = document.getElementById('game');
       var ctx = canvas.getContext('2d');
@@ -147,10 +153,16 @@
 
       // ---------- Terrain: smooth layered sine dunes ----------
       function groundY(wx) {
+        // Easy-landing hills: longer wavelengths stretch every hill
+        // out so the downslope landing stretches are much wider, and
+        // smaller amplitudes (especially the sharp high-frequency
+        // ripple, cut from 18 to 9) flatten the steepest upslopes and
+        // soften the sharpest crests — a normal flight now meets a
+        // long, gentle downslope instead of a short, steep one.
         return 452
-          + 60 * Math.sin(wx * 0.0040 + 1.7)
-          + 48 * Math.sin(wx * 0.0090 + 2.3)
-          + 18 * Math.sin(wx * 0.0190 + 5.1);
+          + 55 * Math.sin(wx * 0.0036 + 1.7)
+          + 38 * Math.sin(wx * 0.0072 + 2.3)
+          + 9 * Math.sin(wx * 0.0135 + 5.1);
       }
       function groundSlope(wx) {
         var e = 2.5;
@@ -162,6 +174,15 @@
         var e = 3;
         return (groundY(wx + e) - 2 * groundY(wx) + groundY(wx - e)) / (e * e);
       }
+      // Launcher geometry for a given on-screen x of the post: the
+      // dock top sits just above the crest, the post rises from it,
+      // and the bow's centre sits at the top of the post.
+      function bowGeom(sx) {
+        var gy = groundY(LAUNCH_WX);
+        var dockTop = gy - 10;
+        return { gy: gy, dockTop: dockTop, cx: sx - 1, cy: dockTop - 54 };
+      }
+
       function backY(wx, base, a1, a2) {
         return base + a1 * Math.sin(wx * 0.0052 + 4.0) + a2 * Math.sin(wx * 0.0125 + 0.7);
       }
@@ -204,6 +225,17 @@
         g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
         src.connect(f); f.connect(g); g.connect(ac.destination);
         src.start(t0);
+      }
+      function sndLaunch(pullF) {
+        // a punchy thwump: low body thump, a quick string twang, and
+        // the whoosh on top — the release should land in the ears too
+        tone(170, 46, 0.30, 'sine', 0.10 + 0.09 * pullF);
+        tone(340, 82, 0.20, 'triangle', 0.045 + 0.03 * pullF, 0.01);
+        tone(90, 55, 0.16, 'square', 0.016, 0.005);
+        whoosh();
+      }
+      function sndCreak() {
+        tone(82 + Math.random() * 36, 58, 0.07, 'triangle', 0.018);
       }
       function sndCoin() {
         // a clean little bell: soft sine partials with a smooth decay —
@@ -278,15 +310,21 @@
           state: 'aim',           // 'aim' | 'play' | 'crashed'
           crashT: 0,
           aimPull: 0,             // bow draw, logical px 0..150
+          aimAng: AIM_DEF,        // launch angle the bow is aimed at
           aimHeld: false,
           aimDrag: false,
           aimSX: 0,
           aimSY: 0,
-          camX: 0,
+          creakStep: 0,
+          fireAng: AIM_DEF,       // angle/pull frozen at the shot, for
+          firePull: 0,            // the bow's snap animation afterwards
+          snapT: 99,              // time since the shot (bow snap)
+          kick: 0,                // camera kick from the release
+          camX: LAUNCH_WX - BALL_X,
           speed: 262,
-          // the ball starts ON the catapult, cupped on its arm above
-          // the hill — never on the ground
-          ballY: groundY(BALL_X) - 46,
+          // the ball starts ON the bow, resting on its string above
+          // the dock on the hilltop — never on the ground
+          ballY: bowGeom(BALL_X).cy + Math.sin(AIM_DEF) * 4,
           vy: 0,
           grounded: true,
           holding: false,
@@ -299,7 +337,7 @@
           runCoins: 0,
           zoom: 1,                // dynamic camera zoom: eases out as the ball climbs
           coins: [],
-          nextCoinX: 620,
+          nextCoinX: LAUNCH_WX - BALL_X + 620,
           trail: [],
           particles: [],
           popups: [],
@@ -367,14 +405,18 @@
       }
 
       // ---------- Input ----------
-      // A run begins with the bow launch: the ball rests on the hill,
-      // you pull it back like a big bow (drag back/down, or just hold),
-      // and releasing shoots it across the map — the deeper the pull,
-      // the faster it starts. After that, holding is never a jump and
-      // never pushes the ball up: on the ground it presses the ball down
-      // into the slope, in the air it dives the ball back down toward
-      // the slope. The ball leaves the ground only ballistically — off
-      // a crest, carrying its speed, when NOT held.
+      // A run begins with the bow launch: the ball rests on the string
+      // of the stick-bow on the dock. Dragging aims the bow — the bow
+      // rotates live to the drag angle (drag up-and-over to point it,
+      // or pull back slingshot-style; both aim it) — and the drag
+      // distance draws the string: the deeper the pull, the stronger
+      // the shot. Releasing fires the ball along the aimed angle.
+      // Just holding (or holding Space) draws the string at the
+      // current angle. After the launch, holding is never a jump and
+      // never pushes the ball up: on the ground it presses the ball
+      // down into the slope, in the air it dives the ball back down
+      // toward the slope. The ball leaves the ground only
+      // ballistically — off a crest, carrying its speed, when NOT held.
       function press(cx, cy) {
         audio();
         if (!S) return;
@@ -385,6 +427,7 @@
             S.aimSX = (cx - viewOX) / viewScale;
             S.aimSY = (cy - viewOY) / viewScale;
             S.aimPull = 0;
+            S.creakStep = 0;
           }
           return;
         }
@@ -400,27 +443,57 @@
       function launch() {
         if (!S || S.state !== 'aim') return;
         var pull = S.aimPull || 0;
+        var ang = S.aimAng;
+        var pullF = pull / 150;
         S.state = 'play';
-        // The catapult IS the start: releasing fires the ball up into
-        // the sky in a strong opening arc — even a plain tap with no
-        // pull launches it airborne. From touchdown on, the normal
-        // dive/glide physics take over.
+        // The bow IS the start: releasing snaps the string and fires
+        // the ball along the aimed angle, off the dock and out over
+        // the drop — even a plain tap with no pull launches it
+        // airborne. From touchdown on, the normal dive/glide physics
+        // take over.
         S.grounded = false;
         S.holding = false;
         S.aimHeld = false; S.aimDrag = false; S.aimPull = 0;
-        S.speed = Math.min(760, 320 + pull * 2.4);
-        S.vy = -(480 + pull * 2.0);
+        S.fireAng = ang; S.firePull = pull; S.snapT = 0;
+        S.kick = 0.3 + pullF * 0.75;
+        S.shake = Math.max(S.shake, 0.18 + pullF * 0.3);
+        var power = 540 + pull * 3.4;
+        S.speed = Math.max(300, Math.min(760, power * Math.cos(ang)));
+        S.vy = -power * Math.sin(-ang);
         S.maxHeight = 0; S.airTime = 0; S.pending = 0;
-        whoosh();
-        burst(BALL_X, S.ballY, 12, '#ffffff', 150);
+        sndLaunch(pullF);
+        // dust and splinters kicked up off the dock as it fires
+        var dk = bowGeom(BALL_X);
+        burst(BALL_X, S.ballY, 10 + Math.round(pullF * 8), '#ffffff', 170);
+        burst(BALL_X - 4, dk.dockTop - 2, 8 + Math.round(pullF * 8), '#d9c49a', 150);
+        burst(BALL_X - 4, dk.dockTop - 2, 5, '#b08954', 120);
       }
       canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); press(e.clientX, e.clientY); });
       window.addEventListener('pointermove', function (e) {
         if (!S || S.state !== 'aim' || !S.aimDrag) return;
         var lx = (e.clientX - viewOX) / viewScale;
         var ly = (e.clientY - viewOY) / viewScale;
-        var dx = S.aimSX - lx, dy = ly - S.aimSY;
-        S.aimPull = Math.max(0, Math.min(150, dx * 0.85 + dy * 0.45));
+        var dx = lx - S.aimSX, dy = ly - S.aimSY;
+        var len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 8) {
+          // Aim: the drag direction sets the angle — pointing the
+          // drag up-forward aims the bow there directly, and a
+          // slingshot drag (back and down) aims it the opposite way.
+          // Either way the bow visibly rotates to the drag angle.
+          var a1 = Math.atan2(dy, dx);
+          var a2 = Math.atan2(-dy, -dx);
+          var lo = -1.31, hi = -0.26; // 15..75 degrees above horizon
+          if (a1 >= lo && a1 <= hi) S.aimAng = a1;
+          else if (a2 >= lo && a2 <= hi) S.aimAng = a2;
+          else {
+            // drag outside the aim fan: clamp to the nearest edge
+            var c = (a1 >= lo && a1 <= hi) ? a1 : a2;
+            S.aimAng = Math.max(lo, Math.min(hi, c));
+          }
+          S.aimPull = Math.max(0, Math.min(150, len * 0.9));
+          var step = Math.floor(S.aimPull / 30);
+          if (step > S.creakStep) { S.creakStep = step; sndCreak(); }
+        }
       });
       window.addEventListener('pointerup', release);
       window.addEventListener('pointercancel', release);
@@ -457,11 +530,21 @@
         }
 
         if (S.state === 'aim') {
-          // resting on the hill, bow drawn: holding without dragging
+          // resting on the bow, string drawn: holding without dragging
           // winds the pull up on its own; a drag sets it directly.
-          if (S.aimHeld && !S.aimDrag) S.aimPull = Math.min(150, S.aimPull + dt * 95);
+          if (S.aimHeld && !S.aimDrag) {
+            S.aimPull = Math.min(150, S.aimPull + dt * 95);
+            var astep = Math.floor(S.aimPull / 30);
+            if (astep > S.creakStep) { S.creakStep = astep; sndCreak(); }
+          }
           return;
         }
+
+        // release juice decay: bow snap timer, camera kick, and the
+        // small shake the shot kicks into the frame
+        S.snapT += dt;
+        if (S.kick > 0) S.kick = Math.max(0, S.kick - dt * 3.0);
+        if (S.state === 'play' && S.shake > 0) S.shake = Math.max(0, S.shake - dt * 2.6);
 
         var wx = S.camX + BALL_X;
         var gy = groundY(wx);
@@ -499,7 +582,11 @@
           // a steep upslope it stays planted as well.
           if (!S.holding) {
             var curv = groundCurve(wx);
-            if (curv > 0 && slope > -0.55 && slope <= 0.35 && curv * S.speed * S.speed > 520) {
+            // The gentler hills curve away more slowly, so the
+            // separation threshold drops with them (520 -> 200) and
+            // the slope window widens — crests still launch the ball
+            // just as easily as before the hills were softened.
+            if (curv > 0 && slope > -0.55 && slope <= 0.50 && curv * S.speed * S.speed > 200) {
               var launchVy = S.speed * slope;
               if (slope <= 0.2) {
                 var kick = Math.min(460, Math.max(0, (S.speed - 150) * 0.62));
@@ -599,16 +686,22 @@
 
       function land(wx, gy) {
         // Landing quality is judged by WHERE on the slope the ball touches
-        // down (the zones are never drawn — they only shape the physics):
-        //  - butter zone: the downslope, descent matched to the slope — a
-        //    perfect slide, speed kept, the SMOOTH streak stacks up.
-        //  - upper orange: a steep fall onto the shallow downslope just
-        //    past the crest — no slide, the ball thuds down and stays
+        // down (the zones are never drawn — they only shape the physics).
+        // The zones are deliberately GENEROUS — the maps are meant to be
+        // easy to land on:
+        //  - butter zone: a wide band — any downslope, the flat valley,
+        //    and even a gentle upslope (slope >= -0.20) — with the
+        //    descent angle anywhere within a wide 0.85 rad of the slope:
+        //    a perfect slide, speed kept, the SMOOTH streak stacks up.
+        //  - upper orange: only a really steep fall (diff >= 0.85) onto
+        //    a downslope — no slide, the ball thuds down and stays
         //    glued (it never bounces), streak resets.
-        //  - valley orange: the flat valley floor — momentum kept, but the
-        //    streak resets.
-        //  - red zone: the upslope of the next hill — momentum is killed.
-        // A truly violent impact still wrecks the run outright.
+        //  - valley orange: everything else survivable — momentum kept,
+        //    but the streak resets.
+        //  - red zone: only a steep upslope (slope < -0.38), and even
+        //    there the speed cut is soft now.
+        // Only a truly violent impact still wrecks the run outright,
+        // and its bar is far higher than it used to be.
         var slope = groundSlope(wx);
         var slopeAng = Math.atan2(slope, 1);
         var velAng = Math.atan2(S.vy, S.speed);
@@ -618,7 +711,7 @@
 
         S.ballY = gy - BALL_R;
 
-        if (wasBig && slope >= -0.26 && ((diff > 0.95 && S.vy > 860) || (S.vy > 1180 && diff > 0.6))) {
+        if (wasBig && slope >= -0.38 && ((diff > 1.30 && S.vy > 1080) || (S.vy > 1450 && diff > 0.95))) {
           // violent impact — crash
           S.state = 'crashed';
           S.crashT = 1.15;
@@ -632,10 +725,13 @@
           return;
         }
 
-        if (wasBig && slope < -0.26) {
-          // RED ZONE — touchdown on the upslope: momentum is killed and
-          // the streak is gone, but the run goes on.
-          S.speed = Math.max(150, S.speed * 0.42);
+        if (wasBig && slope < -0.38) {
+          // RED ZONE — only a genuinely steep upslope counts now
+          // (was slope < -0.26): gentler upslopes fall through to the
+          // butter/valley handling below instead of killing the run's
+          // pace. Even here the speed cut is far softer than before
+          // (keeps ~68%, was ~42%).
+          S.speed = Math.max(170, S.speed * 0.68);
           S.combo = 0; S.fever = false;
           if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 20, '#ffffff');
           burst(BALL_X, gy - 2, 10, '#ffffff', 120);
@@ -644,7 +740,7 @@
           return;
         }
 
-        if (wasBig && slope >= 0.18 && diff >= 0.40) {
+        if (wasBig && slope >= 0.07 && diff >= 0.85) {
           // UPPER ORANGE — fell too steeply onto the shallow downslope:
           // the perfect slide is negated. The ball NEVER bounces: it
           // thuds down, stays glued to the slope, and rides on from
@@ -656,7 +752,7 @@
           // falls through to the shared tail: grounded, glued, vy = 0
         }
 
-        if (wasBig && slope >= 0.18 && diff < 0.40) {
+        if (wasBig && slope >= -0.20 && diff < 0.85) {
           // BUTTER ZONE — perfect slide on the downslope: speed kept and
           // the multiplier streak stacks. Three perfect slides in a row
           // light FEVER: bigger bonuses and a burst of speed on every
@@ -772,7 +868,7 @@
         // the world scales down around it, so the ball stays put on
         // screen while more of the hills — and the landing ahead —
         // come into view; it eases back in as the ball descends.
-        var zoom = S.zoom || 1;
+        var zoom = (S.zoom || 1) * (1 + (S.kick || 0) * 0.05); // release kick punches the view in for a beat
         drawExt = Math.ceil((1 / Math.max(zoom, 0.42) - 1) * VW * 0.75) + 70;
         if (zoom < 0.999) {
           ctx.translate(BALL_X, S.ballY);
@@ -1045,72 +1141,106 @@
         // speed builds it starts to catch fire: flickering flames stream
         // behind it and a hot rim creeps in, both scaling with speed
         // (the embers it sheds are spawned back in the update loop).
-        // Before the launch it sits pulled back on its bowstring.
+        // Before the launch it sits on the bowstring, drawn back with
+        // the pull — straining and trembling a little at full draw.
+        var bowSX = LAUNCH_WX - S.camX;
+        var bgm = bowGeom(bowSX);
+        var aimAngNow = S.state === 'aim' ? S.aimAng : S.fireAng;
+        var aimPullNow = S.state === 'aim' ? S.aimPull : 0;
+        var dirX = Math.cos(aimAngNow), dirY = Math.sin(aimAngNow);
+        var tremble = S.state === 'aim' ? Math.pow(aimPullNow / 150, 3) * 2.0 : 0;
+        var trX = tremble ? (Math.random() - 0.5) * 2 * tremble : 0;
+        var trY = tremble ? (Math.random() - 0.5) * 2 * tremble : 0;
+        var nockX = bgm.cx + dirX * 4 - dirX * aimPullNow * 0.42 + trX;
+        var nockY = bgm.cy + dirY * 4 - dirY * aimPullNow * 0.42 + trY;
         var drawBX = BALL_X, drawBY = S.ballY;
-        if (S.state === 'aim') {
-          drawBX = BALL_X - 2 - S.aimPull * 0.5;
-          drawBY = S.ballY + S.aimPull * 0.18;
-        }
+        if (S.state === 'aim') { drawBX = nockX; drawBY = nockY; }
 
-        // The catapult the run starts on: a wooden frame with wheels,
-        // an A-frame, elastic cords, and a throwing arm whose cup holds
-        // the ball. Pulling drags the arm back; after the launch the
-        // arm sits swung forward while the catapult scrolls away.
-        var catSX = BALL_X - S.camX;
-        if (catSX > -110 && catSX < VW + drawExt) {
-          var gy0 = groundY(BALL_X);
-          var pivotX = catSX, pivotY = gy0 - 34;
-          var cupX, cupY;
-          if (S.state === 'aim') { cupX = drawBX; cupY = drawBY; }
-          else { cupX = catSX + 22; cupY = gy0 - 58; }
+        // The launcher: a plain bent-stick bow on a sturdy post,
+        // standing on a little wooden dock that juts off the edge of
+        // the starting hill, out over the drop. No wheels, no frame —
+        // one post, one stick, one string. The bow rotates live with
+        // the aim angle; drawing the string bends the stick further,
+        // and on release it snaps forward and the string rings for a
+        // beat while the whole thing scrolls away behind the ball.
+        if (bowSX > -130 && bowSX < VW + drawExt) {
+          var dockTop = bgm.dockTop;
+          var perpX = -dirY, perpY = dirX;
+          // bow flex: drawn back while aiming; on release a quick
+          // forward overshoot that settles (snapT 0..~0.22s)
+          var flex = -aimPullNow * 0.10;
+          if (S.state !== 'aim' && S.snapT < 0.24) flex = Math.sin(S.snapT / 0.24 * Math.PI) * 11;
+          var tipBX = bgm.cx - dirX * flex, tipBY = bgm.cy - dirY * flex;
+          var tipTX = tipBX + perpX * 47, tipTY = tipBY + perpY * 47;
+          var tipBX2 = tipBX - perpX * 47, tipBY2 = tipBY - perpY * 47;
           ctx.save();
           ctx.lineCap = 'round';
-          // ground shadow
-          ctx.beginPath(); ctx.ellipse(catSX - 2, gy0 + 4, 42, 5, 0, 0, 6.284);
-          ctx.fillStyle = 'rgba(20,40,20,0.20)'; ctx.fill();
-          // base platform
+          // soft shadow of the dock on the hillside below
+          ctx.beginPath(); ctx.ellipse(bowSX - 2, bgm.gy + 15, 52, 5, 0, 0, 6.284);
+          ctx.fillStyle = 'rgba(20,40,20,0.16)'; ctx.fill();
+          // dock supports: a post under the front edge reaching down
+          // to the slope falling away beneath it, one under the back,
+          // and a diagonal brace — open air under the front half
+          ctx.strokeStyle = '#6e4525'; ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(bowSX + 46, dockTop + 5); ctx.lineTo(bowSX + 52, groundY(LAUNCH_WX + 52) + 8);
+          ctx.moveTo(bowSX - 44, dockTop + 5); ctx.lineTo(bowSX - 46, groundY(LAUNCH_WX - 46) + 8);
+          ctx.stroke();
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(bowSX + 46, dockTop + 6); ctx.lineTo(bowSX - 20, groundY(LAUNCH_WX - 20) + 4);
+          ctx.stroke();
+          // dock planks: a run of boards jutting off the hill edge,
+          // with seams, a lighter top face, and a solid front edge
           ctx.fillStyle = '#7c4a26';
-          ctx.fillRect(catSX - 37, gy0 - 9, 72, 8);
-          ctx.fillStyle = '#96622f';
-          ctx.fillRect(catSX - 37, gy0 - 9, 72, 3);
-          // wheels
-          [-25, 23].forEach(function (wdx) {
-            ctx.beginPath(); ctx.arc(catSX + wdx, gy0 - 3, 6.5, 0, 6.284);
-            ctx.fillStyle = '#5d3a1e'; ctx.fill();
-            ctx.beginPath(); ctx.arc(catSX + wdx, gy0 - 3, 2.2, 0, 6.284);
-            ctx.fillStyle = '#c9a061'; ctx.fill();
-          });
-          // A-frame supports up to the pivot
-          ctx.strokeStyle = '#7c4a26'; ctx.lineWidth = 7;
+          ctx.fillRect(bowSX - 64, dockTop, 126, 8);
+          ctx.fillStyle = '#9a6535';
+          ctx.fillRect(bowSX - 64, dockTop, 126, 3);
+          ctx.strokeStyle = 'rgba(60,35,15,0.55)'; ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.moveTo(catSX - 27, gy0 - 8); ctx.lineTo(pivotX, pivotY);
-          ctx.moveTo(catSX + 25, gy0 - 8); ctx.lineTo(pivotX, pivotY);
-          ctx.stroke();
-          ctx.strokeStyle = '#96622f'; ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(catSX - 27, gy0 - 9); ctx.lineTo(pivotX, pivotY - 1);
-          ctx.moveTo(catSX + 25, gy0 - 9); ctx.lineTo(pivotX, pivotY - 1);
-          ctx.stroke();
-          // elastic cords from the frame tops to the cup
-          ctx.strokeStyle = 'rgba(93,58,30,0.85)'; ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.moveTo(catSX - 24, gy0 - 24); ctx.lineTo(cupX, cupY + 3);
-          ctx.moveTo(catSX + 22, gy0 - 24); ctx.lineTo(cupX, cupY + 3);
-          ctx.stroke();
-          // throwing arm: tail counterweight through the pivot to the cup
-          ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 6;
-          ctx.beginPath();
-          ctx.moveTo(pivotX + (pivotX - cupX) * 0.28, pivotY + (pivotY - cupY) * 0.28);
-          ctx.lineTo(cupX, cupY + 2);
+          for (var pk = -46; pk <= 46; pk += 18) { ctx.moveTo(bowSX + pk, dockTop + 1); ctx.lineTo(bowSX + pk, dockTop + 7); }
           ctx.stroke();
           ctx.fillStyle = '#5d3a1e';
-          ctx.fillRect(pivotX + (pivotX - cupX) * 0.28 - 5, pivotY + (pivotY - cupY) * 0.28 - 2, 10, 9);
-          // pivot bolt
-          ctx.beginPath(); ctx.arc(pivotX, pivotY, 3.6, 0, 6.284);
-          ctx.fillStyle = '#c9a061'; ctx.fill();
-          // the cup cradling the ball
-          ctx.beginPath(); ctx.arc(cupX, cupY + 5, 11.5, 0.15 * Math.PI, 0.85 * Math.PI);
-          ctx.strokeStyle = '#5d3a1e'; ctx.lineWidth = 4; ctx.stroke();
+          ctx.fillRect(bowSX + 58, dockTop - 1, 5, 10);
+          // the post: one sturdy timber with a collar where the bow
+          // is lashed on, leaning a hair under a hard draw
+          var lean = S.state === 'aim' ? -aimPullNow * 0.012 : 0;
+          ctx.strokeStyle = '#6e4525'; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.moveTo(bowSX, dockTop + 2); ctx.lineTo(bowSX + lean, dockTop - 50); ctx.stroke();
+          ctx.strokeStyle = '#96622f'; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(bowSX - 2, dockTop + 1); ctx.lineTo(bowSX + lean - 2, dockTop - 49); ctx.stroke();
+          ctx.fillStyle = '#4e3018';
+          ctx.fillRect(bowSX - 4, bgm.cy - 6, 8, 13);
+          // the string: drawn to the nock while aiming; after the
+          // shot it sits straight between the tips, still wobbling
+          var strMidX = bgm.cx, strMidY = bgm.cy;
+          if (S.state === 'aim') { strMidX = nockX; strMidY = nockY; }
+          else if (S.snapT < 0.3) {
+            var wob = Math.sin(S.snapT * 95) * (1 - S.snapT / 0.3) * 4.5;
+            strMidX = tipBX + dirX * wob; strMidY = tipBY + dirY * wob;
+          } else { strMidX = tipBX; strMidY = tipBY; }
+          ctx.strokeStyle = 'rgba(248,243,228,0.92)'; ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(tipTX, tipTY); ctx.lineTo(strMidX, strMidY); ctx.lineTo(tipBX2, tipBY2);
+          ctx.stroke();
+          // the stick itself: a plain bent wooden stick — two limbs
+          // curving forward off the grip, drawn over the string's
+          // ends, with a lighter grain line and a little twig nub
+          var belly = 15 + aimPullNow * 0.05 + Math.max(0, flex);
+          ctx.strokeStyle = '#7a4e28'; ctx.lineWidth = 6.5;
+          ctx.beginPath();
+          ctx.moveTo(tipTX, tipTY);
+          ctx.quadraticCurveTo(bgm.cx + dirX * belly + perpX * 24, bgm.cy + dirY * belly + perpY * 24, bgm.cx, bgm.cy);
+          ctx.quadraticCurveTo(bgm.cx + dirX * belly - perpX * 24, bgm.cy + dirY * belly - perpY * 24, tipBX2, tipBY2);
+          ctx.stroke();
+          ctx.strokeStyle = '#a06a38'; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(tipTX, tipTY - 1);
+          ctx.quadraticCurveTo(bgm.cx + dirX * belly + perpX * 24, bgm.cy + dirY * belly + perpY * 24 - 1, bgm.cx, bgm.cy - 1);
+          ctx.quadraticCurveTo(bgm.cx + dirX * belly - perpX * 24, bgm.cy + dirY * belly - perpY * 24 - 1, tipBX2, tipBY2 - 1);
+          ctx.stroke();
+          ctx.strokeStyle = '#7a4e28'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(bgm.cx - perpX * 4, bgm.cy - perpY * 4); ctx.lineTo(bgm.cx - perpX * 10 - dirX * 3, bgm.cy - perpY * 10 - dirY * 3); ctx.stroke();
           ctx.restore();
         }
         if (S.state !== 'crashed') {
