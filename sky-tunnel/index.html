@@ -10,13 +10,22 @@
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
       html, body {
         margin: 0; padding: 0; width: 100%; height: 100%;
-        overflow: hidden; background: #93d5c9;
+        overflow: hidden; background: #3c7830;
         overscroll-behavior: none;
+      }
+      /* Backdrop behind the canvas, stretched past the safe-area insets:
+         the strips behind the status bar / toolbar must show the same
+         dark wall tone as the canvas edges, or they read as blue bars
+         (same fix as Totem Smash). JS keeps it in sync with the theme. */
+      #bg {
+        position: fixed; left: 0; right: 0; top: 0; bottom: 0;
+        height: 100vh; height: 100dvh; height: 100lvh;
+        z-index: 0; background: #3c7830;
       }
       #game {
         display: block; width: 100vw; height: 100vh; height: 100dvh;
         touch-action: none; user-select: none; -webkit-user-select: none;
-        cursor: pointer;
+        cursor: pointer; position: relative; z-index: 1;
       }
       .sr-only {
         position: absolute; width: 1px; height: 1px; margin: -1px;
@@ -25,8 +34,9 @@
     </style>
   </head>
   <body>
+    <div id="bg"></div>
     <canvas id="game" aria-label="Sky Tunnel game — press and hold anywhere to rise, release to fall, steer through the gaps"></canvas>
-    <p class="sr-only">Sky Tunnel — an endless tunnel run. Press and hold anywhere to rise, release to fall. Steer the plain white ball through the gaps in the pillars. Touching the ceiling, the floor, or a pillar ends the run and a fresh run starts instantly. Your best score is saved on this device.</p>
+    <p class="sr-only">Sky Tunnel — an endless tunnel run. The ball waits in a gravity jar until you press and hold; holding rises, releasing falls. Steer the plain white ball through the gaps in the pillars. Touching the ceiling, the floor, or a pillar ends the run and the ball returns to its jar — hold to start the next run. Your best score is saved on this device.</p>
     <script>
     (function () {
       'use strict';
@@ -107,6 +117,24 @@
       }
       function themeVal(key) {
         return THEMES[themeFrom][key] + (THEMES[themeTo][key] - THEMES[themeFrom][key]) * themeBlend;
+      }
+
+      // Keep the page-side backdrop in sync with the theme, so the
+      // strips behind the status bar / toolbar match the canvas edges
+      // instead of showing as blue bars (same fix as Totem Smash).
+      // NOTE: there is deliberately NO browser-chrome tint meta in this
+      // file — Totem proved Safari tints its own top/bottom toolbars
+      // from it, and no page CSS can paint over browser chrome. The
+      // strips sit against the dark wall tone at the top of the ceiling
+      // wall and the bottom of the floor wall, so that is the colour the
+      // backdrop and the page root carry.
+      var bgEl = document.getElementById('bg');
+      function syncChrome() {
+        var wallC = mix(themeColor('duneMid'), [14, 70, 22], 0.35);
+        var edge = mix(wallC, [10, 50, 20], 0.25);
+        var col = css(edge);
+        if (bgEl) bgEl.style.background = col;
+        document.documentElement.style.background = col;
       }
 
       // ---------- Tunnel geometry ----------
@@ -236,6 +264,22 @@
         }
       })();
 
+      // Wall dressing: flowers, bushes and grass tufts that live ON the
+      // walls (never in the corridor), so the green slabs stop reading as
+      // flat rectangles. Deterministic seed; each item repeats every
+      // 2600 world px, its y following the local wall edge.
+      var decor = [];
+      (function () {
+        var seed = 223;
+        function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+        for (var i = 0; i < 26; i++) {
+          decor.push({
+            wx: rnd() * 2600, side: rnd() < 0.5 ? 0 : 1, off: 24 + rnd() * 68,
+            kind: Math.floor(rnd() * 3), s: rnd() * 6.28
+          });
+        }
+      })();
+
       // ---------- Game state ----------
       var S;
       var deaths = 0;          // deaths across runs this page load
@@ -262,6 +306,7 @@
           popups: [],
           hint: runCount === 0 ? 1 : 0,  // hint only on the first run
           shake: 0,
+          jarBurst: 0,   // expanding ring right after busting out of the jar
           time: 0
         };
         runCount++;
@@ -272,6 +317,8 @@
       function launch() {
         S.atRest = false;
         S.vy = -170;   // gentle launch impulse — a calm lift-off, not a yank
+        S.jarBurst = 1;   // the jar shatters: expanding ring + white pop
+        burst(BALL_X, S.ballY, 14, '#ffffff', 180);
         whoosh();
       }
 
@@ -344,18 +391,7 @@
 
       // ---------- Update ----------
       function update(dt) {
-        S.time += dt;
-        // theme rotation
-        themeTimer += dt;
-        if (themeBlend < 1) themeBlend = Math.min(1, themeBlend + dt / 2.4);
-        else if (themeTimer > 26) {
-          themeTimer = 0; themeFrom = themeTo;
-          themeTo = (themeTo + 1) % THEMES.length; themeBlend = 0;
-        }
-        // hint fades after the first few seconds of the first run
-        if (S.hint > 0 && S.time > 3.5) S.hint = Math.max(0, S.hint - dt * 0.7);
-
-        // death-burst particles + popups always tick
+        // death-burst particles + popups always tick, even while waiting
         for (var i = deathFx.length - 1; i >= 0; i--) {
           var p = deathFx[i];
           p.life -= dt * 1.5;
@@ -368,6 +404,39 @@
           if (u.life <= 0) S.popups.splice(j, 1);
         }
         S.shake = Math.max(0, S.shake - dt * 2.2);
+        if (S.jarBurst > 0) S.jarBurst = Math.max(0, S.jarBurst - dt * 2.2);
+
+        // GRAVITY JAR (Dec 6, Nick): with no input the ball just sits
+        // here, contained — nothing scrolls, nothing scores, nothing
+        // can kill it. The run only starts when the player holds down
+        // and busts out of the jar (launch()). This is also why the
+        // game used to "play by itself": the old code scrolled the
+        // camera and scored while atRest, and the ball pinned to the
+        // corridor centre threaded every gap on its own forever.
+        // After a death the ball is back in the jar at once — no
+        // game-over screen — and waits for the next hold, unless the
+        // player is still holding, in which case resetRun launches
+        // straight into the new run.
+        if (S.atRest) {
+          S.ballY = corridorCenter(S.camX + BALL_X);
+          S.vy = 0;
+          return;
+        }
+
+        S.time += dt;
+        // theme rotation
+        themeTimer += dt;
+        if (themeBlend < 1) {
+          themeBlend = Math.min(1, themeBlend + dt / 2.4);
+          syncChrome();
+        }
+        else if (themeTimer > 26) {
+          themeTimer = 0; themeFrom = themeTo;
+          themeTo = (themeTo + 1) % THEMES.length; themeBlend = 0;
+          syncChrome();
+        }
+        // hint fades after the first few seconds of the first run
+        if (S.hint > 0 && S.time > 3.5) S.hint = Math.max(0, S.hint - dt * 0.7);
 
         // speed rises gradually over the run
         S.speed = Math.min(545, S.speed + dt * 4.6);
@@ -376,38 +445,34 @@
 
         var wx = S.camX + BALL_X;
 
-        if (!S.atRest) {
-          // flight: hold = thrust up, release = fall.
-          // Rise is TAMED (Dec 6, Nick): holding used to launch the ball
-          // almost straight up (68 deg, capped at -640 px/s) — uncontrollable.
-          // Now the rise is gentler (-950 accel) and capped at the forward
-          // speed, so it always climbs at ~45 deg — fast, but at an angle,
-          // like the fall. It still scales up as the run speeds up.
-          // Fall recovery (Dec 6, Nick): releasing used to drop the ball so
-          // fast (1560 accel, 1180 cap) that holding again could not pull
-          // it back up before the floor — a 780 px/s fall needed ~320 px
-          // to stop, more than the corridor half-width. The fall is
-          // gentler now (1000 accel, 720 cap) and a hold while falling
-          // gets a strong pull-out boost that fades as the fall is
-          // arrested, so the ball curves back up in time. The steady
-          // rise is unchanged: still capped at the forward speed, so it
-          // still climbs at ~45 deg once it is rising.
-          var grav;
-          if (S.holding) {
-            grav = -950;
-            if (S.vy > 0) grav -= 2400 * Math.min(1, S.vy / 720);
-          } else {
-            grav = 1000;
-          }
-          S.vy += grav * dt;
-          if (S.holding && S.vy < -S.speed) S.vy = -S.speed;
-          if (S.vy > 720) S.vy = 720;
-          S.ballY += S.vy * dt;
+        // flight: hold = thrust up, release = fall.
+        // Rise is TAMED (Dec 6, Nick): holding used to launch the ball
+        // almost straight up (68 deg, capped at -640 px/s) — uncontrollable.
+        // Now the rise is gentler (-950 accel) and capped at the forward
+        // speed, so it always climbs at ~45 deg — fast, but at an angle,
+        // like the fall. It still scales up as the run speeds up.
+        // Release fall, TONED DOWN (Dec 6, Nick): he likes the downward
+        // pull on release, but the old fall (1000 accel, 720 cap) ripped
+        // the ball straight to the ground the moment he let go. The fall
+        // is gentler now (650 accel, 520 cap) — the pull is still there,
+        // it just eases down instead of dropping like a stone.
+        // Fall recovery (Dec 6, Nick): releasing used to drop the ball so
+        // fast that holding again could not pull it back up before the
+        // floor. A hold while falling gets a strong pull-out boost that
+        // fades as the fall is arrested, so the ball curves back up in
+        // time. The steady rise is unchanged: still capped at the forward
+        // speed, so it still climbs at ~45 deg once it is rising.
+        var grav;
+        if (S.holding) {
+          grav = -950;
+          if (S.vy > 0) grav -= 2400 * Math.min(1, S.vy / 520);
         } else {
-          // resting at the corridor centre until the first press
-          S.ballY = corridorCenter(wx);
-          S.vy = 0;
+          grav = 650;
         }
+        S.vy += grav * dt;
+        if (S.holding && S.vy < -S.speed) S.vy = -S.speed;
+        if (S.vy > 520) S.vy = 520;
+        S.ballY += S.vy * dt;
 
         // distance score
         S.score += S.speed * dt * 0.02;
@@ -501,6 +566,42 @@
 
         var night = themeNight();
         var t = S.time;
+        var wt = performance.now() / 1000;   // wall-clock: keeps the jar + hint pulsing even while the run is frozen
+
+        // sun — a soft glowing disc in the corridor sky, fixed ahead of
+        // the ball; dims toward dusk as the night theme blends in.
+        // (Drawn before the walls, so the hills occlude it whenever the
+        // corridor moves off it — it reads as a sun behind the hills.)
+        var sunX = VW * 0.8, sunY = 292;
+        var sunA = 1 - 0.6 * night;
+        var sunG = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 92);
+        sunG.addColorStop(0, 'rgba(255,246,190,' + (0.95 * sunA).toFixed(3) + ')');
+        sunG.addColorStop(0.35, 'rgba(255,236,140,' + (0.55 * sunA).toFixed(3) + ')');
+        sunG.addColorStop(1, 'rgba(255,236,140,0)');
+        ctx.fillStyle = sunG;
+        ctx.fillRect(sunX - 96, sunY - 96, 192, 192);
+
+        // distant hills, two parallax layers, seen through the corridor
+        // window — the corridor stops being empty sky. Their bases ride
+        // on the corridor centre so they always sit in the lower half
+        // of the window, and the walls occlude them everywhere else.
+        var ccMid = corridorCenter(S.camX + VW / 2);
+        function drawHills(par, baseOff, amp, col, f1, f2, p1, p2) {
+          ctx.beginPath();
+          ctx.moveTo(visL - 2, visT + visH + 2);
+          for (var hx = -6; hx <= VW + 10; hx += 7) {
+            var wx2 = S.camX * par + hx;
+            var hy = ccMid + baseOff + amp * Math.sin(wx2 * f1 + p1)
+              + amp * 0.45 * Math.sin(wx2 * f2 + p2);
+            ctx.lineTo(hx, hy);
+          }
+          ctx.lineTo(visL + visW + 2, visT + visH + 2);
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.fill();
+        }
+        drawHills(0.25, 62, 30, css(mix(themeColor('duneBack'), themeColor('skyMid'), 0.55), 0.85), 0.004, 0.011, 2.25, 5.75);
+        drawHills(0.5, 104, 38, css(mix(themeColor('duneMid'), themeColor('skyBot'), 0.45), 0.9), 0.003, 0.009, 7, 15.5);
 
         // stars (night)
         if (night > 0.03) {
@@ -591,11 +692,11 @@
         ctx.fillStyle = fg2; ctx.fill();
 
         // diagonal stripes on both walls (Tiny Wings look), clipped to
-        // each wall shape; alpha follows the theme's stripes value
+        // each wall shape; alpha follows the theme's stripes value.
+        // Two tones — a pale set and a darker set offset by half a
+        // period — so the walls read as striped hills, not flat slabs.
         var stripeA = themeVal('stripes');
         if (stripeA > 0.02) {
-          ctx.strokeStyle = css(themeColor('crest'), 0.10 * stripeA);
-          ctx.lineWidth = 13;
           ctx.lineCap = 'butt';
           ctx.save();
           ctx.beginPath();
@@ -604,10 +705,20 @@
           for (var cxx = VW + 10; cxx >= -6; cxx -= 7) ctx.lineTo(cxx, ceilY(S.camX + cxx));
           ctx.closePath();
           ctx.clip();
+          ctx.strokeStyle = css(themeColor('crest'), 0.14 * stripeA);
+          ctx.lineWidth = 13;
           for (var st1 = -visH; st1 < visW + visH; st1 += 52) {
             ctx.beginPath();
             ctx.moveTo(visL + st1, visT - 2);
             ctx.lineTo(visL + st1 + 110, visT + visH + 2);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = css(mix(wallC, [10, 50, 20], 0.5), 0.12 * stripeA);
+          ctx.lineWidth = 8;
+          for (var st1b = -visH + 26; st1b < visW + visH; st1b += 52) {
+            ctx.beginPath();
+            ctx.moveTo(visL + st1b, visT - 2);
+            ctx.lineTo(visL + st1b + 110, visT + visH + 2);
             ctx.stroke();
           }
           ctx.restore();
@@ -618,10 +729,20 @@
           for (var fxx = VW + 10; fxx >= -6; fxx -= 7) ctx.lineTo(fxx, floorY(S.camX + fxx));
           ctx.closePath();
           ctx.clip();
+          ctx.strokeStyle = css(themeColor('crest'), 0.14 * stripeA);
+          ctx.lineWidth = 13;
           for (var st2 = -visH; st2 < visW + visH; st2 += 52) {
             ctx.beginPath();
             ctx.moveTo(visL + st2, visT - 2);
             ctx.lineTo(visL + st2 + 110, visT + visH + 2);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = css(mix(wallC, [10, 50, 20], 0.5), 0.12 * stripeA);
+          ctx.lineWidth = 8;
+          for (var st2b = -visH + 26; st2b < visW + visH; st2b += 52) {
+            ctx.beginPath();
+            ctx.moveTo(visL + st2b, visT - 2);
+            ctx.lineTo(visL + st2b + 110, visT + visH + 2);
             ctx.stroke();
           }
           ctx.restore();
@@ -666,6 +787,59 @@
         ctx.lineWidth = 2.4;
         ctx.stroke();
 
+        // grass fringe along both deadly edges — a scalloped trim of
+        // bumps sitting on the wall side of the crest line, flush with
+        // it, never poking into the corridor, so the deadly edge still
+        // reads exactly where it is.
+        var fringeC = css(mix(themeColor('duneFront'), themeColor('crest'), 0.45), 0.95);
+        for (var fr = -6; fr <= VW + 10; fr += 15) {
+          var frR = 3 + 2.2 * (0.5 + 0.5 * Math.sin((S.camX + fr) * 0.045 + 1.7));
+          ctx.beginPath();
+          ctx.arc(fr, ceilY(S.camX + fr) - frR, frR, 0, 6.284);
+          ctx.fillStyle = fringeC; ctx.fill();
+          ctx.beginPath();
+          ctx.arc(fr, floorY(S.camX + fr) + frR, frR, 0, 6.284);
+          ctx.fillStyle = fringeC; ctx.fill();
+        }
+
+        // wall dressing: flowers, bushes and grass tufts living ON the
+        // walls. Each item's y follows the wall edge at its drawn
+        // position, so it always sits inside the wall, never in the
+        // corridor — decoration only, never an obstacle.
+        for (var di = 0; di < decor.length; di++) {
+          var dc = decor[di];
+          var dspan = VW + 240;
+          var dx = ((dc.wx - S.camX) % dspan + dspan) % dspan - 120;
+          if (dx < -30 || dx > VW + 30) continue;
+          var wxAt = S.camX + dx;
+          var dy = dc.side === 0 ? ceilY(wxAt) - dc.off : floorY(wxAt) + dc.off;
+          if (dc.kind === 0) {   // flower: five petals + orange centre
+            var petalC = ['#ffffff', '#ffd94d', '#ff8fb3'][Math.floor(dc.s) % 3];
+            for (var fp = 0; fp < 5; fp++) {
+              var fa = dc.s + fp * 1.2566;
+              ctx.beginPath();
+              ctx.arc(dx + Math.cos(fa) * 3.4, dy + Math.sin(fa) * 3.4, 2.1, 0, 6.284);
+              ctx.fillStyle = petalC; ctx.fill();
+            }
+            ctx.beginPath(); ctx.arc(dx, dy, 2.2, 0, 6.284);
+            ctx.fillStyle = '#ff9d2e'; ctx.fill();
+          } else if (dc.kind === 1) {   // bush: dark-green blob cluster
+            ctx.fillStyle = css(mix(themeColor('duneMid'), [10, 50, 20], 0.45), 0.9);
+            ctx.beginPath(); ctx.arc(dx - 4, dy + 1, 4.5, 0, 6.284); ctx.fill();
+            ctx.beginPath(); ctx.arc(dx + 4, dy + 1, 4.5, 0, 6.284); ctx.fill();
+            ctx.beginPath(); ctx.arc(dx, dy - 3, 5, 0, 6.284); ctx.fill();
+          } else {   // grass tuft: three thin blades
+            ctx.strokeStyle = css(mix(themeColor('duneFront'), themeColor('crest'), 0.4), 0.95);
+            ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+            for (var bl = -1; bl <= 1; bl++) {
+              ctx.beginPath();
+              ctx.moveTo(dx + bl * 3, dy + 4);
+              ctx.lineTo(dx + bl * 4.5, dy - 5);
+              ctx.stroke();
+            }
+          }
+        }
+
         // ---- obstacles: pillars from the ceiling / floor, gap between them
         for (var oi = 0; oi < S.obstacles.length; oi++) {
           var ob = S.obstacles[oi];
@@ -674,11 +848,29 @@
           var gapTop = ob.gapY - ob.gapH / 2;
           var gapBot = ob.gapY + ob.gapH / 2;
           var ceilAt = ceilY(ob.wx), floorAt = floorY(ob.wx);
-          ctx.fillStyle = css(mix(themeColor('duneMid'), [14, 70, 22], 0.45));
+          // pillar body: horizontal gradient (darker at the sides, lighter
+          // in the middle) so the post reads as round, not a flat rect.
+          // The collision rect is unchanged — this is look only.
+          var pilDark = mix(themeColor('duneMid'), [14, 70, 22], 0.55);
+          var pilLight = mix(themeColor('duneFront'), themeColor('duneMid'), 0.35);
+          var pg = ctx.createLinearGradient(ox - OB_HALF_W, 0, ox + OB_HALF_W, 0);
+          pg.addColorStop(0, css(pilDark));
+          pg.addColorStop(0.5, css(pilLight));
+          pg.addColorStop(1, css(pilDark));
+          ctx.fillStyle = pg;
           // top pillar
           ctx.fillRect(ox - OB_HALF_W, ceilAt, OB_HALF_W * 2, Math.max(0, gapTop - ceilAt));
           // bottom pillar
           ctx.fillRect(ox - OB_HALF_W, gapBot, OB_HALF_W * 2, Math.max(0, floorAt - gapBot));
+          // pale centre stripe down each pillar
+          ctx.fillStyle = css(themeColor('crest'), 0.22);
+          ctx.fillRect(ox - 2.5, ceilAt, 5, Math.max(0, gapTop - ceilAt));
+          ctx.fillRect(ox - 2.5, gapBot, 5, Math.max(0, floorAt - gapBot));
+          // thin dark outline so the pillar reads against the wall
+          ctx.strokeStyle = css(mix(themeColor('duneMid'), [14, 70, 22], 0.6), 0.7);
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(ox - OB_HALF_W, ceilAt, OB_HALF_W * 2, Math.max(0, gapTop - ceilAt));
+          ctx.strokeRect(ox - OB_HALF_W, gapBot, OB_HALF_W * 2, Math.max(0, floorAt - gapBot));
           // pale caps facing the gap, so the gap edge reads at a glance
           ctx.fillStyle = css(themeColor('crest'), 0.9);
           ctx.fillRect(ox - OB_HALF_W, gapTop - 3, OB_HALF_W * 2, 3);
@@ -724,6 +916,30 @@
         ctx.beginPath(); ctx.arc(BALL_X - 3, S.ballY - 3, 2.4, 0, 6.284);
         ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
 
+        // gravity jar: while waiting, the ball sits contained in a
+        // pulsing ring with a soft glow — it is clearly held, not flying
+        if (S.atRest) {
+          var jr = 30 + 3 * Math.sin(wt * 3);
+          var jg = ctx.createRadialGradient(BALL_X, S.ballY, 4, BALL_X, S.ballY, jr + 14);
+          jg.addColorStop(0, 'rgba(255,255,255,0.10)');
+          jg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.beginPath(); ctx.arc(BALL_X, S.ballY, jr + 14, 0, 6.284);
+          ctx.fillStyle = jg; ctx.fill();
+          ctx.beginPath(); ctx.arc(BALL_X, S.ballY, jr, 0, 6.284);
+          ctx.strokeStyle = 'rgba(255,255,255,' + (0.55 + 0.25 * Math.sin(wt * 3)).toFixed(3) + ')';
+          ctx.lineWidth = 2.5; ctx.stroke();
+          ctx.beginPath(); ctx.arc(BALL_X, S.ballY, jr + 7, 0, 6.284);
+          ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+          ctx.lineWidth = 1.2; ctx.stroke();
+        }
+        // jar-burst ring: expands and fades right after the bust-out
+        if (S.jarBurst > 0) {
+          var br = 30 + (1 - S.jarBurst) * 90;
+          ctx.beginPath(); ctx.arc(BALL_X, S.ballY, br, 0, 6.284);
+          ctx.strokeStyle = 'rgba(255,255,255,' + (0.8 * S.jarBurst).toFixed(3) + ')';
+          ctx.lineWidth = 3 * S.jarBurst + 0.5; ctx.stroke();
+        }
+
         // popups
         ctx.textBaseline = 'middle';
         for (var ui = 0; ui < S.popups.length; ui++) {
@@ -754,9 +970,10 @@
         ctx.fillStyle = 'rgba(255,255,255,0.75)';
         ctx.fillText('BEST ' + Math.max(best, Math.floor(S.score)), viewW / 2, topY + 88 * u);
 
-        // hold hint (first run only, fades after a few seconds)
-        if (S.hint > 0.02) {
-          ctx.globalAlpha = S.hint * (0.65 + 0.35 * Math.sin(t * 3));
+        // hold hint — shown while the ball waits in the jar (every run)
+        // and for the first few seconds of the first run
+        if (S.atRest || S.hint > 0.02) {
+          ctx.globalAlpha = (S.atRest ? 1 : S.hint) * (0.65 + 0.35 * Math.sin(wt * 3));
           ctx.font = '800 ' + Math.round(16 * u) + 'px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#ffffff';
@@ -767,6 +984,7 @@
 
       // ---------- Main loop ----------
       resetRun();
+      syncChrome();
       var last = performance.now();
       function frame(now) {
         var dt = Math.min((now - last) / 1000, 0.033);
@@ -789,6 +1007,7 @@
           }
           return {
             ballY: S.ballY, vy: S.vy, holding: S.holding, atRest: S.atRest,
+            waiting: S.atRest, jarBurst: S.jarBurst,
             score: S.score, best: best, camX: S.camX, speed: S.speed,
             deaths: deaths, lastDeath: lastDeath, runCount: runCount,
             time: S.time, hint: S.hint,
