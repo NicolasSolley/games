@@ -112,8 +112,15 @@
         opacity: 0; visibility: hidden; pointer-events: none;
         transition: opacity 0.3s ease, visibility 0s linear 0.3s;
       }
-      /* ---------- Start screen: one centred START button, same as the other games ---------- */
-      #titleScreen { justify-content: center; }
+      /* ---------- Start screen: frosted glass over the live game behind it ----------
+         Translucent red tint + blur, so the map shows through softly blurred.
+         One START button and nothing else; the tap unlocks audio, same as before. */
+      #titleScreen {
+        justify-content: center;
+        background: rgba(255, 34, 76, 0.45);
+        -webkit-backdrop-filter: blur(18px) saturate(1.4);
+        backdrop-filter: blur(18px) saturate(1.4);
+      }
       #startBtn {
         min-width: 168px; min-height: 60px;
         padding: 16px 44px;
