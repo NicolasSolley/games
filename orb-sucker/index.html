@@ -334,11 +334,15 @@
       }
       .overlay.hidden{ display:none; }
 
-      /* START screen — first load only: a solid dark-purple field
-         with a single START button and nothing else. Opaque and
-         above everything (HUD included) so the button is the only
-         thing on screen until it's tapped. */
-      #startScreen{ background:var(--bg); z-index:20; }
+      /* START screen — first load only: frosted glass over the live
+         game behind it — translucent dark-purple tint + blur, so the
+         field shows through softly blurred. A single START button
+         and nothing else, above everything (HUD included). */
+      #startScreen{
+        background:rgba(20,8,43,.45); z-index:20;
+        -webkit-backdrop-filter:blur(18px) saturate(1.4);
+        backdrop-filter:blur(18px) saturate(1.4);
+      }
       #startBtn{
         border:none; cursor:pointer; min-width:230px; min-height:66px;
         border-radius:16px; padding:16px 56px;
