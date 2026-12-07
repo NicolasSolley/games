@@ -273,21 +273,8 @@
     }
 
     {
-      // stuck pins: lines + heads
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      for (var i = 0; i < pins.length; i++) {
-        var a = pins[i].rel + rotation;
-        var hx = CX + Math.cos(a) * ORBIT_R;
-        var hy = CY + Math.sin(a) * ORBIT_R;
-        var ex = CX + Math.cos(a) * (WHEEL_R - 2);
-        var ey = CY + Math.sin(a) * (WHEEL_R - 2);
-        ctx.beginPath();
-        ctx.moveTo(ex, ey);
-        ctx.lineTo(hx, hy);
-        ctx.strokeStyle = pins[i].bad ? RED : INK;
-        ctx.stroke();
-      }
+      // stuck pins: heads only — no lines connecting them to the wheel,
+      // so the player has to eyeball the gaps and hope the aim is right
       for (var j = 0; j < pins.length; j++) {
         var a2 = pins[j].rel + rotation;
         drawPinHead(CX + Math.cos(a2) * ORBIT_R, CY + Math.sin(a2) * ORBIT_R, pins[j].num, pins[j].bad);
@@ -311,11 +298,6 @@
         var targetY = CY + ORBIT_R;
         var p = Math.min(fly.t / FLY_TIME, 1);
         var fy = fly.fromY + (targetY - fly.fromY) * p;
-        ctx.strokeStyle = INK; ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(QUEUE_X, fy - HEAD_R);
-        ctx.lineTo(QUEUE_X, CY + WHEEL_R - 2);
-        ctx.stroke();
         drawPinHead(QUEUE_X, fy, fly.num, false);
       }
 
@@ -326,14 +308,6 @@
         if (qy > LH + HEAD_R) break;
         // connector tick from the pin above for the waiting stack look
         drawPinHead(QUEUE_X, qy, show[q], false);
-      }
-      // stem line under wheel down toward the queue when idle
-      if (state === 'playing' && queue.length > 0) {
-        ctx.strokeStyle = INK; ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(QUEUE_X, CY + WHEEL_R - 2);
-        ctx.lineTo(QUEUE_X, QUEUE_TOP - HEAD_R);
-        ctx.stroke();
       }
     }
 
