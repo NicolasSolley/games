@@ -167,9 +167,17 @@
     border: 1px solid #1b1b22; border-radius: 10px; background: #08080b;
     padding: 10px 12px 11px;
   }
+  #recordHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
   #record h2 {
-    font-size: 10px; letter-spacing: 0.4em; color: #5d5d6b; font-weight: 700; margin-bottom: 7px;
+    font-size: 10px; letter-spacing: 0.4em; color: #5d5d6b; font-weight: 700; margin-bottom: 0;
   }
+  #expandRecord {
+    flex: 0 0 auto; width: 26px; height: 26px; border-radius: 7px; cursor: pointer;
+    background: #17171e; color: #8a8a98; border: 1px solid #2a2a34;
+    font-size: 14px; line-height: 1; font-family: inherit; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  #expandRecord:active { background: #232330; color: #d9d7e2; }
   #recordList { display: flex; flex-direction: column; gap: 5px; max-height: 96px; overflow: hidden; }
   .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 12.5px; line-height: 1.3; }
   .recDigit {
@@ -239,10 +247,45 @@
   }
   #sheet.shake { animation: shake 0.35s ease; }
   @keyframes shake { 0%,100% { transform: translateY(0);} 25% { transform: translateY(0) translateX(-6px);} 75% { transform: translateY(0) translateX(6px);} }
+
+  /* ---------- FULL-SCREEN OVERLAYS (full record / all examples) ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 20; background: #0a0a0d;
+    display: none; flex-direction: column;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .overlay.open { display: flex; }
+  .overlayHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .overlayHead h2 { font-size: 11px; letter-spacing: 0.4em; color: #8a8a98; font-weight: 700; }
+  .overlayClose {
+    width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+    background: #1b1b24; color: #d9d7e2; border: 1px solid #34343f; font-size: 16px; font-family: inherit;
+  }
+  .overlayList { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 8px; }
+  .overlayList .recEntry { font-size: 14px; }
+  .overlayList .recText { white-space: normal; }
+  .recDate { color: #55555f; font-size: 11px; white-space: nowrap; }
+  .exItem {
+    text-align: left; padding: 13px 14px; border-radius: 10px; cursor: pointer;
+    background: #17171e; color: #d9d7e2; border: 1px solid #2a2a34;
+    font-size: 14.5px; line-height: 1.4; font-family: inherit;
+  }
+  .exItem:active { background: #232330; }
+  .infoBody { color: #b9b7c4; font-size: 15px; line-height: 1.65; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .infoBody p { margin-bottom: 14px; }
+  .infoBody strong { color: #f0eef5; }
+  #infoBtn {
+    position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 5;
+    width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+    background: rgba(23,23,30,0.85); color: #8a8a98; border: 1px solid #2a2a34;
+    font-size: 15px; font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1;
+  }
+  #infoBtn:active { background: #232330; color: #d9d7e2; }
 </style>
 </head>
 <body>
 <div id="stage">
+  <button id="infoBtn" type="button" aria-label="About the Mothership">i</button>
 
   <!-- THE MOTHERSHIP SCREEN -->
   <div id="monolith">
@@ -280,7 +323,7 @@
 
   <!-- RECORD -->
   <div id="record">
-    <h2>RECORD</h2>
+    <div id="recordHead"><h2>RECORD</h2><button id="expandRecord" type="button" aria-label="Expand full record">⤢</button></div>
     <div id="recordList"><div class="recEmpty">No requests yet. The Mothership waits.</div></div>
   </div>
 </div>
@@ -292,12 +335,35 @@
   <textarea id="reqInput" rows="3" maxlength="140" placeholder="Type your request… a law, a decision, anything."></textarea>
   <div id="micRow">
     <button id="micBtn" type="button">●&nbsp; SPEAK</button>
-    <span id="micHint">Tap to speak your request.</span>
+    <span id="micHint">Tap SPEAK once, then talk — tap STOP when done.</span>
   </div>
   <div id="chips"></div>
   <div id="sheetActions">
     <button id="cancelBtn" type="button">CANCEL</button>
     <button id="submitBtn" type="button">SUBMIT TO MOTHERSHIP</button>
+  </div>
+</div>
+
+<!-- FULL RECORD -->
+<div id="recordOverlay" class="overlay">
+  <div class="overlayHead"><h2>FULL RECORD</h2><button id="closeRecord" class="overlayClose" type="button" aria-label="Close">✕</button></div>
+  <div id="recordFull" class="overlayList"></div>
+</div>
+
+<!-- ALL EXAMPLES -->
+<div id="examplesOverlay" class="overlay">
+  <div class="overlayHead"><h2>EXAMPLE REQUESTS</h2><button id="closeExamples" class="overlayClose" type="button" aria-label="Close">✕</button></div>
+  <div id="examplesFull" class="overlayList"></div>
+</div>
+
+<!-- ABOUT THE MOTHERSHIP -->
+<div id="infoOverlay" class="overlay">
+  <div class="overlayHead"><h2>THE MOTHERSHIP</h2><button id="closeInfo" class="overlayClose" type="button" aria-label="Close">✕</button></div>
+  <div class="infoBody">
+    <p>The idea started with a question: how can you possibly trust humans to make decisions for other humans in an unbiased way? How could any decision ever truly be unbiased when humanity is involved in it?</p>
+    <p>Our take on the answer: take humanity out of it. The <strong>Mothership</strong> is an entity that is not human — the true and ultimate decider of everything. Humanity votes, humanity submits its proposal, and the Mothership approves it or it doesn't.</p>
+    <p>It answers only <strong>1</strong> for yes, or <strong>0</strong> for no. No explanation. No appeal. The verdict is final.</p>
+    <p>Every request you submit here is all of humanity, submitting its proposal to the Mothership. What it says, goes.</p>
   </div>
 </div>
 
@@ -309,6 +375,7 @@
   var state = 'idle'; // idle | asking | deliberating | printing | verdict
   var currentRequest = '';
   var log = [];
+  try { log = JSON.parse(localStorage.getItem('mothership-log') || '[]') || []; } catch (e) { log = []; }
   var printRaf = null, printNodes = null;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -320,15 +387,89 @@
       cancelBtn = $('cancelBtn'), chipsEl = $('chips'),
       stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
       digitEl = $('verdictDigit'), wordEl = $('verdictWord'), noteEl = $('verdictNote'),
-      digitBox = $('digitBox'), printBar = $('printBar'), printNozzle = $('printNozzle');
+      digitBox = $('digitBox'), printBar = $('printBar'), printNozzle = $('printNozzle'),
+      recordOverlay = $('recordOverlay'), recordFull = $('recordFull'),
+      examplesOverlay = $('examplesOverlay'), examplesFull = $('examplesFull');
 
-  var SAMPLES = [
+  // Funny example requests. These are only prompts — the verdict is still
+  // generated on the spot from whatever the user actually asks.
+  var EXAMPLES = [
     'Raise taxes on billionaires',
     'Make daylight saving time permanent',
     'Ban meetings before 10am',
     'Declare pizza a vegetable',
     'Give everyone Fridays off',
-    'Outlaw loud chewing'
+    'Outlaw loud chewing',
+    'Should Congress get a pay raise?',
+    'Ban Congress from trading stocks',
+    'Make election day a holiday',
+    'Outlaw robocalls forever',
+    'Give every American a nap break',
+    'Make the DMV fun',
+    'Ban Mondays',
+    'Make tacos the national food',
+    'Should dogs be allowed in Congress?',
+    'Outlaw pineapple on pizza',
+    'Make Wi-Fi a human right',
+    'Ban airplane seat reclining',
+    'Give cats the right to vote',
+    'Make 4-day work weeks the law',
+    'Outlaw reply-all emails',
+    'Should the office thermostat be set to 72?',
+    'Make free ice cream Fridays the law',
+    'Ban small talk in elevators',
+    'Should my boss have to answer my emails?',
+    'Make parking free everywhere',
+    'Outlaw the snooze button',
+    'Should I expense this lunch?',
+    'Make naps mandatory at work',
+    'Ban cargo shorts',
+    'Should aliens get a seat in Congress?',
+    'Make breakfast food legal all day',
+    'Outlaw group projects',
+    'Should I text my ex?',
+    'Make the weekend three days long',
+    'Ban loud phone calls in public',
+    'Should I buy a boat?',
+    'Make coffee breaks longer',
+    'Outlaw autocorrect',
+    'Should I quit my job and start a farm?',
+    'Make it illegal to leave dishes in the sink',
+    'Ban spoilers on social media',
+    'Should I adopt a third dog?',
+    'Make rush hour illegal',
+    'Outlaw matching couple outfits',
+    'Should I eat the last slice?',
+    'Make bedtime 9pm for adults too',
+    'Ban homework forever',
+    'Should I wear socks with sandals?',
+    'Make it rain tacos on Tuesdays',
+    'Outlaw the phrase "per my last email"',
+    'Should I buy a timeshare?',
+    'Make karaoke mandatory at parties',
+    'Ban glitter forever',
+    'Should I move to a cabin in the woods?',
+    'Make every day casual Friday',
+    'Outlaw small talk at the gym',
+    'Should I let my dog sleep in my bed?',
+    'Make the national anthem a sea shanty',
+    'Should I order dessert?',
+    'Make every meeting 15 minutes max',
+    'Outlaw loud keyboards',
+    'Should I start a band?',
+    'Make Halloween a paid holiday',
+    'Ban winter',
+    'Should I name my Wi-Fi "FBI Surveillance Van"?',
+    'Make naps tax-deductible',
+    'Outlaw slow walkers on sidewalks',
+    'Should I get bangs?',
+    'Make the printer always work',
+    'Ban the word "synergy"',
+    'Should I bring my parrot to work?',
+    'Make all vending machines free',
+    'Outlaw the 5-second rule',
+    'Should I forgive my fantasy football rival?',
+    'Make it illegal to be boring'
   ];
 
   /* ---------- the verdict: generated on the spot, never hardcoded ---------- */
@@ -715,19 +856,58 @@
   function openSheet() {
     state = 'asking';
     sheet.classList.add('open'); backdrop.classList.add('open');
+    showChips(); startChipRotation();
     setTimeout(function () { reqInput.focus(); }, 320);
   }
   function closeSheet() {
     sheet.classList.remove('open'); backdrop.classList.remove('open');
-    stopListening();
+    stopListening(); stopChipRotation();
     if (state === 'asking') state = 'idle';
   }
-  SAMPLES.forEach(function (s) {
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'chip'; b.textContent = s;
-    b.addEventListener('click', function () { reqInput.value = s; reqInput.focus(); });
-    chipsEl.appendChild(b);
-  });
+
+  /* ---------- rotating example chips + full examples list ---------- */
+  // 3 chips at a time, reshuffled every few seconds while the sheet is open.
+  var chipTimer = null;
+  function showChips() {
+    chipsEl.innerHTML = '';
+    var pool = EXAMPLES.slice();
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    pool.slice(0, 3).forEach(function (s) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.textContent = s;
+      b.addEventListener('click', function () { reqInput.value = s; reqInput.focus(); });
+      chipsEl.appendChild(b);
+    });
+    var more = document.createElement('button');
+    more.type = 'button'; more.className = 'chip'; more.textContent = 'More examples…';
+    more.addEventListener('click', openExamples);
+    chipsEl.appendChild(more);
+  }
+  function startChipRotation() {
+    stopChipRotation();
+    chipTimer = setInterval(showChips, 4000);
+  }
+  function stopChipRotation() {
+    if (chipTimer) { clearInterval(chipTimer); chipTimer = null; }
+  }
+  function openExamples() {
+    examplesFull.innerHTML = '';
+    EXAMPLES.forEach(function (s) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'exItem'; b.textContent = s;
+      b.addEventListener('click', function () {
+        reqInput.value = s;
+        examplesOverlay.classList.remove('open');
+        reqInput.focus();
+      });
+      examplesFull.appendChild(b);
+    });
+    examplesOverlay.classList.add('open');
+  }
+  $('closeExamples').addEventListener('click', function () { examplesOverlay.classList.remove('open'); });
 
   /* ---------- speech recognition (mic) ---------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -749,6 +929,7 @@
     try {
       rec = new SR();
       rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1;
+      rec.continuous = true;
       finalText = reqInput.value ? reqInput.value + ' ' : '';
       rec.onresult = function (e) {
         var interim = '', fin = '';
@@ -759,13 +940,32 @@
         if (fin) finalText += fin;
         reqInput.value = (finalText + interim).trim();
       };
-      rec.onend = function () { if (listening) { try { rec.start(); } catch (e) { stopListening(); } } };
-      rec.onerror = function () { stopListening(); micHint.textContent = 'Could not hear you — type it instead.'; };
+      rec.onend = function () {
+        // Recognition ends on its own after a pause — keep going until STOP.
+        if (listening && rec) {
+          setTimeout(function () {
+            if (listening && rec) { try { rec.start(); } catch (e) {} }
+          }, 150);
+        }
+      };
+      rec.onerror = function (e) {
+        var err = (e && e.error) || '';
+        if (err === 'no-speech' || err === 'aborted') {
+          // Silence or a restart hiccup — not a failure. Stay listening;
+          // onend restarts the recognizer automatically.
+          micHint.textContent = 'Listening… speak your request.';
+          return;
+        }
+        stopListening();
+        if (err === 'not-allowed' || err === 'service-not-allowed') micHint.textContent = 'Mic is blocked — allow it in browser settings, or type it instead.';
+        else if (err === 'audio-capture') micHint.textContent = 'No microphone found — type it instead.';
+        else micHint.textContent = 'Voice input hiccup — type it instead.';
+      };
       rec.start();
       listening = true;
       micBtn.classList.add('listening');
       micBtn.innerHTML = '■&nbsp; STOP';
-      micHint.textContent = 'Listening… speak your request.';
+      micHint.textContent = 'Listening… tap STOP when done.';
     } catch (e) { micHint.textContent = 'Voice input failed here — type it instead.'; }
   });
 
@@ -877,9 +1077,21 @@
   }
 
   function addToLog(verdict, text) {
-    log.unshift({ v: verdict, t: text });
-    if (log.length > 8) log.length = 8;
+    log.unshift({ v: verdict, t: text, d: Date.now() });
+    if (log.length > 100) log.length = 100;
+    try { localStorage.setItem('mothership-log', JSON.stringify(log)); } catch (e) {}
     renderLog();
+  }
+  function makeRow(entry) {
+    var row = document.createElement('div');
+    row.className = 'recEntry';
+    var d = document.createElement('span');
+    d.className = 'recDigit ' + (entry.v === 1 ? 'yes' : 'no');
+    d.textContent = entry.v;
+    var t = document.createElement('span');
+    t.className = 'recText'; t.textContent = entry.t;
+    row.appendChild(d); row.appendChild(t);
+    return row;
   }
   function renderLog() {
     recordList.innerHTML = '';
@@ -889,18 +1101,36 @@
       recordList.appendChild(e);
       return;
     }
-    log.forEach(function (entry) {
-      var row = document.createElement('div');
-      row.className = 'recEntry';
-      var d = document.createElement('span');
-      d.className = 'recDigit ' + (entry.v === 1 ? 'yes' : 'no');
-      d.textContent = entry.v;
-      var t = document.createElement('span');
-      t.className = 'recText'; t.textContent = entry.t;
-      row.appendChild(d); row.appendChild(t);
-      recordList.appendChild(row);
-    });
+    log.forEach(function (entry) { recordList.appendChild(makeRow(entry)); });
   }
+
+  /* ---------- full record (expand icon, top right of the record box) ---------- */
+  $('expandRecord').addEventListener('click', function () {
+    recordFull.innerHTML = '';
+    if (!log.length) {
+      var e = document.createElement('div');
+      e.className = 'recEmpty'; e.textContent = 'No requests yet. The Mothership waits.';
+      recordFull.appendChild(e);
+    } else {
+      log.forEach(function (entry) {
+        var row = makeRow(entry);
+        if (entry.d) {
+          var date = document.createElement('span');
+          date.className = 'recDate';
+          date.textContent = new Date(entry.d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+          row.appendChild(date);
+        }
+        recordFull.appendChild(row);
+      });
+    }
+    recordOverlay.classList.add('open');
+  });
+  $('closeRecord').addEventListener('click', function () { recordOverlay.classList.remove('open'); });
+
+  /* ---------- about the Mothership (info button) ---------- */
+  var infoOverlay = $('infoOverlay');
+  $('infoBtn').addEventListener('click', function () { infoOverlay.classList.add('open'); });
+  $('closeInfo').addEventListener('click', function () { infoOverlay.classList.remove('open'); });
 
   /* ---------- debug hooks for screenshots (?state=asking|delib|verdict) ---------- */
   function debugState() {
