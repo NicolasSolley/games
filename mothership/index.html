@@ -74,6 +74,16 @@
   @keyframes delibPulse { 0%,100% { opacity: 0.25; transform: translateY(0);} 50% { opacity: 1; transform: translateY(-5px);} }
   #delibStatus { font-size: 10px; letter-spacing: 0.22em; text-indent: 0.22em; color: #55555f; font-weight: 600; }
 
+  /* docket plaque: what the Mothership is deciding on */
+  #decidingOn { display: none; padding: 12px 16px 0; text-align: center; }
+  #decidingOn.show { display: block; }
+  #decidingOn .docketLabel { font-size: 10px; letter-spacing: 0.3em; text-indent: 0.3em; color: #6a6a78; font-weight: 700; }
+  #decidingOn .docketText {
+    display: block; margin-top: 5px; font-size: 15px; line-height: 1.35;
+    color: #e8e6ef; font-weight: 600; font-style: italic;
+    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+
   /* verdict — the printed digit */
   #verdictWrap {
     position: relative; display: flex; flex-direction: column; align-items: center;
@@ -223,6 +233,7 @@
     font-size: 13px; font-weight: 600; font-family: inherit;
   }
   #micBtn.listening { background: #3a0d0d; border-color: #ff3b3b; color: #ffb3b3; animation: micPulse 1s ease-in-out infinite; }
+  #micBtn.unsupported { opacity: 0.45; }
   @keyframes micPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,60,60,0.35);} 50% { box-shadow: 0 0 0 9px rgba(255,60,60,0);} }
   #micHint { font-size: 12px; color: #6a6a78; }
   #chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
@@ -261,14 +272,14 @@
     width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
     background: #1b1b24; color: #d9d7e2; border: 1px solid #34343f; font-size: 16px; font-family: inherit;
   }
-  .overlayList { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 8px; }
+  .overlayList { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 6px; }
   .overlayList .recEntry { font-size: 14px; }
   .overlayList .recText { white-space: normal; }
   .recDate { color: #55555f; font-size: 11px; white-space: nowrap; }
   .exItem {
-    text-align: left; padding: 13px 14px; border-radius: 10px; cursor: pointer;
+    text-align: left; padding: 10px 12px; border-radius: 10px; cursor: pointer;
     background: #17171e; color: #d9d7e2; border: 1px solid #2a2a34;
-    font-size: 14.5px; line-height: 1.4; font-family: inherit;
+    font-size: 16px; line-height: 1.3; font-family: inherit;
   }
   .exItem:active { background: #232330; }
   .infoBody { color: #b9b7c4; font-size: 15px; line-height: 1.65; overflow-y: auto; -webkit-overflow-scrolling: touch; }
@@ -290,6 +301,7 @@
   <!-- THE MOTHERSHIP SCREEN -->
   <div id="monolith">
     <div id="monoLabel">MOTHERSHIP</div>
+    <div id="decidingOn"><span class="docketLabel">DECIDING ON</span><span class="docketText" id="decidingOnText"></span></div>
     <div id="monoBody">
       <div class="monoState" id="stateStandby">
         <div id="standbyDot"></div>
@@ -388,6 +400,7 @@
       cancelBtn = $('cancelBtn'), chipsEl = $('chips'),
       stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
       digitEl = $('verdictDigit'), wordEl = $('verdictWord'), noteEl = $('verdictNote'),
+      decidingOn = $('decidingOn'), decidingOnText = $('decidingOnText'),
       digitBox = $('digitBox'), printBar = $('printBar'), printNozzle = $('printNozzle'),
       recordOverlay = $('recordOverlay'), recordFull = $('recordFull'),
       examplesOverlay = $('examplesOverlay'), examplesFull = $('examplesFull');
@@ -470,7 +483,81 @@
     'Make all vending machines free',
     'Outlaw the 5-second rule',
     'Should I forgive my fantasy football rival?',
-    'Make it illegal to be boring'
+    'Make it illegal to be boring',
+    'Can I eat cereal for every meal forever?',
+    'Should I text my boss at midnight?',
+    'Should we double the price of gas?',
+    'Make paid family leave the law',
+    'Can we let the robots take over?',
+    'Should all prices be whole numbers instead of $9.99?',
+    'Can I shave my head on a dare?',
+    'Can the moon be declared a state?',
+    'Should we cap insulin prices?',
+    'Should I press the big red button?',
+    'Can I wear pajamas to my wedding?',
+    'Should I quit my job to become a professional napper?',
+    'Should Congress have to ride the bus to work?',
+    'Make school lunches free for every kid',
+    'Can we delete the internet?',
+    'Should I eat pizza for breakfast?',
+    'Can I adopt twelve more dogs?',
+    'Can we replace all meetings with naps?',
+    'Should we expand public transit?',
+    'Should we outlaw pants?',
+    'Can I have a second lunch?',
+    'Should I propose to someone I met yesterday?',
+    'Should politicians have to wear sponsor logos like race cars?',
+    'Make clean drinking water a right',
+    'Can we give the dog the nuclear codes?',
+    'Should I name my car?',
+    'Can I move to a desert island with no Wi-Fi?',
+    'Can we tax people who say "circle back"?',
+    'Should we fund more public libraries?',
+    'Should we replace the sun with a giant lamp?',
+    'Can I skip my own birthday?',
+    'Should I get a face tattoo of my own face?',
+    'Should the national bird be a goose?',
+    'Make voting easier, not harder',
+    'Can we drain the oceans to find my keys?',
+    'Should I keep every cardboard box just in case?',
+    'Can I sell everything I own and live in a van?',
+    'Can we make the DMV run by a lottery?',
+    'Should we protect national parks forever?',
+    'Should we launch all the billionaires into space?',
+    'Can I put ketchup on everything?',
+    'Should I challenge my neighbor to a dance-off?',
+    'Should we ban politicians from using the word "folks"?',
+    'Make childcare affordable for everyone',
+    'Can we turn off gravity for one day?',
+    'Should I answer every text with just "ok"?',
+    'Can I legally change my name to "The Boss"?',
+    'Can we replace the Senate with a group chat?',
+    'Should we invest in renewable energy?',
+    'Should we replace all food with one gray paste?',
+    'Can I have dessert before dinner?',
+    'Should I eat a whole jar of pickles in one sitting?',
+    'Should we make Congress work from a bouncy castle?',
+    'Make healthcare not tied to your job',
+    'Can we ban the moon?',
+    'Should I wear a cape to work?',
+    'Can I start a band with no musical talent?',
+    'Can we fine anyone who filibusters past bedtime?',
+    'Should we raise the minimum wage?',
+    'Should we let AI run the whole planet?',
+    'Can I eat the cake before the party starts?',
+    'Should I ghost my own family group chat?',
+    'Should the White House get a water slide?',
+    'Make jury duty pay a living wage',
+    'Can we melt all the clocks?',
+    'Should I alphabetize my fridge?',
+    'Can I train my cat to do my taxes?',
+    'Can we require all laws to fit on one page?',
+    'Should we fix the potholes on my street?',
+    'Should we declare war on squirrels?',
+    'Can I take a nap instead of this meeting?',
+    'Should I enter a hot dog eating contest tomorrow?',
+    'Should we elect a golden retriever as mayor of everywhere?',
+    'Make mental health care free for kids'
   ];
 
   /* ---------- the verdict: generated on the spot, never hardcoded ---------- */
@@ -695,11 +782,106 @@
     tone(988, 0.09, 'sine', 0.08);
     later(function () { tone(1319, 0.25, 'sine', 0.08); }, 90);
   }
-  // Every thinking session draws a fresh random mix — no two alike.
-  var gags = [beeps, r2chirp, beeps, modem, floppy, blips, dialup, raspberry, slideWhistle, kazoo, typewriter, errorBuzz, coinDing, beeps, raspberry, dialup, kazoo, slideWhistle];
+  function dotMatrix() {
+    // dot-matrix printer chatter: fast clicks over a high whine
+    var n = 10 + Math.floor(Math.random() * 8), t0 = 0;
+    for (var i = 0; i < n; i++) {
+      (function (delay) {
+        later(function () { click(0.12, 2200 + Math.random() * 1200); }, delay);
+      })(t0);
+      t0 += 35 + Math.random() * 30;
+    }
+    tone(2400, 0.3, 'sawtooth', 0.015, 2600);
+  }
+  function winDing() {
+    // old Windows ding: soft two-note chime
+    tone(659, 0.12, 'triangle', 0.08);
+    later(function () { tone(880, 0.3, 'triangle', 0.08); }, 110);
+  }
+  function faxNoise() {
+    // fax handshake squeal
+    var t = c.currentTime;
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = 'sine'; o.frequency.value = 2100;
+    var lfo = c.createOscillator(); lfo.frequency.value = 7;
+    var lfoG = c.createGain(); lfoG.gain.value = 300;
+    lfo.connect(lfoG); lfoG.connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.04, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.75); lfo.start(t); lfo.stop(t + 0.75);
+    sources.push(o, lfo);
+  }
+  function tapeRewind() {
+    // tape rewinding: rising whine
+    tone(300 + Math.random() * 200, 0.7, 'sawtooth', 0.035, 1600 + Math.random() * 600);
+    later(function () { click(0.1, 3000); }, 350);
+  }
+  function robotWarble() {
+    // robot warble: square wave wobbling up and down
+    var t0 = 0;
+    for (var i = 0; i < 5; i++) {
+      (function (delay, up) {
+        later(function () {
+          tone(up ? 400 : 900, 0.12, 'square', 0.05, up ? 900 : 400);
+        }, delay);
+      })(t0, i % 2 === 0);
+      t0 += 120;
+    }
+  }
+  function laserZap() {
+    tone(2200 + Math.random() * 600, 0.35, 'sine', 0.08, 120);
+  }
+  function clownHorn() {
+    // sad little honk
+    tone(233, 0.22, 'sawtooth', 0.08, 220);
+    later(function () { tone(220, 0.4, 'sawtooth', 0.08, 175); }, 210);
+  }
+  function dialTone() {
+    // DTMF keypad beeps
+    var keys = [697, 770, 852, 941], t0 = 0;
+    for (var i = 0; i < 4; i++) {
+      (function (delay) {
+        later(function () {
+          tone(keys[Math.floor(Math.random() * keys.length)], 0.09, 'sine', 0.07);
+          tone(1209 + Math.random() * 300, 0.09, 'sine', 0.05);
+        }, delay);
+      })(t0);
+      t0 += 110 + Math.random() * 60;
+    }
+  }
+  function staticBurst() {
+    var t = c.currentTime;
+    var n = c.createBufferSource(); n.buffer = noise;
+    var f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1200;
+    var g = c.createGain();
+    g.gain.setValueAtTime(0.09, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    n.connect(f); f.connect(g); g.connect(master);
+    n.start(t); n.stop(t + 0.3);
+    sources.push(n);
+  }
+  function boing() {
+    // springy boing
+    tone(150 + Math.random() * 100, 0.4, 'sine', 0.09, 700 + Math.random() * 300);
+    later(function () { tone(500, 0.2, 'sine', 0.05, 200); }, 200);
+  }
+  // Every thinking session draws a fresh shuffled deck of sounds — a
+  // sound rarely repeats inside one run, and no two runs sound alike.
+  var deck = [beeps, r2chirp, modem, floppy, blips, dialup, raspberry, slideWhistle, kazoo, typewriter, errorBuzz, coinDing, dotMatrix, winDing, faxNoise, tapeRewind, robotWarble, laserZap, clownHorn, dialTone, staticBurst, boing];
+  function shuffleDeck() {
+    for (var i = deck.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = deck[i]; deck[i] = deck[j]; deck[j] = t;
+    }
+  }
+  shuffleDeck();
+  var deckIdx = 0;
     function schedule() {
       if (!live) return;
-      gags[Math.floor(Math.random() * gags.length)]();
+      if (deckIdx >= deck.length) { shuffleDeck(); deckIdx = 0; }
+      deck[deckIdx++]();
       timers.push(setTimeout(schedule, 450 + Math.random() * 550));
     }
     schedule();
@@ -933,7 +1115,7 @@
     pool.slice(0, 3).forEach(function (s) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'chip'; b.textContent = s;
-      b.addEventListener('click', function () { reqInput.value = s; reqInput.focus(); });
+      b.addEventListener('click', function () { reqInput.value = s; });
       chipsEl.appendChild(b);
     });
     var more = document.createElement('button');
@@ -943,7 +1125,7 @@
   }
   function startChipRotation() {
     stopChipRotation();
-    chipTimer = setInterval(showChips, 4000);
+    chipTimer = setInterval(showChips, 8000);
   }
   function stopChipRotation() {
     if (chipTimer) { clearInterval(chipTimer); chipTimer = null; }
@@ -956,7 +1138,6 @@
       b.addEventListener('click', function () {
         reqInput.value = s;
         examplesOverlay.classList.remove('open');
-        reqInput.focus();
       });
       examplesFull.appendChild(b);
     });
@@ -967,9 +1148,14 @@
   /* ---------- speech recognition (mic) ---------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var rec = null, listening = false, finalText = '';
+  // iOS Safari (and every iOS browser) has no SpeechRecognition API at
+  // all — so a missing API is NOT a permission problem. The button stays
+  // visible but only ever shows the dictation note; it never starts
+  // recognition and never blames the mic.
+  var SR_UNSUPPORTED_NOTE = 'Live speech isn\u2019t supported in Safari on iPhone \u2014 tap the mic key on your keyboard to dictate instead.';
   if (!SR) {
-    micBtn.style.display = 'none';
-    micHint.textContent = 'Voice input is not supported in this browser — type it instead.';
+    micBtn.classList.add('unsupported');
+    micHint.textContent = SR_UNSUPPORTED_NOTE;
   }
   function stopListening() {
     listening = false;
@@ -978,7 +1164,7 @@
     if (rec) { try { rec.stop(); } catch (e) {} rec = null; }
   }
   micBtn.addEventListener('click', function () {
-    if (!SR) return;
+    if (!SR) { micHint.textContent = SR_UNSUPPORTED_NOTE; return; }
     audio();
     if (listening) { stopListening(); return; }
     try {
@@ -1021,7 +1207,10 @@
       micBtn.classList.add('listening');
       micBtn.innerHTML = '■&nbsp; STOP';
       micHint.textContent = 'Listening… tap STOP when done.';
-    } catch (e) { micHint.textContent = 'Voice input failed here — type it instead.'; }
+    } catch (e) {
+      if (e && e.name === 'NotSupportedError') micHint.textContent = SR_UNSUPPORTED_NOTE;
+      else micHint.textContent = 'Voice input failed here — type it instead.';
+    }
   });
 
   /* ---------- flow ---------- */
@@ -1038,6 +1227,8 @@
     state = 'idle';
     showState('standby');
     setChamberButtons('red');
+    decidingOn.classList.remove('show');
+    decidingOnText.textContent = '';
     wordEl.classList.remove('show'); noteEl.classList.remove('show');
   });
 
@@ -1060,6 +1251,8 @@
     state = 'deliberating';
     showState('delib');
     setChamberButtons('none');
+    decidingOnText.textContent = currentRequest;
+    decidingOn.classList.add('show');
     procStop = startProcessingSounds();
     startStatusCycle();
     var wait = 4500 + Math.random() * 1500;
