@@ -364,25 +364,58 @@
         o2.connect(g2); g2.connect(AC.destination);
         o2.start(t); o2.stop(t + dur * 0.6);
       }
-      // String tension sound: NO loop and NO sustained nodes — the old
-      // version ran a looping sawtooth + noise drone for the whole hold
-      // and buzzed like a lawn mower. Now grabbing the string plays
-      // exactly ONE short, soft stretch tick (~50ms, then gone), and
-      // holding the string — still or moving — is completely silent.
-      // Releasing plays the single snap in sfxSnap. Nothing repeats.
+      // String tension sound: a very low, faint hum while the bow is
+      // drawn — the old stretch-tick creak is gone entirely. Two soft
+      // sine voices (a deep fundamental around 58Hz plus a quiet fifth
+      // above it for body) fade in the moment the string is grabbed,
+      // sit barely audible for the whole hold, and fade out on
+      // release, cancel, snap, or game over. The pitch creeps up only
+      // slightly as the draw deepens, so it stays a calm low hum
+      // rather than a rising whine. Releasing still plays the single
+      // snap in sfxSnap — the hum itself never loops anything harsh
+      // and never repeats.
+      var hum = null;
       function startCreak() {
-        if (!AC || !noiseBuf) return;
+        if (!AC || hum) return;
         var t = AC.currentTime;
-        var src = AC.createBufferSource(); src.buffer = noiseBuf;
-        var f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 850; f.Q.value = 1.1;
         var g = AC.createGain();
-        g.gain.setValueAtTime(0.10, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-        src.connect(f); f.connect(g); g.connect(AC.destination);
-        src.start(t); src.stop(t + 0.07);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.045, t + 0.18);
+        g.connect(AC.destination);
+        var o = AC.createOscillator(); o.type = "sine"; o.frequency.value = 58;
+        var o2 = AC.createOscillator(); o2.type = "sine"; o2.frequency.value = 87;
+        var g2 = AC.createGain(); g2.gain.value = 0.35;
+        o.connect(g);
+        o2.connect(g2); g2.connect(g);
+        o.start(t); o2.start(t);
+        hum = { g: g, o: o, o2: o2 };
       }
-      function updateCreak() { /* holding the string is silent by design */ }
-      function stopCreak() { /* nothing sustained exists to stop */ }
+      function updateCreak() {
+        // The hum deepens very slightly with draw depth — a faint
+        // tension cue, kept subtle so it never stops sounding low.
+        if (!AC || !hum) return;
+        var aim = getAim();
+        var f = 58 + 24 * aim.t;
+        hum.o.frequency.setTargetAtTime(f, AC.currentTime, 0.08);
+        hum.o2.frequency.setTargetAtTime(f * 1.5, AC.currentTime, 0.08);
+      }
+      function stopCreak() {
+        if (!hum) return;
+        var h = hum;
+        hum = null;
+        if (!AC) return;
+        var t = AC.currentTime;
+        try {
+          h.g.gain.cancelScheduledValues(t);
+          h.g.gain.setValueAtTime(Math.max(h.g.gain.value, 0.001), t);
+          h.g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+        } catch (e) {}
+        window.setTimeout(function () {
+          try { h.o.stop(); } catch (e) {}
+          try { h.o2.stop(); } catch (e) {}
+          try { h.g.disconnect(); } catch (e) {}
+        }, 160);
+      }
       var lastTick = 0;
       function sfxTick() {
         var now = performance.now();
