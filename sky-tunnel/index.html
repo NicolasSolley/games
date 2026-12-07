@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Sky Tunnel</title>
+    <style>
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body {
+        margin: 0; padding: 0; width: 100%; height: 100%;
+        overflow: hidden; background: #93d5c9;
+        overscroll-behavior: none;
+      }
+      #game {
+        display: block; width: 100vw; height: 100vh; height: 100dvh;
+        touch-action: none; user-select: none; -webkit-user-select: none;
+        cursor: pointer;
+      }
+      .sr-only {
+        position: absolute; width: 1px; height: 1px; margin: -1px;
+        padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Sky Tunnel game — press and hold anywhere to rise, release to fall, steer through the gaps"></canvas>
+    <p class="sr-only">Sky Tunnel — an endless tunnel run. Press and hold anywhere to rise, release to fall. Steer the plain white ball through the gaps in the pillars. Touching the ceiling, the floor, or a pillar ends the run and a fresh run starts instantly. Your best score is saved on this device.</p>
+    <script>
+    (function () {
+      'use strict';
+
+      // ---------- Logical playfield (fixed: plays identically at any size / zoom) ----------
+      // Physics constants copied EXACTLY from Dune's pre-fix build.
+      var VW = 400;   // logical width
+      var VH = 700;   // logical height
+      var BALL_X = 118; // ball's fixed screen x
+      var BALL_R = 11;
+
+      var canvas = document.getElementById('game');
+      var ctx = canvas.getContext('2d');
+
+      var viewW = 0, viewH = 0, viewScale = 1, viewOX = 0, viewOY = 0, dpr = 1;
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = window.innerWidth; viewH = window.innerHeight;
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+        // cover-fit: logical field always fills the screen edge-to-edge
+        viewScale = Math.max(viewW / VW, viewH / VH);
+        viewOX = (viewW - VW * viewScale) / 2;
+        viewOY = (viewH - VH * viewScale) / 2;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // ---------- Color helpers ----------
+      function hexRgb(h) {
+        h = h.replace('#', '');
+        return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)];
+      }
+      function mix(a, b, t) {
+        return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)];
+      }
+      function css(c, a) {
+        if (a === undefined) return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
+        return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+      }
+
+      // ---------- Themes (same Tiny Wings family as Dune), cross-faded as you travel ----------
+      var THEMES = [
+        { // green grassland — every run opens here
+          skyTop: '#93d5c9', skyMid: '#c2ecdf', skyBot: '#f6f9de',
+          duneBack: '#a9c9de', duneMid: '#6fb84e', duneFront: '#9ede57',
+          crest: '#efffce', bokeh: '#ffffff', trail: '#ffffff',
+          night: 0, ocean: 1, clouds: 1, stripes: 1, mount: 1, pills: 0
+        },
+        { // golden sunset
+          skyTop: '#8a2b06', skyMid: '#e8760a', skyBot: '#ffc93c',
+          duneBack: '#b97e35', duneMid: '#dfa94e', duneFront: '#fdf27a',
+          crest: '#fffbe8', bokeh: '#fff3c4', trail: '#ffd94d',
+          night: 0, ocean: 0, clouds: 0.18, stripes: 0.25, mount: 0, pills: 1
+        },
+        { // teal lagoon
+          skyTop: '#0aa5a4', skyMid: '#2fd3b8', skyBot: '#a8ecd2',
+          duneBack: '#7fae8e', duneMid: '#c9d96a', duneFront: '#fdf27a',
+          crest: '#fffbe8', bokeh: '#eafffb', trail: '#ffffff',
+          night: 0, ocean: 0, clouds: 0.45, stripes: 0.15, mount: 0, pills: 1
+        },
+        { // purple night
+          skyTop: '#1c0533', skyMid: '#5b1a7a', skyBot: '#e8760a',
+          duneBack: '#8a5a34', duneMid: '#c98f45', duneFront: '#f7e37b',
+          crest: '#fff6d8', bokeh: '#ffe9b0', trail: '#ff5fa2',
+          night: 1, ocean: 0, clouds: 0, stripes: 0, mount: 0, pills: 1
+        }
+      ];
+      THEMES.forEach(function (t) {
+        Object.keys(t).forEach(function (k) { if (typeof t[k] === 'string') t[k] = hexRgb(t[k]); });
+      });
+      var themeFrom = 0, themeTo = 0, themeBlend = 1, themeTimer = 0;
+      function themeColor(key) {
+        return mix(THEMES[themeFrom][key], THEMES[themeTo][key], themeBlend);
+      }
+      function themeNight() {
+        return THEMES[themeFrom].night + (THEMES[themeTo].night - THEMES[themeFrom].night) * themeBlend;
+      }
+      function themeVal(key) {
+        return THEMES[themeFrom][key] + (THEMES[themeTo][key] - THEMES[themeFrom][key]) * themeBlend;
+      }
+
+      // ---------- Tunnel geometry ----------
+      // Corridor centre: gentle sine sum (same family as Dune's dune function,
+      // slower / smaller so the corridor itself is always trackable).
+      function corridorCenter(wx) {
+        return 350
+          + 36 * Math.sin(wx * 0.0028 + 0.9)
+          + 20 * Math.sin(wx * 0.0061 + 2.6)
+          + 8 * Math.sin(wx * 0.0130 + 4.4);
+      }
+      // Corridor half-width: ~160 px at the start, narrowing to ~90 px (180 px
+      // full width) as distance grows. Never below 90.
+      function corridorHalf(wx) {
+        var t = Math.min(1, Math.max(0, wx / 9000));
+        return 160 - 70 * t;
+      }
+      function ceilY(wx) { return corridorCenter(wx) - corridorHalf(wx); }
+      function floorY(wx) { return corridorCenter(wx) + corridorHalf(wx); }
+      // Gap centre for an obstacle at world x: follows the corridor centre
+      // with a slow, small offset, so consecutive gap centres move only a
+      // short step (always reachable at the rise/fall caps).
+      function gapCenterY(wx) {
+        return corridorCenter(wx)
+          + 24 * Math.sin(wx * 0.0012 + 1.3)
+          + 9 * Math.sin(wx * 0.0031 + 0.4);
+      }
+      // Gap height: ~150 px at the start, shrinking slowly to ~110 px.
+      function gapHeight(wx) {
+        var t = Math.min(1, Math.max(0, wx / 12000));
+        return 150 - 40 * t;
+      }
+      var OB_SPACING = 380;   // world px between obstacle pairs
+      var OB_HALF_W = 13;     // pillar half-width
+
+      // ---------- Audio: tiny synthesized sounds, quiet ----------
+      var AC = null;
+      function audio() {
+        if (!AC) {
+          try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; }
+        }
+        if (AC && AC.state === 'suspended') AC.resume();
+        return AC;
+      }
+      function tone(freqA, freqB, dur, type, vol, delay) {
+        var ac = audio(); if (!ac) return;
+        var t0 = ac.currentTime + (delay || 0);
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freqA, t0);
+        o.frequency.exponentialRampToValueAtTime(Math.max(freqB, 1), t0 + dur);
+        g.gain.setValueAtTime(0, t0);
+        g.gain.linearRampToValueAtTime(vol, t0 + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t0); o.stop(t0 + dur + 0.05);
+      }
+      function whoosh() {
+        var ac = audio(); if (!ac) return;
+        var dur = 0.35, t0 = ac.currentTime;
+        var len = Math.floor(ac.sampleRate * dur);
+        var buf = ac.createBuffer(1, len, ac.sampleRate);
+        var d = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        var src = ac.createBufferSource(); src.buffer = buf;
+        var f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.1;
+        f.frequency.setValueAtTime(500, t0);
+        f.frequency.exponentialRampToValueAtTime(2100, t0 + dur);
+        var g = ac.createGain();
+        g.gain.setValueAtTime(0.055, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(f); f.connect(g); g.connect(ac.destination);
+        src.start(t0);
+      }
+      function sndCoin() { tone(1318, 1760, 0.14, 'sine', 0.06); tone(2637, 2637, 0.09, 'sine', 0.02, 0.02); }
+      function sndThud() {
+        tone(180, 50, 0.3, 'sine', 0.10);
+        tone(120, 38, 0.26, 'triangle', 0.06, 0.02);
+      }
+
+      // ---------- Persistent best ----------
+      var best = 0;
+      try { best = parseInt(localStorage.getItem('sky-tunnel-best') || '0', 10) || 0; } catch (e) {}
+      function saveBest() {
+        try { localStorage.setItem('sky-tunnel-best', String(best)); } catch (e) {}
+      }
+
+      // ---------- Sky dressing (parallax, same family as Dune) ----------
+      var pills = [];
+      (function () {
+        var seed = 7;
+        function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+        for (var i = 0; i < 20; i++) {
+          pills.push({
+            wx: rnd() * 2600, y: 36 + rnd() * 175,
+            w: 8 + rnd() * 22, h: 34 + rnd() * 106,
+            f: 0.25 + rnd() * 0.4, a: 0.10 + rnd() * 0.20
+          });
+        }
+      })();
+      var stars = [];
+      (function () {
+        var seed = 31;
+        function rnd() { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }
+        for (var i = 0; i < 70; i++) stars.push({ x: rnd() * VW, y: rnd() * 400, r: 0.7 + rnd() * 1.5, p: rnd() * 6.28 });
+      })();
+      var clouds = [];
+      (function () {
+        var seed = 97;
+        function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+        for (var i = 0; i < 9; i++) {
+          var puffs = [];
+          var n = 3 + Math.floor(rnd() * 3);
+          for (var j = 0; j < n; j++) {
+            puffs.push({ dx: (j - (n - 1) / 2) * 22 + (rnd() - 0.5) * 10, dy: (rnd() - 0.5) * 8, r: 13 + rnd() * 13 });
+          }
+          clouds.push({ wx: rnd() * 2800, y: 40 + rnd() * 165, s: 0.75 + rnd() * 0.95, f: 0.10 + rnd() * 0.16, puffs: puffs });
+        }
+      })();
+
+      // ---------- Game state ----------
+      var S;
+      var deaths = 0;          // deaths across runs this page load
+      var lastDeath = null;    // 'ceiling' | 'floor' | 'obstacle'
+      var runCount = 0;        // runs started this page load
+      var inputHeld = false;   // physical input state, survives instant restarts
+      var deathFx = [];        // burst particles that outlive the instant restart
+
+      function resetRun() {
+        var wx0 = BALL_X;
+        S = {
+          camX: 0,
+          speed: 262,
+          ballY: corridorCenter(wx0),
+          vy: 0,
+          atRest: true,
+          holding: inputHeld,
+          score: 0,
+          obstacles: [],
+          nextObX: 950,       // first ~3 s of a run: clean corridor, no obstacles
+          obCount: 0,
+          coins: [],
+          trail: [],
+          popups: [],
+          hint: runCount === 0 ? 1 : 0,  // hint only on the first run
+          shake: 0,
+          time: 0
+        };
+        runCount++;
+        if (S.holding && S.atRest) launch();
+        spawnObstaclesAhead();
+      }
+
+      function launch() {
+        S.atRest = false;
+        S.vy = -395;   // launch impulse (same constant as Dune)
+        whoosh();
+      }
+
+      function spawnObstaclesAhead() {
+        while (S.nextObX < S.camX + VW + 500) {
+          var wx = S.nextObX;
+          var gy = gapCenterY(wx);
+          var gh = gapHeight(wx);
+          S.obstacles.push({ wx: wx, gapY: gy, gapH: gh, passed: false });
+          S.obCount++;
+          // sparse gold coin in the gap, every third obstacle
+          if (S.obCount % 3 === 0) {
+            S.coins.push({ wx: wx, y: gy, got: false, bob: Math.random() * 6.28 });
+          }
+          S.nextObX += OB_SPACING;
+        }
+        S.obstacles = S.obstacles.filter(function (o) { return o.wx > S.camX - 80; });
+        S.coins = S.coins.filter(function (c) { return c.wx > S.camX - 80 && !c.got; });
+      }
+
+      function addPopup(x, y, text, size, color) {
+        S.popups.push({ x: x, y: y, text: text, size: size || 22, color: color || '#ffffff', life: 1 });
+      }
+      function burst(x, y, n, color, spread) {
+        for (var i = 0; i < n; i++) {
+          var a = Math.random() * Math.PI * 2, v = 40 + Math.random() * (spread || 160);
+          deathFx.push({
+            x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60,
+            r: 1.5 + Math.random() * 3, life: 1, color: color
+          });
+        }
+      }
+
+      // Death = instant restart, straight back into a fresh run, same frame.
+      // No game-over screen, no buttons. The burst lives in deathFx so it
+      // is still visible over the first moments of the new run.
+      function die(cause) {
+        var finalScore = Math.floor(S.score);
+        if (finalScore > best) { best = finalScore; saveBest(); }
+        deaths++;
+        lastDeath = cause;
+        burst(BALL_X, S.ballY, 26, '#ffffff', 240);
+        S.shake = 1;
+        sndThud();
+        resetRun();
+      }
+
+      // ---------- Input: hold anywhere to rise, release to fall ----------
+      function press() {
+        audio();
+        inputHeld = true;
+        if (!S) return;
+        S.holding = true;
+        if (S.atRest) launch();
+      }
+      function release() {
+        inputHeld = false;
+        if (S) S.holding = false;
+      }
+      canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); press(); });
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
+      canvas.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
+      });
+      window.addEventListener('keyup', function (e) {
+        if (e.code === 'Space' || e.code === 'ArrowUp') release();
+      });
+
+      // ---------- Update ----------
+      function update(dt) {
+        S.time += dt;
+        // theme rotation
+        themeTimer += dt;
+        if (themeBlend < 1) themeBlend = Math.min(1, themeBlend + dt / 2.4);
+        else if (themeTimer > 26) {
+          themeTimer = 0; themeFrom = themeTo;
+          themeTo = (themeTo + 1) % THEMES.length; themeBlend = 0;
+        }
+        // hint fades after the first few seconds of the first run
+        if (S.hint > 0 && S.time > 3.5) S.hint = Math.max(0, S.hint - dt * 0.7);
+
+        // death-burst particles + popups always tick
+        for (var i = deathFx.length - 1; i >= 0; i--) {
+          var p = deathFx[i];
+          p.life -= dt * 1.5;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt;
+          if (p.life <= 0) deathFx.splice(i, 1);
+        }
+        for (var j = S.popups.length - 1; j >= 0; j--) {
+          var u = S.popups[j];
+          u.life -= dt * 0.85; u.y -= 44 * dt;
+          if (u.life <= 0) S.popups.splice(j, 1);
+        }
+        S.shake = Math.max(0, S.shake - dt * 2.2);
+
+        // speed rises gradually over the run
+        S.speed = Math.min(545, S.speed + dt * 4.6);
+        S.camX += S.speed * dt;
+        spawnObstaclesAhead();
+
+        var wx = S.camX + BALL_X;
+
+        if (!S.atRest) {
+          // flight: hold = thrust up, release = fall (Dune's constants, exact)
+          var grav = S.holding ? -1150 : 1560;
+          S.vy += grav * dt;
+          if (S.holding && S.vy < -640) S.vy = -640;
+          if (S.vy > 1180) S.vy = 1180;
+          S.ballY += S.vy * dt;
+        } else {
+          // resting at the corridor centre until the first press
+          S.ballY = corridorCenter(wx);
+          S.vy = 0;
+        }
+
+        // distance score
+        S.score += S.speed * dt * 0.02;
+
+        // faint white trail
+        S.trail.unshift({ x: BALL_X, y: S.ballY, life: 1 });
+        for (var ti = S.trail.length - 1; ti >= 0; ti--) {
+          S.trail[ti].life -= dt * 2.6;
+          S.trail[ti].x -= S.speed * dt;
+          if (S.trail[ti].life <= 0 || S.trail[ti].x < -30) S.trail.splice(ti, 1);
+        }
+        if (S.trail.length > 42) S.trail.length = 42;
+
+        // --- death checks: ceiling, floor, obstacles ---
+        if (S.ballY - BALL_R <= ceilY(wx)) { die('ceiling'); return; }
+        if (S.ballY + BALL_R >= floorY(wx)) { die('floor'); return; }
+        for (var oi = 0; oi < S.obstacles.length; oi++) {
+          var ob = S.obstacles[oi];
+          var sx = ob.wx - S.camX;
+          if (sx + OB_HALF_W < BALL_X - BALL_R || sx - OB_HALF_W > BALL_X + BALL_R) {
+            // gap cleared?
+            if (!ob.passed && sx + OB_HALF_W < BALL_X - BALL_R) {
+              ob.passed = true;
+              S.score += 5;
+              addPopup(BALL_X + 30, S.ballY - 40, '+5', 17, '#ffe98a');
+            }
+            continue;
+          }
+          var gapTop = ob.gapY - ob.gapH / 2;
+          var gapBot = ob.gapY + ob.gapH / 2;
+          if (S.ballY - BALL_R < gapTop || S.ballY + BALL_R > gapBot) { die('obstacle'); return; }
+          if (!ob.passed && sx + OB_HALF_W < BALL_X - BALL_R) { ob.passed = true; S.score += 5; }
+        }
+
+        // coins
+        for (var c = 0; c < S.coins.length; c++) {
+          var coin = S.coins[c];
+          var cx = coin.wx - S.camX;
+          if (cx < -40 || cx > VW + 40) continue;
+          var cy = coin.y + Math.sin(S.time * 2.4 + coin.bob) * 3;
+          var dx = cx - BALL_X, dy = cy - S.ballY;
+          if (dx * dx + dy * dy < 30 * 30) {
+            coin.got = true;
+            S.score += 1;
+            sndCoin();
+            addPopup(cx, cy - 20, '+1', 17, '#ffe98a');
+          }
+        }
+      }
+
+      function drawCoin(x, y, r, t) {
+        var g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
+        g.addColorStop(0, '#fff3a0'); g.addColorStop(0.55, '#ffd21f'); g.addColorStop(1, '#f39c12');
+        ctx.beginPath(); ctx.arc(x, y, r, 0, 6.284); ctx.fillStyle = g; ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, r * 0.78, 0, 6.284);
+        ctx.strokeStyle = 'rgba(180,110,0,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.save();
+        ctx.translate(x, y); ctx.rotate(t * 0.6 % 0.6 - 0.3);
+        ctx.beginPath();
+        var sr = r * 0.52;
+        for (var i = 0; i < 10; i++) {
+          var ang = -Math.PI / 2 + i * Math.PI / 5;
+          var rad = i % 2 === 0 ? sr : sr * 0.48;
+          var px = Math.cos(ang) * rad, py = Math.sin(ang) * rad;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#fff8d0'; ctx.fill();
+        ctx.restore();
+      }
+
+      // ---------- Drawing ----------
+      function draw() {
+        ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, dpr * viewOX, dpr * viewOY);
+        if (S.shake > 0) {
+          ctx.translate((Math.random() - 0.5) * 9 * S.shake, (Math.random() - 0.5) * 7 * S.shake);
+        }
+
+        var visL = -viewOX / viewScale, visT = -viewOY / viewScale;
+        var visW = viewW / viewScale, visH = viewH / viewScale;
+        var pale = mix(themeColor('skyBot'), [255, 253, 238], 0.62);
+        var sky = ctx.createLinearGradient(0, 0, 0, 580);
+        sky.addColorStop(0, css(themeColor('skyTop')));
+        sky.addColorStop(0.42, css(mix(themeColor('skyTop'), themeColor('skyMid'), 0.55)));
+        sky.addColorStop(0.66, css(themeColor('skyMid')));
+        sky.addColorStop(0.78, css(themeColor('skyBot')));
+        sky.addColorStop(0.86, css(pale));
+        sky.addColorStop(1, css(mix(themeColor('skyBot'), themeColor('skyMid'), 0.3)));
+        ctx.fillStyle = sky;
+        ctx.fillRect(visL - 2, visT - 2, visW + 4, visH + 4);
+
+        var night = themeNight();
+        var t = S.time;
+
+        // stars (night)
+        if (night > 0.03) {
+          for (var si = 0; si < stars.length; si++) {
+            var st = stars[si];
+            var tw = 0.55 + 0.45 * Math.sin(t * 2 + st.p);
+            ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, 6.284);
+            ctx.fillStyle = 'rgba(255,255,255,' + (0.75 * night * tw).toFixed(3) + ')'; ctx.fill();
+          }
+        }
+
+        // clouds — soft white puffs (visible only through the corridor)
+        var cloudA = themeVal('clouds');
+        if (cloudA > 0.02) {
+          for (var ci2 = 0; ci2 < clouds.length; ci2++) {
+            var cl = clouds[ci2];
+            var cspan = VW + 320;
+            var clx = ((cl.wx - S.camX * cl.f) % cspan + cspan) % cspan - 160;
+            var cly = cl.y + Math.sin(t * 0.3 + cl.wx) * 3;
+            ctx.fillStyle = 'rgba(255,255,255,' + (0.82 * cloudA).toFixed(3) + ')';
+            for (var cp = 0; cp < cl.puffs.length; cp++) {
+              var pf = cl.puffs[cp];
+              ctx.beginPath();
+              ctx.ellipse(clx + pf.dx * cl.s, cly + pf.dy * cl.s, pf.r * cl.s, pf.r * 0.62 * cl.s, 0, 0, 6.284);
+              ctx.fill();
+            }
+          }
+        }
+
+        // bokeh pills (non-grassland themes only, subtle)
+        var bokehC = themeColor('bokeh');
+        var pillA = themeVal('pills');
+        for (var pi = 0; pi < pills.length && pillA > 0.02; pi++) {
+          var pl = pills[pi];
+          var span = VW + 240;
+          var px = ((pl.wx - S.camX * pl.f) % span + span) % span - 120;
+          var py = pl.y + Math.sin(t * 0.5 + pl.wx) * 6;
+          var r = pl.w / 2;
+          ctx.beginPath();
+          ctx.moveTo(px - r, py - pl.h / 2 + r);
+          ctx.arc(px, py - pl.h / 2 + r, r, Math.PI, 0);
+          ctx.lineTo(px + r, py + pl.h / 2 - r);
+          ctx.arc(px, py + pl.h / 2 - r, r, 0, Math.PI);
+          ctx.closePath();
+          ctx.fillStyle = css(bokehC, pl.a * pillA);
+          ctx.fill();
+        }
+
+        // ---- tunnel walls: solid shapes in a deeper green than the sky,
+        // with a pale crest line on the deadly edge so it reads at a glance.
+        var wallC = mix(themeColor('duneMid'), [14, 70, 22], 0.35);
+        var wallC2 = mix(themeColor('duneFront'), themeColor('duneMid'), 0.45);
+        // ceiling (fills from the top of the screen down to the ceiling line)
+        ctx.beginPath();
+        ctx.moveTo(visL - 2, visT - 2);
+        ctx.lineTo(visL + visW + 2, visT - 2);
+        for (var sx = VW + 10; sx >= -6; sx -= 7) {
+          ctx.lineTo(sx, ceilY(S.camX + sx));
+        }
+        ctx.closePath();
+        var cg = ctx.createLinearGradient(0, visT, 0, 420);
+        cg.addColorStop(0, css(mix(wallC, [10, 50, 20], 0.25)));
+        cg.addColorStop(1, css(wallC2));
+        ctx.fillStyle = cg; ctx.fill();
+        // floor (fills from the floor line down to the bottom of the screen)
+        ctx.beginPath();
+        ctx.moveTo(visL - 2, visT + visH + 2);
+        ctx.lineTo(visL + visW + 2, visT + visH + 2);
+        for (var sx2 = VW + 10; sx2 >= -6; sx2 -= 7) {
+          ctx.lineTo(sx2, floorY(S.camX + sx2));
+        }
+        ctx.closePath();
+        var fg2 = ctx.createLinearGradient(0, 300, 0, visT + visH);
+        fg2.addColorStop(0, css(wallC2));
+        fg2.addColorStop(1, css(mix(wallC, [10, 50, 20], 0.25)));
+        ctx.fillStyle = fg2; ctx.fill();
+
+        // pale crest lines on both deadly edges
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (var cx3 = -6; cx3 <= VW + 10; cx3 += 7) {
+          var cy3 = ceilY(S.camX + cx3);
+          if (cx3 === -6) ctx.moveTo(cx3, cy3); else ctx.lineTo(cx3, cy3);
+        }
+        ctx.strokeStyle = css(themeColor('crest'), 0.95);
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.beginPath();
+        for (var fx3 = -6; fx3 <= VW + 10; fx3 += 7) {
+          var fy3 = floorY(S.camX + fx3);
+          if (fx3 === -6) ctx.moveTo(fx3, fy3); else ctx.lineTo(fx3, fy3);
+        }
+        ctx.strokeStyle = css(themeColor('crest'), 0.95);
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // ---- obstacles: pillars from the ceiling / floor, gap between them
+        for (var oi = 0; oi < S.obstacles.length; oi++) {
+          var ob = S.obstacles[oi];
+          var ox = ob.wx - S.camX;
+          if (ox < -40 || ox > VW + 40) continue;
+          var gapTop = ob.gapY - ob.gapH / 2;
+          var gapBot = ob.gapY + ob.gapH / 2;
+          var ceilAt = ceilY(ob.wx), floorAt = floorY(ob.wx);
+          ctx.fillStyle = css(mix(themeColor('duneMid'), [14, 70, 22], 0.45));
+          // top pillar
+          ctx.fillRect(ox - OB_HALF_W, ceilAt, OB_HALF_W * 2, Math.max(0, gapTop - ceilAt));
+          // bottom pillar
+          ctx.fillRect(ox - OB_HALF_W, gapBot, OB_HALF_W * 2, Math.max(0, floorAt - gapBot));
+          // pale caps facing the gap, so the gap edge reads at a glance
+          ctx.fillStyle = css(themeColor('crest'), 0.9);
+          ctx.fillRect(ox - OB_HALF_W, gapTop - 3, OB_HALF_W * 2, 3);
+          ctx.fillRect(ox - OB_HALF_W, gapBot, OB_HALF_W * 2, 3);
+        }
+
+        // coins in the gaps
+        for (var ci = 0; ci < S.coins.length; ci++) {
+          var cn = S.coins[ci];
+          if (cn.got) continue;
+          var ccx = cn.wx - S.camX;
+          if (ccx < -30 || ccx > VW + 30) continue;
+          drawCoin(ccx, cn.y + Math.sin(t * 2.4 + cn.bob) * 3, 10.5, t + cn.bob);
+        }
+
+        // faint white trail (plain, no glow)
+        for (var tri = S.trail.length - 1; tri >= 0; tri--) {
+          var tr = S.trail[tri];
+          if (tr.life <= 0.02) continue;
+          ctx.beginPath();
+          ctx.arc(tr.x, tr.y, Math.max(1, BALL_R * 0.55 * tr.life), 0, 6.284);
+          ctx.fillStyle = 'rgba(255,255,255,' + (0.16 * tr.life).toFixed(3) + ')';
+          ctx.fill();
+        }
+
+        // death-burst particles (outlive the instant restart)
+        for (var qi = 0; qi < deathFx.length; qi++) {
+          var pp = deathFx[qi];
+          ctx.beginPath(); ctx.arc(pp.x, pp.y, pp.r * pp.life, 0, 6.284);
+          ctx.globalAlpha = Math.max(pp.life, 0);
+          ctx.fillStyle = pp.color; ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        // ball — PLAIN WHITE, no glow, no fire, no bright core
+        var BR = BALL_R * 0.92;
+        var core = ctx.createRadialGradient(BALL_X - 2.5, S.ballY - 2.5, 0.5, BALL_X, S.ballY, BR);
+        core.addColorStop(0, '#ffffff');
+        core.addColorStop(0.75, '#f4fbf7');
+        core.addColorStop(1, '#d9ece2');
+        ctx.beginPath(); ctx.arc(BALL_X, S.ballY, BR, 0, 6.284);
+        ctx.fillStyle = core; ctx.fill();
+        ctx.beginPath(); ctx.arc(BALL_X - 3, S.ballY - 3, 2.4, 0, 6.284);
+        ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+
+        // popups
+        ctx.textBaseline = 'middle';
+        for (var ui = 0; ui < S.popups.length; ui++) {
+          var up = S.popups[ui];
+          ctx.globalAlpha = Math.min(1, up.life * 1.6);
+          ctx.font = '800 ' + up.size + 'px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = up.color;
+          ctx.fillText(up.text, up.x, up.y);
+          ctx.globalAlpha = 1;
+        }
+
+        // ---------- HUD (screen space: never cropped, whatever the aspect) ----------
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        var u = Math.max(0.82, Math.min(Math.min(viewW, viewH) / 400, 1.25));
+        var pad = 16;
+        var topY = pad + 14 * u;
+
+        // big score, top centre
+        ctx.textAlign = 'center';
+        ctx.font = '800 ' + Math.round(58 * u) + 'px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.98)';
+        ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
+        ctx.fillText(String(Math.floor(S.score)), viewW / 2, topY + 58 * u);
+        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+        // BEST small underneath
+        ctx.font = '700 ' + Math.round(13 * u) + 'px "Helvetica Neue",Arial,sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.fillText('BEST ' + Math.max(best, Math.floor(S.score)), viewW / 2, topY + 88 * u);
+
+        // hold hint (first run only, fades after a few seconds)
+        if (S.hint > 0.02) {
+          ctx.globalAlpha = S.hint * (0.65 + 0.35 * Math.sin(t * 3));
+          ctx.font = '800 ' + Math.round(16 * u) + 'px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText('HOLD TO RISE · RELEASE TO FALL', viewW / 2, viewH - 30);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      // ---------- Main loop ----------
+      resetRun();
+      var last = performance.now();
+      function frame(now) {
+        var dt = Math.min((now - last) / 1000, 0.033);
+        last = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      // Debug hook for automated verification (no UI, no gameplay effect).
+      window.__skyTunnel = {
+        press: press,
+        release: release,
+        getState: function () {
+          var wx = S.camX + BALL_X;
+          var next = null;
+          for (var i = 0; i < S.obstacles.length; i++) {
+            if (S.obstacles[i].wx - S.camX > -20) { next = S.obstacles[i]; break; }
+          }
+          return {
+            ballY: S.ballY, vy: S.vy, holding: S.holding, atRest: S.atRest,
+            score: S.score, best: best, camX: S.camX, speed: S.speed,
+            deaths: deaths, lastDeath: lastDeath, runCount: runCount,
+            time: S.time, hint: S.hint,
+            ceilY: ceilY(wx), floorY: floorY(wx),
+            corridorCenter: corridorCenter(wx), corridorHalf: corridorHalf(wx),
+            nextOb: next ? { sx: next.wx - S.camX, gapY: next.gapY, gapH: next.gapH } : null,
+            obstacles: S.obstacles.map(function (o) {
+              return { sx: o.wx - S.camX, gapY: o.gapY, gapH: o.gapH };
+            })
+          };
+        }
+      };
+    })();
+    </script>
+  </body>
+</html>
