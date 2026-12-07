@@ -36,7 +36,7 @@
   <body>
     <div id="bg"></div>
     <canvas id="game" aria-label="Sky Tunnel game — press and hold anywhere to rise, release to fall, steer through the gaps"></canvas>
-    <p class="sr-only">Sky Tunnel — an endless tunnel run. The ball waits in a gravity jar until you press and hold; holding rises, releasing falls. Steer the plain white ball through the gaps in the pillars. Touching the ceiling, the floor, or a pillar ends the run and the ball returns to its jar — hold to start the next run. Your best score is saved on this device.</p>
+    <p class="sr-only">Sky Tunnel — an endless tunnel run. The ball waits in a gravity jar until you press and hold; holding rises, releasing falls. Steer the plain white ball through the gaps in the pillars. Touching the ceiling, the floor, or a pillar ends the run and the ball returns to its jar — let go and hold again to start the next run. Your best score is saved on this device.</p>
     <script>
     (function () {
       'use strict';
@@ -287,7 +287,12 @@
           ballY: corridorCenter(wx0),
           vy: 0,
           atRest: true,
-          holding: inputHeld,
+          // FRESH-TOUCH GATE (Dec 7, Nick): never inherit the physical
+          // input here. The finger still down from the run that just
+          // ended must NOT start the next one — the player has to let
+          // go and hold again. A new run starts only on a fresh
+          // pointerdown/keydown, which calls press() -> launch().
+          holding: false,
           score: 0,
           obstacles: [],
           nextObX: 950,       // first ~3 s of a run: clean corridor, no obstacles
@@ -307,7 +312,6 @@
         themeTo = themeFrom;
         themeBlend = 1;
         syncChrome();
-        if (S.holding && S.atRest) launch();
         spawnObstaclesAhead();
       }
 
@@ -411,9 +415,10 @@
         // camera and scored while atRest, and the ball pinned to the
         // corridor centre threaded every gap on its own forever.
         // After a death the ball is back in the jar at once — no
-        // game-over screen — and waits for the next hold, unless the
-        // player is still holding, in which case resetRun launches
-        // straight into the new run.
+        // game-over screen — and waits for a FRESH hold to start the
+        // next run. A finger still down from the run that just ended
+        // never starts it (Dec 7, Nick): resetRun() never launches,
+        // so the player has to let go and press again.
         if (S.atRest) {
           S.ballY = corridorCenter(S.camX + BALL_X);
           S.vy = 0;
@@ -663,8 +668,11 @@
           ctx.fill();
         }
 
-        // ---- tunnel walls: solid shapes in a deeper green than the sky,
-        // with a pale crest line on the deadly edge so it reads at a glance.
+        // ---- tunnel walls: solid shapes in a deeper green than the sky.
+        // No edge markers (Dec 7, Nick): the pale crest lines and the
+        // grass-fringe dots that traced the deadly edges are gone — the
+        // edges are smooth and clean. They still kill on touch; only
+        // the visible markers went away.
         var wallC = mix(themeColor('duneMid'), [14, 70, 22], 0.35);
         var wallC2 = mix(themeColor('duneFront'), themeColor('duneMid'), 0.45);
         // ceiling (fills from the top of the screen down to the ceiling line)
@@ -711,40 +719,6 @@
         ctx.strokeStyle = 'rgba(10,50,20,0.16)';
         ctx.lineWidth = 14;
         ctx.stroke();
-
-        // pale crest lines on both deadly edges
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        for (var cx3 = -6; cx3 <= VW + 10; cx3 += 7) {
-          var cy3 = ceilY(S.camX + cx3);
-          if (cx3 === -6) ctx.moveTo(cx3, cy3); else ctx.lineTo(cx3, cy3);
-        }
-        ctx.strokeStyle = css(themeColor('crest'), 0.95);
-        ctx.lineWidth = 2.4;
-        ctx.stroke();
-        ctx.beginPath();
-        for (var fx3 = -6; fx3 <= VW + 10; fx3 += 7) {
-          var fy3 = floorY(S.camX + fx3);
-          if (fx3 === -6) ctx.moveTo(fx3, fy3); else ctx.lineTo(fx3, fy3);
-        }
-        ctx.strokeStyle = css(themeColor('crest'), 0.95);
-        ctx.lineWidth = 2.4;
-        ctx.stroke();
-
-        // grass fringe along both deadly edges — a scalloped trim of
-        // bumps sitting on the wall side of the crest line, flush with
-        // it, never poking into the corridor, so the deadly edge still
-        // reads exactly where it is.
-        var fringeC = css(mix(themeColor('duneFront'), themeColor('crest'), 0.45), 0.95);
-        for (var fr = -6; fr <= VW + 10; fr += 15) {
-          var frR = 3 + 2.2 * (0.5 + 0.5 * Math.sin((S.camX + fr) * 0.045 + 1.7));
-          ctx.beginPath();
-          ctx.arc(fr, ceilY(S.camX + fr) - frR, frR, 0, 6.284);
-          ctx.fillStyle = fringeC; ctx.fill();
-          ctx.beginPath();
-          ctx.arc(fr, floorY(S.camX + fr) + frR, frR, 0, 6.284);
-          ctx.fillStyle = fringeC; ctx.fill();
-        }
 
         // wall dressing: flowers, bushes and grass tufts living ON the
         // walls. Each item's y follows the wall edge at its drawn
