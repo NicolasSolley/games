@@ -23,70 +23,11 @@
     display: block;
     cursor: pointer;
   }
-  /* ---------- overlays ---------- */
-  .overlay {
-    position: fixed; inset: 0;
-    width: 100vw; height: 100dvh;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    text-align: center;
-    padding: 24px;
-    z-index: 10;
+  .sr-only {
+    position: absolute; width: 1px; height: 1px;
+    margin: -1px; padding: 0; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap; border: 0;
   }
-  .overlay.hidden { display: none; }
-  #startScreen { background: #EFEAD9; }
-  #failScreen { background: rgba(214, 48, 49, 0.94); color: #fff; }
-  .game-title {
-    font-size: clamp(44px, 13vw, 84px);
-    font-weight: 900;
-    letter-spacing: 1px;
-    color: #111;
-    line-height: 0.95;
-    margin: 0 0 10px 0;
-    text-transform: uppercase;
-  }
-  .game-sub {
-    font-size: clamp(15px, 4.4vw, 19px);
-    color: #3d3a30;
-    max-width: 340px;
-    line-height: 1.45;
-    margin: 0 0 14px 0;
-    font-weight: 600;
-  }
-  .best-line {
-    font-size: 14px; font-weight: 800; letter-spacing: 2px;
-    color: #6d675a; text-transform: uppercase;
-    margin: 0 0 30px 0;
-  }
-  .big-btn {
-    appearance: none; border: none; cursor: pointer;
-    background: #111; color: #fff;
-    font-family: inherit;
-    font-size: 22px; font-weight: 900; letter-spacing: 3px;
-    padding: 18px 54px;
-    border-radius: 999px;
-    min-height: 60px; min-width: 220px;
-    box-shadow: 0 6px 0 rgba(0,0,0,0.18);
-  }
-  .big-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,0.18); }
-  #failScreen .big-btn { background: #fff; color: #c22728; box-shadow: 0 6px 0 rgba(0,0,0,0.22); }
-  .fail-title {
-    font-size: clamp(38px, 11vw, 64px);
-    font-weight: 900; letter-spacing: 1px;
-    margin: 0 0 8px 0; text-transform: uppercase; line-height: 1;
-  }
-  .fail-sub {
-    font-size: clamp(15px, 4.4vw, 19px);
-    font-weight: 700; margin: 0 0 30px 0; opacity: 0.95;
-  }
-  .mini-dot {
-    width: 74px; height: 74px; border-radius: 50%;
-    background: #111; color: #fff;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    margin-bottom: 26px;
-  }
-  .mini-dot .n { font-size: 30px; font-weight: 900; line-height: 1; }
-  .mini-dot .l { font-size: 9px; font-weight: 800; letter-spacing: 2px; margin-top: 2px; }
   #hudBest {
     position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0;
     text-align: center; z-index: 5; pointer-events: none;
@@ -96,22 +37,9 @@
 </style>
 </head>
 <body>
-<canvas id="game" role="button" aria-label="Shoot pin" tabindex="0"></canvas>
+<canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-
-<div class="overlay" id="startScreen">
-  <div class="mini-dot"><span class="n">1</span><span class="l">LEVEL</span></div>
-  <h1 class="game-title">Stick It</h1>
-  <p class="game-sub">Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</p>
-  <p class="best-line" id="startBest">Best Level 0</p>
-  <button class="big-btn" id="startBtn" type="button">START</button>
-</div>
-
-<div class="overlay hidden" id="failScreen">
-  <h2 class="fail-title">Pin Hit!</h2>
-  <p class="fail-sub" id="failSub">Level 1</p>
-  <button class="big-btn" id="retryBtn" type="button">RETRY</button>
-</div>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1.</p>
 
 <script>
 (function () {
@@ -136,12 +64,6 @@
 
   var canvas = document.getElementById('game');
   var ctx = canvas.getContext('2d');
-  var startScreen = document.getElementById('startScreen');
-  var failScreen = document.getElementById('failScreen');
-  var startBtn = document.getElementById('startBtn');
-  var retryBtn = document.getElementById('retryBtn');
-  var startBest = document.getElementById('startBest');
-  var failSub = document.getElementById('failSub');
   var hudBest = document.getElementById('hudBest');
 
   var viewW = 0, viewH = 0, scale = 1, offX = 0, offY = 0, dpr = 1;
@@ -167,7 +89,6 @@
     try { localStorage.setItem('stickItBest', String(best)); } catch (e) {}
   }
   function refreshBestLabels() {
-    startBest.textContent = 'Best Level ' + best;
     hudBest.textContent = best > 0 ? 'Best · Level ' + best : '';
   }
   refreshBestLabels();
@@ -194,10 +115,12 @@
     o.connect(g); g.connect(ac.destination);
     o.start(t); o.stop(t + dur + 0.05);
   }
-  function sndShoot() { tone(340, 0.07, 'square', 0.10); }
-  function sndStick() { tone(880, 0.06, 'sine', 0.25); tone(1320, 0.05, 'sine', 0.14, 0.02); }
-  function sndFail()  { tone(220, 0.35, 'sawtooth', 0.22, 0, 70); tone(160, 0.4, 'square', 0.12, 0.03, 55); }
-  function sndClear() { tone(660, 0.1, 'sine', 0.22); tone(880, 0.1, 'sine', 0.22, 0.09); tone(1174, 0.16, 'sine', 0.22, 0.18); }
+  // Shoot / stick / fail keep their original tones.
+  function sndShoot() { tone(300, 0.06, 'square', 0.10, 0, 520); }
+  function sndStick() { tone(190, 0.07, 'triangle', 0.22, 0, 120); tone(760, 0.04, 'sine', 0.10); }
+  function sndFail()  { tone(220, 0.28, 'sawtooth', 0.16, 0, 70); }
+  // Level clear is the only changed sound: one minimal, short, quiet tick.
+  function sndClear() { tone(880, 0.03, 'sine', 0.05); }
 
   // ---------- Level design ----------
   function levelConfig(L) {
@@ -216,7 +139,7 @@
   }
 
   // ---------- Game state ----------
-  var state = 'menu'; // menu | playing | flying | clear | fail
+  var state = 'playing'; // playing | flying — no menus, no interstitial states
   var level = 1;
   var cfg = levelConfig(1);
   var rotation = 0;        // wheel rotation (rad)
@@ -224,8 +147,6 @@
   var pins = [];           // stuck pins: { rel: angle relative to wheel, num: number|null, bad: bool }
   var queue = [];          // numbers still to shoot; queue[0] is next, numbers descend like the screenshot
   var fly = null;          // { t, num, fromY }
-  var clearTimer = 0;
-  var failTimer = 0;
   var shake = 0;
   var flashRed = 0;
 
@@ -244,7 +165,6 @@
     for (var n = cfg.toShoot; n >= 1; n--) queue.push(n);
     fly = null;
     state = 'playing';
-    clearTimer = 0; failTimer = 0; shake = 0; flashRed = 0;
     refreshBestLabels();
   }
 
@@ -278,31 +198,24 @@
       if (chord < MIN_CHORD) { hit = pins[i]; break; }
     }
     if (hit) {
-      hit.bad = true;
-      pins.push({ rel: rel, num: num, bad: true });
-      state = 'fail';
-      failTimer = 0;
+      // Death: straight back to level 1, instantly — no fail state, no waiting.
+      // The red flash and shake are set after the reset so they play over the fresh level 1.
+      sndFail();
+      setupLevel(1);
       shake = 14;
       flashRed = 1;
-      sndFail();
       return;
     }
     pins.push({ rel: rel, num: num, bad: false });
-    sndStick();
     if (queue.length === 0) {
-      state = 'clear';
-      clearTimer = 0;
-      sndClear();
+      // Level clear: the next level starts in this same frame — no delay, no text.
       if (level > best) { best = level; saveBest(); }
-      refreshBestLabels();
+      sndClear();
+      setupLevel(level + 1);
     } else {
+      sndStick();
       state = 'playing';
     }
-  }
-
-  function showFail() {
-    failSub.textContent = 'You reached Level ' + level + ' · Best Level ' + Math.max(best, 0);
-    failScreen.classList.remove('hidden');
   }
 
   // ---------- Input: tap anywhere to shoot ----------
@@ -325,26 +238,13 @@
   });
   window.addEventListener('keydown', function (e) {
     if (e.code === 'Space' || e.code === 'Enter') {
-      if (state === 'menu') { startGame(); }
-      else if (state === 'playing') { e.preventDefault(); audio(); shoot(); }
+      if (state === 'playing') { e.preventDefault(); audio(); shoot(); }
     }
   });
 
-  function startGame() {
-    audio();
-    startScreen.classList.add('hidden');
-    failScreen.classList.add('hidden');
-    setupLevel(1);
-  }
-  startBtn.addEventListener('click', function (e) { e.stopPropagation(); startGame(); });
-  retryBtn.addEventListener('click', function (e) {
-    e.stopPropagation();
-    failScreen.classList.add('hidden');
-    setupLevel(level);
-  });
-  // overlays swallow taps so a stray tap doesn't fire a pin
-  startScreen.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
-  failScreen.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  // No start screen, no buttons: the game opens live on level 1 and the
+  // first tap anywhere shoots the first pin.
+  setupLevel(1);
 
   // ---------- Drawing ----------
   function drawPinHead(x, y, num, isBad) {
@@ -372,7 +272,7 @@
       ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
     }
 
-    if (state !== 'menu') {
+    {
       // stuck pins: lines + heads
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2;
@@ -396,7 +296,7 @@
       // centre circle
       ctx.beginPath();
       ctx.arc(CX, CY, WHEEL_R, 0, Math.PI * 2);
-      ctx.fillStyle = (state === 'fail') ? RED : INK;
+      ctx.fillStyle = INK;
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
@@ -435,13 +335,6 @@
         ctx.lineTo(QUEUE_X, QUEUE_TOP - HEAD_R);
         ctx.stroke();
       }
-
-      if (state === 'clear') {
-        ctx.fillStyle = INK;
-        ctx.textAlign = 'center';
-        ctx.font = '900 30px Arial, Helvetica, sans-serif';
-        ctx.fillText('LEVEL ' + level + ' CLEAR!', CX, 64);
-      }
     }
 
     // red failure flash
@@ -458,21 +351,13 @@
     var dt = Math.min((now - last) / 1000, 0.05);
     last = now;
 
-    if (state === 'playing' || state === 'flying' || state === 'clear') {
+    if (state === 'playing' || state === 'flying') {
       elapsed += dt;
       rotation += currentSpeed() * dt;
     }
     if (state === 'flying' && fly) {
       fly.t += dt;
       if (fly.t >= FLY_TIME) landPin();
-    }
-    if (state === 'clear') {
-      clearTimer += dt;
-      if (clearTimer > 1.0) setupLevel(level + 1);
-    }
-    if (state === 'fail') {
-      failTimer += dt;
-      if (failTimer > 0.85 && failScreen.classList.contains('hidden')) showFail();
     }
     if (shake > 0) shake = Math.max(0, shake - dt * 30);
     if (flashRed > 0) flashRed = Math.max(0, flashRed - dt * 1.6);
