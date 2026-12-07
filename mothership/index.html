@@ -235,6 +235,21 @@
     background: #17171e; color: #b9b7c4; border: 1px solid #2a2a34;
     font-size: 12.5px; font-family: inherit;
   }
+  /* Example chips are locked to one fixed size — two per row, same
+     width and height no matter how long the text is — so a chip alone
+     on a row can never stretch wide/tall and look massive. Long text
+     wraps inside and truncates with an ellipsis after 2 lines; the
+     full proposal still fills the input on tap. Scoped to #chips so
+     the More button (also .chip, in #moreRow) is untouched. */
+  #chips .chip {
+    flex: 0 0 calc(50% - 3.5px); height: 54px; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center; overflow: hidden; line-height: 1.35;
+  }
+  #chips .chip span {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
   .chip:active { background: #232330; }
   #sheetActions { display: flex; gap: 10px; margin-top: 16px; }
   #submitBtn {
@@ -1027,7 +1042,11 @@
     }
     pool.slice(0, 3).forEach(function (s) {
       var b = document.createElement('button');
-      b.type = 'button'; b.className = 'chip'; b.textContent = s;
+      b.type = 'button'; b.className = 'chip';
+      // Text lives in a span so the line-clamp in #chips .chip span can
+      // truncate it; the tap handler still uses the full string s.
+      var sp = document.createElement('span'); sp.textContent = s;
+      b.appendChild(sp);
       b.addEventListener('click', function () {
         if (findDuplicate(s)) { showDupNote(); return; }
         hideDupNote(); reqInput.value = s;
