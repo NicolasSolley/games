@@ -27,7 +27,7 @@
 
   /* ---------- THE MOTHERSHIP SCREEN (monolith) ---------- */
   #monolith {
-    flex: 0 0 37%;
+    flex: 0 0 43%;
     margin: 14px 14px 0;
     position: relative;
     background: linear-gradient(180deg, #0d0d12 0%, #08080b 55%, #0a0a0e 100%);
@@ -50,6 +50,9 @@
     flex: 1; position: relative;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     min-height: 0;
+    /* size container: the verdict digit sizes itself against this box
+       (see #verdictDigit) so digit + word + note always fit the card */
+    container-type: size;
   }
   .monoState { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
   .hidden { display: none !important; }
@@ -92,7 +95,13 @@
   #verdictDigit {
     font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
     font-weight: 800;
-    font-size: clamp(120px, 34vh, 210px);
+    /* Sized against the monolith's own height (64% of #monoBody), NOT the
+       viewport: the old 34vh digit (up to 210px) plus the note needed more
+       room than #monoBody had, so content clipped off the card's bottom
+       edge (overflow: hidden). The vh line below is only a fallback for
+       browsers without container-query units. */
+    font-size: clamp(100px, 20vh, 150px);
+    font-size: min(190px, 64cqh);
     color: #f4f4ef;
     clip-path: inset(0 0 100% 0);
     text-shadow: 0 0 34px rgba(255,255,255,0.14);
@@ -112,18 +121,14 @@
     background: #fff;
     box-shadow: 0 0 14px rgba(255,255,255,0.8), 0 0 4px rgba(255,255,255,1);
   }
-  #verdictWord {
-    margin-top: 10px; font-size: 15px; letter-spacing: 0.5em; text-indent: 0.5em; font-weight: 700;
-    opacity: 0; transition: opacity 0.6s ease;
-  }
-  #verdictWord.yes { color: #8dff9e; }
-  #verdictWord.no  { color: #ff8d8d; }
-  #verdictWord.show { opacity: 0.95; }
   #verdictNote {
     margin-top: 8px; font-size: 10px; letter-spacing: 0.28em; text-indent: 0.28em; color: #5d5d6b;
     opacity: 0; transition: opacity 0.6s ease;
   }
   #verdictNote.show { opacity: 1; }
+  /* verdict sits top-anchored, not centered: breathing room under the
+     DECIDING ON line, and empty card below the digit since the label is gone */
+  #stateVerdict { justify-content: flex-start; padding-top: 24px; }
 
   /* ---------- CHAMBER ---------- */
   #chamber {
@@ -162,15 +167,6 @@
     font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #8a8a98; font-weight: 600;
     text-shadow: 0 1px 6px #000;
   }
-  #askAnother {
-    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    padding: 13px 26px; border-radius: 999px; cursor: pointer;
-    background: transparent; color: #d9d7e2;
-    border: 1px solid #3a3a48; font-size: 13px; letter-spacing: 0.22em; text-indent: 0.22em; font-weight: 600;
-    font-family: inherit;
-  }
-  #askAnother:active { background: #1a1a22; }
-
   /* ---------- RECORD (session log) ---------- */
   #record {
     flex: 0 0 auto; margin: 10px 14px 14px; min-height: 74px;
@@ -188,7 +184,7 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
   #expandRecord:active { background: #232330; color: #d9d7e2; }
-  #recordList { display: flex; flex-direction: column; gap: 5px; max-height: 96px; overflow: hidden; }
+  #recordList { display: flex; flex-direction: column; gap: 5px; max-height: 96px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 12.5px; line-height: 1.3; }
   .recDigit {
     flex: 0 0 auto; width: 19px; height: 19px; border-radius: 5px;
@@ -198,7 +194,7 @@
   }
   .recDigit.yes { background: rgba(120,255,150,0.13); color: #8dff9e; border: 1px solid rgba(120,255,150,0.25); }
   .recDigit.no  { background: rgba(255,110,110,0.12); color: #ff8d8d; border: 1px solid rgba(255,110,110,0.25); }
-  .recText { color: #b9b7c4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recText { color: #b9b7c4; white-space: normal; overflow-wrap: break-word; }
   .recEmpty { color: #55555f; font-size: 12px; }
 
   /* ---------- ASK SHEET ---------- */
@@ -258,6 +254,11 @@
   }
   #sheet.shake { animation: shake 0.35s ease; }
   @keyframes shake { 0%,100% { transform: translateY(0);} 25% { transform: translateY(0) translateX(-6px);} 75% { transform: translateY(0) translateX(6px);} }
+  /* duplicate-question note, in the Mothership's voice */
+  #dupNote { display: none; margin: 10px 2px 0; font-size: 13px; line-height: 1.45; color: #9fd8a8; font-style: italic; }
+  #dupNote.show { display: block; }
+  #reqInput.dupShake { animation: inputShake 0.45s ease; }
+  @keyframes inputShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
 
   /* ---------- FULL-SCREEN OVERLAYS (full record / all examples) ---------- */
   .overlay {
@@ -268,6 +269,13 @@
   .overlay.open { display: flex; }
   .overlayHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
   .overlayHead h2 { font-size: 11px; letter-spacing: 0.4em; color: #8a8a98; font-weight: 700; }
+  .overlayHead .headActions { display: flex; gap: 8px; align-items: center; }
+  .overlayClear {
+    padding: 7px 12px; border-radius: 999px; cursor: pointer;
+    background: #1b1b24; color: #8a8a98; border: 1px solid #34343f;
+    font-size: 12px; font-weight: 600; font-family: inherit;
+  }
+  .overlayClear.armed { background: #3a0d0d; border-color: #ff3b3b; color: #ffb3b3; }
   .overlayClose {
     width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
     background: #1b1b24; color: #d9d7e2; border: 1px solid #34343f; font-size: 16px; font-family: inherit;
@@ -318,7 +326,6 @@
             <div id="verdictDigit">1</div>
             <div id="printBar"><div id="printNozzle"></div></div>
           </div>
-          <div id="verdictWord">YES</div>
           <div id="verdictNote">THE VERDICT IS FINAL</div>
         </div>
       </div>
@@ -330,7 +337,6 @@
     <canvas id="chamberCanvas"></canvas>
     <button id="redBtn" aria-label="Address the Mothership"></button>
     <div id="btnCaption">PRESS TO ADDRESS THE MOTHERSHIP</div>
-    <button id="askAnother" class="hidden">ASK ANOTHER</button>
   </div>
 
   <!-- RECORD -->
@@ -350,6 +356,7 @@
     <span id="micHint">Tap SPEAK once, then talk — tap STOP when done.</span>
   </div>
   <div id="chips"></div>
+  <div id="dupNote"></div>
   <div id="sheetActions">
     <button id="cancelBtn" type="button">CANCEL</button>
     <button id="submitBtn" type="button">SUBMIT TO MOTHERSHIP</button>
@@ -358,7 +365,7 @@
 
 <!-- FULL RECORD -->
 <div id="recordOverlay" class="overlay">
-  <div class="overlayHead"><h2>FULL RECORD</h2><button id="closeRecord" class="overlayClose" type="button" aria-label="Close">✕</button></div>
+  <div class="overlayHead"><h2>FULL RECORD</h2><div class="headActions"><button id="clearRecord" class="overlayClear" type="button">Clear</button><button id="closeRecord" class="overlayClose" type="button" aria-label="Close">✕</button></div></div>
   <div id="recordFull" class="overlayList"></div>
 </div>
 
@@ -393,16 +400,17 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var monolith = $('monolith'), chamber = $('chamber'),
-      redBtn = $('redBtn'), btnCaption = $('btnCaption'), askAnother = $('askAnother'),
+      redBtn = $('redBtn'), btnCaption = $('btnCaption'),
       recordList = $('recordList'),
       sheet = $('sheet'), backdrop = $('sheetBackdrop'), reqInput = $('reqInput'),
       micBtn = $('micBtn'), micHint = $('micHint'), submitBtn = $('submitBtn'),
-      cancelBtn = $('cancelBtn'), chipsEl = $('chips'),
+      cancelBtn = $('cancelBtn'), chipsEl = $('chips'), dupNote = $('dupNote'),
       stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
-      digitEl = $('verdictDigit'), wordEl = $('verdictWord'), noteEl = $('verdictNote'),
+      digitEl = $('verdictDigit'), noteEl = $('verdictNote'),
       decidingOn = $('decidingOn'), decidingOnText = $('decidingOnText'),
       digitBox = $('digitBox'), printBar = $('printBar'), printNozzle = $('printNozzle'),
       recordOverlay = $('recordOverlay'), recordFull = $('recordFull'),
+      clearRecordBtn = $('clearRecord'),
       examplesOverlay = $('examplesOverlay'), examplesFull = $('examplesFull');
 
   // Funny example requests. These are only prompts — the verdict is still
@@ -1083,15 +1091,16 @@
     stVerdict.classList.toggle('hidden', which !== 'verdict');
   }
   function setChamberButtons(mode) {
-    // mode: 'red' | 'another' | 'none'
+    // mode: 'red' | 'none' — the red button is the only way to ask again;
+    // it stays visible after a verdict, so there is no ASK ANOTHER button
     redBtn.classList.toggle('hidden', mode !== 'red');
     btnCaption.classList.toggle('hidden', mode !== 'red');
-    askAnother.classList.toggle('hidden', mode !== 'another');
   }
 
   /* ---------- ask sheet ---------- */
   function openSheet() {
     state = 'asking';
+    hideDupNote();
     sheet.classList.add('open'); backdrop.classList.add('open');
     showChips(); startChipRotation();
     setTimeout(function () { reqInput.focus(); }, 320);
@@ -1115,7 +1124,10 @@
     pool.slice(0, 3).forEach(function (s) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'chip'; b.textContent = s;
-      b.addEventListener('click', function () { reqInput.value = s; });
+      b.addEventListener('click', function () {
+        if (findDuplicate(s)) { showDupNote(); return; }
+        hideDupNote(); reqInput.value = s;
+      });
       chipsEl.appendChild(b);
     });
     var more = document.createElement('button');
@@ -1136,7 +1148,12 @@
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'exItem'; b.textContent = s;
       b.addEventListener('click', function () {
-        reqInput.value = s;
+        if (findDuplicate(s)) {
+          examplesOverlay.classList.remove('open');
+          showDupNote();
+          return;
+        }
+        hideDupNote(); reqInput.value = s;
         examplesOverlay.classList.remove('open');
       });
       examplesFull.appendChild(b);
@@ -1215,22 +1232,76 @@
 
   /* ---------- flow ---------- */
   redBtn.addEventListener('click', function () {
-    if (state !== 'idle') return;
+    // the red button is always the way back in — idle, or after a verdict
+    if (state !== 'idle' && state !== 'verdict') return;
     audio(); thunk();
     openSheet();
   });
   cancelBtn.addEventListener('click', closeSheet);
   backdrop.addEventListener('click', closeSheet);
-  askAnother.addEventListener('click', function () {
-    if (state !== 'verdict') return;
-    thunk();
-    state = 'idle';
-    showState('standby');
-    setChamberButtons('red');
-    decidingOn.classList.remove('show');
-    decidingOnText.textContent = '';
-    wordEl.classList.remove('show'); noteEl.classList.remove('show');
-  });
+
+  /* ---------- no duplicate questions ---------- */
+  // Normalize: trim, lowercase, collapse whitespace, strip trailing
+  // punctuation — so "Should X?" and "Should X" are the same question.
+  function normalizeRequest(text) {
+    return (text || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?…,'";:)\]]+$/g, '').trim();
+  }
+  // Function words carry no meaning for "same question?" purposes.
+  // Negations (not/no/never) are stripped too: flipping one changes the
+  // wording, not the question being asked.
+  var STOPWORDS = { should:1, can:1, could:1, would:1, will:1, shall:1, may:1, might:1, must:1, the:1, a:1, an:1, to:1, be:1, is:1, are:1, was:1, were:1, am:1, do:1, does:1, did:1, have:1, has:1, had:1, of:1, in:1, on:1, for:1, with:1, and:1, or:1, but:1, if:1, then:1, than:1, so:1, it:1, its:1, this:1, that:1, these:1, those:1, i:1, me:1, my:1, we:1, our:1, you:1, your:1, he:1, she:1, they:1, them:1, his:1, her:1, their:1, what:1, when:1, where:1, who:1, whom:1, whose:1, why:1, how:1, not:1, no:1, never:1, nor:1, at:1, by:1, from:1, as:1, all:1, any:1, every:1, each:1, some:1, there:1, here:1, please:1, just:1, about:1, into:1, over:1, under:1, up:1, down:1, out:1, very:1, really:1, more:1, most:1, other:1, another:1, one:1 };
+  function stemWord(w) {
+    // light plural stemming so kid/kids and lunch/lunches match
+    if (w.length > 4 && /(ches|shes|sses|xes|zes)$/.test(w)) return w.slice(0, -2);
+    if (w.length > 3 && w[w.length - 1] === 's' && !/(ss|us|is)$/.test(w)) return w.slice(0, -1);
+    return w;
+  }
+  function meaningfulWords(text) {
+    var words = normalizeRequest(text).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/);
+    var out = [];
+    words.forEach(function (w) {
+      if (!w || w.length < 2 || STOPWORDS[w]) return;
+      var s = stemWord(w);
+      if (out.indexOf(s) === -1) out.push(s);
+    });
+    return out;
+  }
+  // Same question if the normalized text matches exactly, or if the
+  // meaningful words overlap heavily (overlap coefficient: shared words
+  // over the smaller set, threshold 0.8). A name swap changes the words,
+  // so it passes; a negation flip or rewording keeps nearly all of them,
+  // so it gets caught. Needs 3+ meaningful words for the similarity path,
+  // so short distinct questions never trip it.
+  function findDuplicate(text) {
+    var norm = normalizeRequest(text);
+    if (!norm) return null;
+    var words = meaningfulWords(text);
+    for (var i = 0; i < log.length; i++) {
+      var entry = log[i];
+      if (normalizeRequest(entry.t) === norm) return entry;
+      var ew = meaningfulWords(entry.t);
+      var small = Math.min(words.length, ew.length);
+      if (small >= 3) {
+        var hit = 0;
+        words.forEach(function (w) { if (ew.indexOf(w) !== -1) hit++; });
+        if (hit / small >= 0.8) return entry;
+      }
+    }
+    return null;
+  }
+  var DUP_LINES = [
+    'The Mothership has already decided on this.',
+    'Already ruled on. The verdict stands.',
+    'The Mothership does not repeat itself.',
+    'Ask something new — this one is settled.'
+  ];
+  function showDupNote() {
+    dupNote.textContent = DUP_LINES[Math.floor(Math.random() * DUP_LINES.length)];
+    dupNote.classList.add('show');
+    reqInput.classList.remove('dupShake'); void reqInput.offsetWidth; reqInput.classList.add('dupShake');
+  }
+  function hideDupNote() { dupNote.classList.remove('show'); }
+  reqInput.addEventListener('input', hideDupNote);
 
   submitBtn.addEventListener('click', function () {
     var text = reqInput.value.trim();
@@ -1239,6 +1310,8 @@
       reqInput.focus();
       return;
     }
+    if (findDuplicate(text)) { showDupNote(); return; }
+    hideDupNote();
     currentRequest = text;
     submitBtn.disabled = true;
     stopListening();
@@ -1269,10 +1342,6 @@
     digitEl.textContent = String(verdict);
     digitEl.classList.toggle('yes', isYes);
     digitEl.classList.toggle('no', !isYes);
-    wordEl.textContent = isYes ? 'YES' : 'NO';
-    wordEl.classList.toggle('yes', isYes);
-    wordEl.classList.toggle('no', !isYes);
-    wordEl.classList.remove('show');
     noteEl.classList.remove('show');
     digitEl.style.transform = '';
     // the print: 12 lines, ~2.8s. The carriage sweeps back and forth
@@ -1317,9 +1386,8 @@
     boop();
     state = 'verdict';
     setTimeout(function () {
-      wordEl.classList.add('show');
       noteEl.classList.add('show');
-      setChamberButtons('another');
+      setChamberButtons('red');
       addToLog(verdict, currentRequest);
     }, 350);
   }
@@ -1353,7 +1421,7 @@
   }
 
   /* ---------- full record (expand icon, top right of the record box) ---------- */
-  $('expandRecord').addEventListener('click', function () {
+  function renderFullRecord() {
     recordFull.innerHTML = '';
     if (!log.length) {
       var e = document.createElement('div');
@@ -1371,9 +1439,34 @@
         recordFull.appendChild(row);
       });
     }
+  }
+  $('expandRecord').addEventListener('click', function () {
+    renderFullRecord();
     recordOverlay.classList.add('open');
   });
   $('closeRecord').addEventListener('click', function () { recordOverlay.classList.remove('open'); });
+
+  /* ---------- clear record: two taps, first arms, second wipes ---------- */
+  var clearArmTimer = null;
+  function disarmClear() {
+    clearRecordBtn.textContent = 'Clear';
+    clearRecordBtn.classList.remove('armed');
+    if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null; }
+  }
+  clearRecordBtn.addEventListener('click', function () {
+    if (!clearRecordBtn.classList.contains('armed')) {
+      clearRecordBtn.textContent = 'Tap again to erase everything';
+      clearRecordBtn.classList.add('armed');
+      clearArmTimer = setTimeout(disarmClear, 4000);
+      return;
+    }
+    if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null; }
+    log = [];
+    try { localStorage.removeItem('mothership-log'); } catch (e) {}
+    renderLog();
+    renderFullRecord();
+    disarmClear();
+  });
 
   /* ---------- about the Mothership (info button) ---------- */
   var infoOverlay = $('infoOverlay');
@@ -1394,9 +1487,8 @@
       digitEl.textContent = '1';
       digitEl.classList.add('yes');
       digitEl.style.clipPath = 'inset(0 0 0% 0)';
-      wordEl.textContent = 'YES'; wordEl.classList.add('yes', 'show');
       noteEl.classList.add('show');
-      setChamberButtons('another');
+      setChamberButtons('red');
       log = [{ v: 1, t: 'Raise taxes on billionaires' }, { v: 0, t: 'Ban meetings before 10am' }];
       renderLog();
     }
