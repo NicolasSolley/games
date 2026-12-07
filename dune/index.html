@@ -25,8 +25,8 @@
     </style>
   </head>
   <body>
-    <canvas id="game" aria-label="Dune game — the ball starts on a stick-bow mounted on a post on a dock on a green hill, in the very middle of the screen; drag to aim the bow and pull the string way back, release to launch the ball into the sky, then hold to dive down the hills and gain speed, release at a crest to fly high over the hills while the view zooms out upward into the sky the higher you climb, hold in the air to dive back down, land on the green downslope to score; with no input the ball sits still on the hill"></canvas>
-    <p class="sr-only">Dune — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on the string of a simple bent-stick bow mounted on a wooden post, standing on a small dock on a green hill, in the very middle of the screen — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you drag to aim the bow up, pull its string way back, and release to shoot the ball up into the sky off the hill; the deeper the pull, the stronger the launch. The ball only ever moves because you play: with no input it sits still on the hill. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Touch down on a downslope, matching its angle, to earn SMOOTH multipliers and keep your speed; land on an upslope and your momentum dies; land violently and the run ends and restarts on its own. The faster the ball travels, the more it catches fire. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
+    <canvas id="game" aria-label="Dune game — the ball starts on a stick-bow mounted on a post on a dock on a green hill, in the very middle of the screen; drag to aim the bow and pull the string way back, release to launch the ball into the sky, then hold to dive down the hills and gain speed, release at a crest to fly over the hills while the view zooms out upward into the sky the higher you climb — past birds first, then the sky darkens and stars fade in as it turns toward space, and only speed built up over many chained dives carries the ball that high — hold in the air to dive back down, land on the green downslope to score; with no input the ball sits still on the hill"></canvas>
+    <p class="sr-only">Dune — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on the string of a simple bent-stick bow mounted on a wooden post, standing on a small dock on a green hill, in the very middle of the screen — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you drag to aim the bow up, pull its string way back, and release to shoot the ball up into the sky off the hill; the deeper the pull, the stronger the launch. The ball only ever moves because you play: with no input it sits still on the hill. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. The sky changes with altitude, too: birds flap through the mid-sky as you climb, then the light thins and the sky darkens, stars fade in, and at the very top of a huge flight a moon and a slow satellite appear — the edge of space. Early flights stay low: only speed built up over many chained dives carries the ball up there. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Leave a crest fast and upward to stack perfect slides — four in a row light FEVER — and touch down on a downslope, matching its angle, to bank the multiplier and keep your speed; land on an upslope or slam down hard and your momentum bleeds away, but a held press always keeps the ball creeping slowly forward — the run ends only when the ball rolls to a complete stop, and restarts on its own from there. One slide on its own only buys a modest hop: height and speed build gradually, over many dives chained well. The faster the ball travels — and the longer it stays fast — the more it catches fire, escalating through stages you cannot fully predict: small flames, then blazing tongues, blue-rooted inferno plasma, a molten meteor with shockwave rings and tumbling chunks, and finally a white-hot supernova with a rotating corona and orbiting sparks. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
     <script>
     (function () {
       'use strict';
@@ -297,6 +297,37 @@
         function rnd() { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }
         for (var i = 0; i < 36; i++) stars.push({ x: rnd() * VW, y: rnd() * 400, r: 0.7 + rnd() * 1.5, p: rnd() * 6.28 });
       })();
+      // ---------- Altitude sky dressing: birds in the mid-sky and a
+      // high starfield far above the hills. These live at negative
+      // world y (above the normal view) and only come into frame as
+      // the camera pulls back on a high flight — and their opacity is
+      // driven by the ball's smoothed altitude (S.skyAlt), so the sky
+      // visibly changes as you climb: birds first, then the light
+      // thins, stars fade in, and the top of the sky goes dark like
+      // the edge of space.
+      var altStars = [];
+      (function () {
+        var seed = 1237;
+        function rnd() { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }
+        for (var i = 0; i < 110; i++) {
+          altStars.push({
+            x: -560 + rnd() * 1520, y: -1560 + rnd() * 1900,
+            r: 0.6 + rnd() * 1.7, p: rnd() * 6.28
+          });
+        }
+      })();
+      var skyBirds = [];
+      (function () {
+        var seed = 421;
+        function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+        for (var i = 0; i < 14; i++) {
+          skyBirds.push({
+            wx: rnd() * 3000, y: -430 + rnd() * 470,
+            s: 0.65 + rnd() * 0.8, f: 0.30 + rnd() * 0.35,
+            ph: rnd() * 6.28, drift: 5 + rnd() * 9
+          });
+        }
+      })();
       var clouds = [];
       (function () {
         var seed = 97;
@@ -349,7 +380,12 @@
           combo: 0,
           fever: false,
           runCoins: 0,
+          heat: 0,                // builds the longer you stay fast — unlocks hotter fire stages over time
+          ringT: 0,               // timer for meteor shockwave rings
+          spiral: 0,              // orbiting spark angle at supernova stage
+          fireStage: 0,           // current fire stage 0..5
           zoom: 1,                // dynamic camera zoom: eases out as the ball climbs
+          skyAlt: 0,              // smoothed height above the terrain (px) — drives the sky's climb from birds to stars to space
           coins: [],
           nextCoinX: LAUNCH_WX - BALL_X + 620,
           trail: [],
@@ -463,16 +499,23 @@
         // The bow IS the start: releasing snaps the string and fires
         // the ball along the aimed angle, off the dock and out over
         // the drop — even a plain tap with no pull launches it
-        // airborne, and a full pull is a real long shot that carries
-        // the ball a long way across the map for a big strong start.
-        // From touchdown on, the normal dive/glide physics take over.
+        // airborne, and a full pull carries it a good way across the
+        // map — but deliberately NOT way up into the sky (see the
+        // power note below). From touchdown on, the normal dive/glide
+        // physics take over.
         S.grounded = false;
         S.holding = false;
         S.aimHeld = false; S.aimDrag = false; S.aimPull = 0;
         S.fireAng = ang; S.firePull = pull; S.snapT = 0;
         S.kick = 0.3 + pullF * 0.75;
         S.shake = Math.max(S.shake, 0.18 + pullF * 0.3);
-        var power = 720 + pull * 3.6;
+        // TONED DOWN (Nick): the old shot (720 + pull*3.6, up to
+        // ~1580) rocketed the ball way too high off a single simple
+        // launch. The bow now tops out under 920, so even a full
+        // pull only buys a modest opening hop — the big heights are
+        // earned later, by chaining held dives until the ball is
+        // carrying serious speed (see the gravity note in flight).
+        var power = 470 + pull * 1.85;
         S.speed = Math.max(300, Math.min(1100, power * Math.cos(ang)));
         S.vy = -power * Math.sin(-ang);
         S.maxHeight = 0; S.airTime = 0; S.pending = 0;
@@ -537,6 +580,7 @@
         tickFx(dt);
 
         if (S.state === 'crashed') {
+          S.skyAlt = Math.max(0, (S.skyAlt || 0) - dt * 500);
           S.crashT -= dt;
           S.zoom += (1 - S.zoom) * Math.min(1, dt * 4.2);
           S.shake = Math.max(0, S.shake - dt * 2.2);
@@ -569,7 +613,8 @@
           // ball's velocity is projected onto the slope tangent, so it
           // hugs the surface exactly and can NEVER bounce or hop on
           // its own. And ALL drive is input-driven — there is no
-          // auto-roll and no minimum speed:
+          // auto-roll; the only floor on speed is the slow forward
+          // creep a held press guarantees (see below):
           //  - HOLD presses the ball into the hill: strong gravity
           //    along the slope, so it dives down hills fast, drags
           //    uphill, and stays glued over crests. Holding NEVER
@@ -581,11 +626,24 @@
           var slope = groundSlope(wx);
           if (S.holding) {
             S.dove = true;
-            S.speed += 2950 * slope / (1 + slope * slope) * dt;
-            // a small wake-up nudge at a crawl (the examples' wake
-            // impulse / low-speed push) so a held press can always
-            // get the ball creeping forward again
-            if (S.speed < 90) S.speed += 260 * dt;
+            // PORTED (haqu/tiny-wings, MIT): the dive is ONE downward
+            // acceleration — world gravity 9.8 m/s² plus the dive
+            // force 40 N on the 0.60 kg hero (radius 14 pt at 32 pt/m,
+            // density 1) = 66.5 m/s² — total 76.3 m/s² = 2442 px/s²
+            // at our 32 px/m. Its along-slope effect on the forward
+            // speed is A·slope/(1+slope²) (sinθ·cosθ), exactly the
+            // shape this formula already had; only the constant is
+            // now the references' number, not a tuned one.
+            S.speed += 2442 * slope / (1 + slope * slope) * dt;
+            // Missed-landing mercy (Nick): while held, the ball
+            // ALWAYS keeps creeping slowly forward — the slope drag
+            // above can slow the creep but never cancel it, so a bad
+            // touchdown that bleeds the ball's speed to nothing (an
+            // upslope or flat landing instead of the downslope) can
+            // never strand it or end the run on the spot. A run now
+            // ends only when the ball truly stops dead, and that can
+            // only happen with no input at all.
+            if (S.speed < 52) S.speed = 52;
           } else {
             S.speed -= (35 + S.speed * 0.5) * dt;
             if (S.speed < 6) S.speed = 0;
@@ -607,56 +665,79 @@
           if (S.speed > 40 && Math.random() < dt * 6) {
             S.particles.push({ x: BALL_X - 8, y: S.ballY + BALL_R - 2, vx: -40 - Math.random() * 40, vy: -20 - Math.random() * 30, r: 1 + Math.random() * 1.6, life: 0.6, color: '#fff7cf' });
           }
-          // Leaving the ground is purely ballistic, and it can only
-          // happen with speed the PLAYER built by holding a dive
-          // (S.dove — set by holding since the last touchdown, spent
-          // by the launch): released (not held) on a crest whose
-          // surface curves away faster than gravity can pull the
-          // ball back onto it (required centripetal pull v_t^2 *
-          // curvature beats the available gravity along the surface
-          // normal), the ball carries its tangent velocity off the
-          // hill into the air — plus a lift bonus from the excess
-          // speed, so a fast dive chains into a long floaty glide.
-          // Part of that bonus also surges FORWARD: the higher arc
-          // alone was landing the ball on the next hill's rising
-          // face (flights got taller but SHORTER), so the excess
-          // speed now carries the ball forward over the crest and
-          // down the far downslope — launches go higher AND further.
-          // While held, the press keeps it glued at any speed; with
-          // no dive behind it, or at crawl speed, it never separates
-          // at all — the ball can never jump on its own.
+          // Leaving the ground — COPIED from the references: NEITHER
+          // repo gives the ball ANY lift at a crest. In haqu the hero
+          // is a plain Box2D circle (restitution 0) and in Pony-Wings
+          // the velocity is simply projected onto the slope; contact
+          // ends when the terrain curves away faster than gravity can
+          // hold the body on it, and the ball leaves with EXACTLY its
+          // tangent velocity — no boost, no forward surge. Flight
+          // height is then purely v²/2g: one slide or a few can only
+          // buy a modest hop, and the big air comes only after many
+          // held dives have compounded the speed, run over run of
+          // hills. (Our old +620 lift bonus is deleted for exactly
+          // this reason — it rocketed the ball sky-high off a single
+          // dive.) The separation test is that same contact-loss
+          // condition: required centripetal pull v_t²·curvature vs
+          // gravity into the surface, g·cosθ with g = 460 px/s² (the
+          // firmer gravity below — it takes more built-up speed to
+          // break contact now, which is the point).
+          // It can only happen with speed the PLAYER built by holding
+          // a dive (S.dove, spent by the launch); while held, the
+          // press keeps it glued at any speed; the ball can never
+          // jump on its own.
           if (!S.holding && S.dove && S.speed > 0) {
             var curv = groundCurve(wx);
             if (curv > 0 && slope > -0.62 && slope < 0.55) {
               var vt = S.speed * Math.sqrt(1 + slope * slope);
               var need = vt * vt * curv;
-              var avail = 420 / Math.sqrt(1 + slope * slope);
+              var avail = 460 / Math.sqrt(1 + slope * slope);
               if (need > avail) {
-                var boost = Math.min(620, Math.max(0, vt - 300) * 0.92);
-                S.vy = S.speed * slope - boost;
-                S.speed = Math.min(1200, S.speed + Math.min(150, boost * 0.24));
+                S.vy = S.speed * slope; // tangent velocity only — no lift
                 S.grounded = false;
                 S.dove = false;
                 S.maxHeight = 0; S.airTime = 0; S.pending = 0;
+                // Perfect slide, judged AT TAKEOFF exactly as in
+                // haqu (Hero.tookOff): leaving the ground with upward
+                // velocity over kPerfectTakeOffVelocityY = 2.0 m/s
+                // (= 64 px/s at 32 px/m) stacks the streak; the 4th
+                // straight perfect takeoff lights FRENZY (our FEVER).
+                // A slow takeoff neither stacks nor resets — only a
+                // HIT at landing (see land()) resets the streak.
+                if (-S.vy > 64) {
+                  S.combo++;
+                  if (S.combo >= 4 && !S.fever) {
+                    S.fever = true;
+                    S.banner = { text: 'FEVER!', life: 1 };
+                    burst(BALL_X, S.ballY - 6, 10, '#ffe98a', 170);
+                  } else if (S.combo === 2 || S.combo === 3) {
+                    S.banner = { text: 'SMOOTH!', life: 1 };
+                  }
+                }
                 whoosh();
               }
             }
           }
         } else {
-          // Ballistic flight: a clean arc, and no input ever pushes the
-          // ball up. RELEASE = light, floaty gravity (Tiny Wings-style,
-          // eased further so the long glides carry across whole hills
-          // instead of dropping onto the next face): the ball rises,
-          // levels off, and drifts back down in a long glide with long
-          // air time. HOLD = heavy gravity: the ball dives back down
-          // onto the slope so it can pick up speed again.
-          // (Released gravity eased 530 -> 470: on the benchmark sim
-          // the floatier glide carries measurably further and sets
-          // down on the far downslope instead of the next rising
-          // face — longer flights, cleaner landings.)
-          var grav = S.holding ? 2500 : 470;
+          // Ballistic flight — based on the PORTED NUMBERS
+          // (haqu/tiny-wings) with ONE deliberate change (Nick): the
+          // references' released gravity (9.8 m/s² = 314 px/s²) let a
+          // single launch or dive throw the ball ~1,400px+ into the
+          // sky — way too high, way too easily. Released gravity is
+          // firmed up to 460 px/s², so flight height (v²/2g) stays
+          // modest until the player has chained many held dives and
+          // is carrying real speed; only then does the ball climb
+          // high enough for the sky to turn to space. HOLD still adds
+          // the dive force: total 2442 px/s², the same constant as
+          // the ground dive. Fall speed clamps at haqu's
+          // minVelocityY, 40 m/s = 1280 px/s, and the hero's
+          // linearDamping 0.05 bleeds both velocity components ~5%/s
+          // in the air. No input ever pushes the ball up.
+          var grav = S.holding ? 2442 : 460;
           S.vy += grav * dt;
-          if (S.vy > 1100) S.vy = 1100;
+          if (S.vy > 1280) S.vy = 1280;
+          var dampF = 1 / (1 + 0.05 * dt); // haqu linearDamping = 0.05
+          S.speed *= dampF; S.vy *= dampF;
           S.camX += S.speed * dt;
           wx = S.camX + BALL_X;
           gy = groundY(wx);
@@ -691,6 +772,10 @@
         // upward into the sky and forward over the hills, never down
         // under the map, and the ball stays on screen throughout.
         var airH = S.grounded ? 0 : Math.max(0, gy - BALL_R - S.ballY);
+        // smoothed altitude for the sky: eases toward the true height
+        // so the darkening / birds / stars fade in and out smoothly
+        // instead of snapping as the ball bobs
+        S.skyAlt += (airH - (S.skyAlt || 0)) * Math.min(1, dt * 2.4);
         var zoomT = 1 - Math.min(0.70, airH * 0.0023);
         S.zoom += (zoomT - S.zoom) * Math.min(1, dt * 4.2);
         spawnCoinsAhead();
@@ -702,20 +787,100 @@
           S.trail[i].x -= S.speed * dt * (S.state === 'play' ? 1 : 0);
           if (S.trail[i].life <= 0 || S.trail[i].x < -30) S.trail.splice(i, 1);
         }
-        if (S.trail.length > 42) S.trail.length = 42;
+        // Fire stages — speed lights it, staying fast feeds it.
+        // Stage is driven by speed AND heat: heat builds while you
+        // stay fast and decays slowly, so the longer a fast run
+        // lasts the hotter and wilder it gets — you never quite
+        // know what the next stage will look like.
+        //  0 emberless  1 IGNITE small flames  2 BLAZE long tongues
+        //  3 INFERNO blue-root plasma  4 METEOR molten + rings
+        //  5 SUPERNOVA white-hot corona + orbiting sparks
+        var speedF = Math.max(0, Math.min(1, (S.speed - 470) / 730));
+        if (S.state === 'play' && speedF > 0) S.heat = Math.min(1, S.heat + dt * (0.10 + speedF * 0.22));
+        else S.heat = Math.max(0, S.heat - dt * 0.14);
+        var fireF = Math.max(0, Math.min(1, speedF * 0.82 + S.heat * 0.38));
+        var stage = fireF <= 0.02 ? 0 : fireF < 0.22 ? 1 : fireF < 0.42 ? 2 : fireF < 0.62 ? 3 : fireF < 0.84 ? 4 : 5;
+        if (stage > (S.fireStage || 0) && stage >= 2 && S.state === 'play') {
+          var stageNames = ['', '', 'BLAZE!', 'INFERNO!', 'METEOR!', 'SUPERNOVA!'];
+          // don't stomp a fresh FEVER banner — stage names queue after it
+          if (!S.banner || S.banner.life < 0.45) S.banner = { text: stageNames[stage], life: 1 };
+          if (stage >= 4) burst(BALL_X, S.ballY, 16 + stage * 3, stage >= 5 ? '#aee9ff' : '#ffb03a', 210);
+        }
+        S.fireStage = stage;
+        S.spiral += dt * (2 + fireF * 9);
+        var maxTrail = 42 + stage * 16 + Math.round(S.heat * 18);
+        if (S.trail.length > maxTrail) S.trail.length = maxTrail;
 
-        // Speed embers: past a good turn of speed the ball starts to burn
-        // and sheds sparks that stream out behind it — the faster it goes,
-        // the more it throws off.
-        var fireF = Math.max(0, Math.min(1, (S.speed - 470) / 330));
-        if (S.state === 'play' && fireF > 0 && Math.random() < dt * 46 * fireF) {
-          var emberCols = ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a'];
-          S.particles.push({
-            x: BALL_X - BALL_R * 0.6, y: S.ballY + (Math.random() - 0.5) * 8,
-            vx: -70 - Math.random() * 130 - S.speed * 0.18, vy: -30 - Math.random() * 50,
-            r: 1.4 + Math.random() * 2.2, life: 0.55 + Math.random() * 0.3,
-            color: emberCols[Math.floor(Math.random() * emberCols.length)]
-          });
+        if (S.state === 'play' && fireF > 0.02) {
+          // base embers — rate, size and throw all scale with stage
+          var emberRate = 34 + stage * 30 + S.heat * 30;
+          if (Math.random() < dt * emberRate) {
+            var emberCols = stage >= 3
+              ? ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a', '#7dd7ff', '#ffffff']
+              : ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a'];
+            S.particles.push({
+              type: 'ember',
+              x: BALL_X - BALL_R * 0.6, y: S.ballY + (Math.random() - 0.5) * (8 + stage * 2),
+              vx: -70 - Math.random() * 130 - S.speed * 0.18, vy: -30 - Math.random() * 50 - stage * 8,
+              r: 1.4 + Math.random() * (2.2 + stage * 0.5), life: 0.55 + Math.random() * 0.3,
+              color: emberCols[Math.floor(Math.random() * emberCols.length)]
+            });
+          }
+          // stage 2+: licking flame wisps that stretch and curl back
+          if (stage >= 2 && Math.random() < dt * (10 + stage * 7)) {
+            S.particles.push({
+              type: 'wisp',
+              x: BALL_X - BALL_R * 0.4, y: S.ballY + (Math.random() - 0.5) * 10,
+              vx: -120 - Math.random() * 120 - S.speed * 0.22, vy: (Math.random() - 0.5) * 60,
+              r: 3 + Math.random() * 4 + stage, life: 0.5 + Math.random() * 0.35,
+              color: stage >= 3 ? '#ff6a00' : '#ff9a1e'
+            });
+          }
+          // stage 3+: white-hot streak sparks shooting straight back
+          if (stage >= 3 && Math.random() < dt * 26) {
+            S.particles.push({
+              type: 'streak',
+              x: BALL_X - BALL_R, y: S.ballY + (Math.random() - 0.5) * 12,
+              vx: -260 - Math.random() * 220 - S.speed * 0.25, vy: (Math.random() - 0.5) * 30,
+              r: 1 + Math.random() * 1.4, life: 0.32 + Math.random() * 0.2,
+              color: Math.random() < 0.4 ? '#bfe9ff' : '#fff3b0'
+            });
+          }
+          // stage 4+: meteor shockwave rings pulsing off the ball
+          if (stage >= 4) {
+            S.ringT -= dt;
+            if (S.ringT <= 0) {
+              S.ringT = stage >= 5 ? 0.34 : 0.52;
+              S.particles.push({
+                type: 'ring',
+                x: BALL_X, y: S.ballY,
+                vx: -S.speed * 0.55, vy: 0,
+                r: BALL_R + 2, life: 0.55,
+                color: stage >= 5 ? '#aee9ff' : '#ffb03a'
+              });
+            }
+            // molten chunks tumbling off the meteor
+            if (Math.random() < dt * 18) {
+              S.particles.push({
+                type: 'chunk',
+                x: BALL_X + (Math.random() - 0.5) * 8, y: S.ballY + (Math.random() - 0.5) * 8,
+                vx: -60 - Math.random() * 90, vy: -40 - Math.random() * 70,
+                r: 2 + Math.random() * 3, life: 0.7 + Math.random() * 0.4,
+                color: Math.random() < 0.5 ? '#3a2418' : '#ff7a1a'
+              });
+            }
+          }
+          // stage 5: orbiting sparks that spiral around the ball, then shed
+          if (stage >= 5 && Math.random() < dt * 30) {
+            var oa = S.spiral + Math.random() * 0.8;
+            S.particles.push({
+              type: 'orbit',
+              x: BALL_X + Math.cos(oa) * 20, y: S.ballY + Math.sin(oa) * 14,
+              vx: -90 - Math.random() * 80, vy: Math.sin(oa) * 40,
+              r: 1.2 + Math.random() * 1.8, life: 0.6 + Math.random() * 0.3,
+              color: ['#ffffff', '#aee9ff', '#ffd6ff', '#ffe98a'][Math.floor(Math.random() * 4)]
+            });
+          }
         }
 
         // coins
@@ -757,8 +922,10 @@
         // — -0.20 / -0.38 / 0.85 — in step with the dramatic terrain's
         // steeper faces, so the same share of the hillside stays in
         // each zone and landings stay just as forgiving.)
-        // Only a truly violent impact still wrecks the run outright,
-        // and its bar is far higher than it used to be.
+        // No landing wrecks the run outright (Nick): even the most
+        // violent impact just slams the ball into the hill and bleeds
+        // most of its speed — the run ends only when the ball rolls
+        // to a complete stop.
         var slope = groundSlope(wx);
         var slopeAng = Math.atan2(slope, 1);
         var velAng = Math.atan2(S.vy, S.speed);
@@ -780,19 +947,28 @@
         // a touchdown spends the dive: the ball cannot leave the
         // ground again until the player holds to build speed anew
         S.dove = false;
+        // HIT detection, mapped from haqu's HeroContactListener: a
+        // new contact whose velocity runs more than kMaxAngleDiff
+        // (2.4 rad) off the contact normal is a hit — equivalently a
+        // landing angle more than ~0.82 rad off the surface tangent.
+        // A hit is the ONLY thing (besides stopping dead) that
+        // resets the perfect-slide streak, exactly as in the
+        // reference: soft landings of any zone keep the streak alive.
+        var isHit = wasBig && diff > 0.82;
+        if (isHit) { S.combo = 0; S.fever = false; }
 
         if (wasBig && slope >= -0.52 && ((diff > 1.38 && S.vy > 1280) || (S.vy > 1750 && diff > 1.05))) {
-          // violent impact — crash
-          S.state = 'crashed';
-          S.crashT = 1.15;
-          S.shake = 1;
-          burst(BALL_X, S.ballY, 30, '#ffffff', 260);
-          burst(BALL_X, S.ballY, 18, css(themeColor('glow')), 200);
+          // VIOLENT IMPACT — no longer a wreck (Nick): the ball
+          // slams into the hill and loses most of its speed, but
+          // the run goes on — it ends only when the ball stops
+          // completely. (This landing is always a hit by angle, so
+          // the streak reset already happened above.)
+          S.speed *= 0.38;
+          S.shake = Math.max(S.shake, 0.55);
+          burst(BALL_X, S.ballY, 22, '#ffffff', 230);
+          burst(BALL_X, S.ballY, 12, css(themeColor('glow')), 170);
           sndCrash();
-          var finalScore = Math.floor(S.score);
-          if (finalScore > best) { best = finalScore; }
-          saveBest();
-          return;
+          // falls through to the shared tail: grounded, glued, vy = 0
         }
 
         if (wasBig && slope < -0.52) {
@@ -801,9 +977,9 @@
           // gentler upslopes fall through to the
           // butter/valley handling below instead of killing the run's
           // pace. Even here the speed cut is far softer than before
-          // (keeps ~68%, was ~42%).
+          // (keeps ~68%, was ~42%). The streak survives unless the
+          // landing was a hit (handled above).
           S.speed = S.speed * 0.68;
-          S.combo = 0; S.fever = false;
           if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 20, '#ffffff');
           burst(BALL_X, gy - 2, 10, '#ffffff', 120);
           S.pending = 0; S.maxHeight = 0; S.airTime = 0;
@@ -812,11 +988,11 @@
         }
 
         if (wasBig && slope >= 0.07 && diff >= 1.00) {
-          // UPPER ORANGE — fell too steeply onto the shallow downslope:
-          // the perfect slide is negated. The ball NEVER bounces: it
-          // thuds down, stays glued to the slope, and rides on from
-          // there. Horizontal speed mostly carries; the streak resets.
-          S.combo = 0; S.fever = false;
+          // UPPER ORANGE — fell too steeply onto the shallow downslope.
+          // The ball NEVER bounces: it thuds down, stays glued to the
+          // slope, and rides on from there. Horizontal speed mostly
+          // carries. (This landing is always a hit by angle, so the
+          // streak reset already happened above.)
           if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 21, '#ffffff');
           burst(BALL_X, gy - 2, 7, '#fff3c4', 100);
           S.speed *= 0.94;
@@ -824,30 +1000,31 @@
         }
 
         if (wasBig && slope >= -0.28 && diff < 1.00) {
-          // BUTTER ZONE — perfect slide on the downslope: speed kept and
-          // the multiplier streak stacks. Three perfect slides in a row
-          // light FEVER: bigger bonuses and a burst of speed on every
-          // further perfect slide, until a non-perfect landing ends it.
-          S.combo = Math.min(S.combo + 1, 3);
-          if (S.combo >= 3) S.fever = true;
-          // speed compounds: every perfect slide feeds a little extra
-          // pace into the next launch, so dives chain into bigger air
+          // BUTTER ZONE — a clean slide on the downslope: speed kept,
+          // and the flight's points are banked at the multiplier the
+          // TAKEOFF streak earned (the streak itself is counted at
+          // separation, haqu-style — landings no longer stack it).
+          // Speed compounds a little here too: every butter slide
+          // feeds a little extra pace into the next dive, so good
+          // play chains into bigger air over time, never all at once.
           S.speed = Math.min(1200, S.speed + 12);
-          var mult = Math.pow(2, S.combo); // 2, 4, 8
-          var bonus = Math.max(2, Math.round(pts * (mult - 1) * 0.6 * (S.fever ? 1.5 : 1)));
+          var mult = Math.pow(2, Math.min(S.combo, 3)); // 1, 2, 4, 8
+          var bonus = mult > 1 ? Math.max(2, Math.round(pts * (mult - 1) * 0.6 * (S.fever ? 1.5 : 1))) : 0;
           S.score += bonus;
-          S.banner = { text: S.fever ? 'FEVER! X8' : (S.combo === 1 ? 'SMOOTH! X2' : 'SMOOTH! X' + mult), life: 1 };
+          if (S.combo >= 1) {
+            S.banner = { text: S.fever ? 'FEVER! X8' : 'SMOOTH! X' + mult, life: 1 };
+            sndSmooth(mult);
+          }
           addPopup(BALL_X + 26, S.ballY - 58, '+' + (pts + bonus), 24, '#ffffff');
           burst(BALL_X, gy - 2, 12, '#ffffff', 130);
           if (S.fever) {
             S.speed = Math.min(1200, S.speed + 26);
             burst(BALL_X, gy - 6, 9, '#ffe98a', 170);
           }
-          sndSmooth(mult);
         } else if (wasBig) {
-          // VALLEY ORANGE — touchdown on the flat valley floor: momentum
-          // is kept, but the streak resets and stacking starts over.
-          S.combo = 0; S.fever = false;
+          // VALLEY ORANGE — touchdown on the flat valley floor:
+          // momentum is kept and (unless it was a hit) so is the
+          // streak; only the multiplier payout is missed.
           if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 21, '#ffffff');
           burst(BALL_X, gy - 2, 7, '#fff3c4', 100);
         } else {
@@ -863,10 +1040,27 @@
       function tickFx(dt) {
         for (var i = S.particles.length - 1; i >= 0; i--) {
           var p = S.particles[i];
-          p.life -= dt * 1.5;
-          p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt;
+          if (p.type === 'ring') {
+            p.life -= dt * 1.8;
+            p.r += dt * 95;
+            p.x += p.vx * dt; p.y += p.vy * dt;
+          } else if (p.type === 'streak') {
+            p.life -= dt * 2.2;
+            p.x += p.vx * dt; p.y += p.vy * dt;
+          } else if (p.type === 'wisp') {
+            p.life -= dt * 1.4;
+            p.x += p.vx * dt; p.y += p.vy * dt + Math.sin((S.time || 0) * 18 + p.x * 0.05) * 22 * dt;
+            p.r += dt * 7;
+          } else if (p.type === 'orbit') {
+            p.life -= dt * 1.3;
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt;
+          } else {
+            p.life -= dt * 1.5;
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt;
+          }
           if (p.life <= 0) S.particles.splice(i, 1);
         }
+        if (S.particles.length > 240) S.particles.splice(0, S.particles.length - 240);
         for (var j = S.popups.length - 1; j >= 0; j--) {
           var u = S.popups[j];
           u.life -= dt * 0.85; u.y -= 44 * dt;
@@ -966,32 +1160,77 @@
         drawExt = Math.ceil(Math.max(-wL, wR - VW, 0)) + 24;
         drawBot = wB + 90;
 
+        // ALTITUDE (Nick): the sky itself changes as the ball climbs.
+        // altDark runs 0 near the hills to 1 in near-space, driven by
+        // the smoothed altitude: past ~170px up the daylight starts
+        // draining away, and by ~900px up the top of the sky is deep
+        // space navy. Birds live in the band in between (birdA fades
+        // in low, out again as the air thins into stars).
+        var altPx = S.skyAlt || 0;
+        var altRaw = Math.max(0, Math.min(1, (altPx - 170) / 720));
+        var altDark = altRaw * altRaw * (3 - 2 * altRaw);
+        var birdIn = Math.max(0, Math.min(1, (altPx - 80) / 130));
+        var birdOut = 1 - Math.max(0, Math.min(1, (altPx - 600) / 240));
+        var birdA = birdIn * birdOut;
+        var skyTopC = mix(themeColor('skyTop'), [6, 8, 26], altDark * 0.94);
+        var skyMidC = mix(themeColor('skyMid'), [13, 18, 54], altDark * 0.90);
+        var skyBotC = mix(themeColor('skyBot'), [38, 44, 96], altDark * 0.72);
+
         // Sky, painted in world space so the gradient peaks at the horizon:
         // deep and warm up top, rich amber through the middle, and the
-        // brightest pale-gold glow right behind the dunes (~y 490).
-        var pale = mix(themeColor('skyBot'), [255, 253, 238], 0.62);
+        // brightest pale-gold glow right behind the dunes (~y 490) —
+        // all of it blended toward space as altitude builds.
+        var pale = mix(skyBotC, [255, 253, 238], 0.62 * (1 - altDark * 0.8));
         var sky = ctx.createLinearGradient(0, 0, 0, 580);
-        sky.addColorStop(0, css(themeColor('skyTop')));
-        sky.addColorStop(0.42, css(mix(themeColor('skyTop'), themeColor('skyMid'), 0.55)));
-        sky.addColorStop(0.66, css(themeColor('skyMid')));
-        sky.addColorStop(0.78, css(themeColor('skyBot')));
+        sky.addColorStop(0, css(skyTopC));
+        sky.addColorStop(0.42, css(mix(skyTopC, skyMidC, 0.55)));
+        sky.addColorStop(0.66, css(skyMidC));
+        sky.addColorStop(0.78, css(skyBotC));
         sky.addColorStop(0.86, css(pale));
-        sky.addColorStop(1, css(mix(themeColor('skyBot'), themeColor('skyMid'), 0.3)));
+        sky.addColorStop(1, css(mix(skyBotC, skyMidC, 0.3)));
         ctx.fillStyle = sky;
         ctx.fillRect(wL - 4, wT - 4, wR - wL + 8, wB - wT + 8);
-        // horizon bloom — a soft pool of light sitting on the dune line
+        // horizon bloom — a soft pool of light sitting on the dune line,
+        // thinning out as the ball leaves the daylight behind
         var hg = ctx.createRadialGradient(200, 478, 10, 200, 478, 300);
-        hg.addColorStop(0, css(pale, 0.30));
+        hg.addColorStop(0, css(pale, 0.30 * (1 - altDark * 0.75)));
         hg.addColorStop(1, css(pale, 0));
         ctx.fillStyle = hg;
         ctx.fillRect(wL - 4, wT - 4, wR - wL + 8, wB - wT + 8);
+
+        // altitude stars — a full starfield spread far above the hills
+        // that fades in as the sky darkens; at the very top of a huge
+        // flight the ball is flying through stars
+        if (altDark > 0.03) {
+          for (var as2 = 0; as2 < altStars.length; as2++) {
+            var ast = altStars[as2];
+            if (ast.x < wL - 6 || ast.x > wR + 6 || ast.y < wT - 6 || ast.y > 430) continue;
+            var atw = 0.55 + 0.45 * Math.sin(S.time * 2.2 + ast.p);
+            ctx.beginPath(); ctx.arc(ast.x, ast.y, ast.r, 0, 6.284);
+            ctx.fillStyle = 'rgba(255,255,255,' + (0.85 * altDark * atw).toFixed(3) + ')'; ctx.fill();
+          }
+          // an occasional shooting star streaking through the dark
+          var shootCyc = S.time % 7.3;
+          if (altDark > 0.45 && shootCyc < 0.75) {
+            var shSeed = Math.floor(S.time / 7.3);
+            var shX = wL + ((shSeed * 197) % Math.max(120, (wR - wL) - 160)) + shootCyc * 300;
+            var shY = wT + 60 + (shSeed * 89) % 160 + shootCyc * 90;
+            var shA = (1 - shootCyc / 0.75) * 0.8 * altDark;
+            var shg = ctx.createLinearGradient(shX, shY, shX - 64, shY - 38);
+            shg.addColorStop(0, 'rgba(255,255,255,' + shA.toFixed(3) + ')');
+            shg.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.strokeStyle = shg; ctx.lineWidth = 2; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(shX, shY); ctx.lineTo(shX - 64, shY - 38); ctx.stroke();
+          }
+        }
 
         var night = themeNight();
         var t = S.time;
 
         // the sun — one big flat disc that sinks and swells as the run
-        // travels from day into sunset, and is gone by nightfall
-        var sunA = themeVal('sun');
+        // travels from day into sunset, and is gone by nightfall; it
+        // also fades away as the ball climbs out of the daylight
+        var sunA = themeVal('sun') * (1 - altDark * 0.92);
         if (sunA > 0.02) {
           var sunX = 312, sunY = themeVal('sunY'), sunR = themeVal('sunR');
           var sg = ctx.createRadialGradient(sunX, sunY, sunR * 0.5, sunX, sunY, sunR * 2.1);
@@ -1001,6 +1240,40 @@
           ctx.beginPath(); ctx.arc(sunX, sunY, sunR * 2.1, 0, 6.284); ctx.fill();
           ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, 6.284);
           ctx.fillStyle = css(themeColor('sunC'), sunA); ctx.fill();
+        }
+
+        // high-altitude moon + a slow satellite: as the daylight
+        // drains away up high, the moon fades in (unless the night
+        // theme is already showing its own), and near the top of the
+        // climb a tiny satellite drifts across — you're in orbit now
+        var highMoonA = altDark * (1 - night);
+        if (highMoonA > 0.03) {
+          var hmx = 66, hmy = 74, hmr = 21;
+          var hmg = ctx.createRadialGradient(hmx, hmy, hmr * 0.4, hmx, hmy, hmr * 2.4);
+          hmg.addColorStop(0, 'rgba(245,242,214,' + (0.30 * highMoonA).toFixed(3) + ')');
+          hmg.addColorStop(1, 'rgba(245,242,214,0)');
+          ctx.fillStyle = hmg;
+          ctx.beginPath(); ctx.arc(hmx, hmy, hmr * 2.4, 0, 6.284); ctx.fill();
+          ctx.beginPath(); ctx.arc(hmx, hmy, hmr, 0, 6.284);
+          ctx.fillStyle = 'rgba(245,242,214,' + highMoonA.toFixed(3) + ')'; ctx.fill();
+          ctx.fillStyle = 'rgba(205,200,165,' + (0.5 * highMoonA).toFixed(3) + ')';
+          [[-7, -5, 4.6], [6, 4, 3.6], [1, -11, 3]].forEach(function (c) {
+            ctx.beginPath(); ctx.arc(hmx + c[0], hmy + c[1], c[2], 0, 6.284); ctx.fill();
+          });
+        }
+        if (altDark > 0.62) {
+          var satA = Math.min(1, (altDark - 0.62) / 0.3);
+          var satX = ((t * 13) % (VW + 260)) - 130;
+          var satY = 46 + Math.sin(t * 0.6) * 5;
+          ctx.save();
+          ctx.translate(satX, satY); ctx.rotate(-0.32);
+          ctx.globalAlpha = satA * 0.9;
+          ctx.fillStyle = '#cfd8e6';
+          ctx.fillRect(-13, -3.5, 9, 7); ctx.fillRect(5, -3.5, 9, 7); // solar panels
+          ctx.fillStyle = '#f2f5f9';
+          ctx.fillRect(-4, -5, 9, 10); // body
+          ctx.beginPath(); ctx.arc(8, 0, 2.4, 0, 6.284); ctx.fillStyle = '#ffd94d'; ctx.fill();
+          ctx.restore(); ctx.globalAlpha = 1;
         }
 
         // stars (night)
@@ -1028,7 +1301,7 @@
 
         // clouds — soft white puffs drifting in the sky (grassland dressing,
         // fading in and out with the theme's cloud factor)
-        var cloudA = themeVal('clouds');
+        var cloudA = themeVal('clouds') * (1 - altDark * 0.85); // clouds thin out as you climb past them
         if (cloudA > 0.02) {
           for (var ci2 = 0; ci2 < clouds.length; ci2++) {
             var cl = clouds[ci2];
@@ -1043,6 +1316,31 @@
               ctx.fill();
             }
           }
+        }
+
+        // birds — small dark silhouettes flapping through the mid-sky.
+        // They only show while the ball is up in their band: fading in
+        // once you're properly airborne, gone again as the air thins
+        // into the starfield above them.
+        if (birdA > 0.02) {
+          ctx.strokeStyle = 'rgba(38,44,54,1)';
+          ctx.lineCap = 'round';
+          for (var bi = 0; bi < skyBirds.length; bi++) {
+            var bd = skyBirds[bi];
+            if (bd.y < wT - 20 || bd.y > 460) continue;
+            var bspan = VW + 340 + drawExt * 2;
+            var bx = ((bd.wx - S.camX * bd.f + t * bd.drift) % bspan + bspan) % bspan - 170 - drawExt;
+            if (bx < wL - 24 || bx > wR + 24) continue;
+            var flap = Math.sin(t * 7 + bd.ph) * 5.2 * bd.s;
+            ctx.globalAlpha = birdA * 0.75;
+            ctx.lineWidth = 2 * bd.s;
+            ctx.beginPath();
+            ctx.moveTo(bx - 8 * bd.s, bd.y + flap);
+            ctx.quadraticCurveTo(bx - 3.4 * bd.s, bd.y - 3.4 * bd.s, bx, bd.y);
+            ctx.quadraticCurveTo(bx + 3.4 * bd.s, bd.y - 3.4 * bd.s, bx + 8 * bd.s, bd.y + flap);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
         }
 
         // ocean — a flat band of water on the far horizon, behind the
@@ -1187,6 +1485,8 @@
         // fades in as the ball picks up speed.
         var trailC = themeColor('trail');
         var trailA = Math.max(0, Math.min(1, (S.speed - 350) / 200));
+        var fireStageNow = S.fireStage || 0;
+        var fireNow = Math.max(0, Math.min(1, (S.speed - 470) / 730 * 0.82 + (S.heat || 0) * 0.38));
         if (S.trail.length > 1 && trailA > 0.02) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
@@ -1198,25 +1498,55 @@
               var fr2 = 1 - ti / nT; // 1 at the ball, 0 at the tail tip
               var lf = Math.min(ta.life, tb.life);
               if (lf <= 0.02) continue;
-              var wBase = 9 * Math.pow(fr2, 1.15) * lf;
+              var wBase = (9 + fireStageNow * 2.2) * Math.pow(fr2, 1.15) * lf;
+              // Colour journey along the tail as fire grows: white
+              // comet -> gold -> orange -> deep red, and at meteor /
+              // supernova the head goes white-hot with a cyan-violet
+              // fringe at the very tip — the tail tells the stage.
+              var segC = trailC;
+              if (fireNow > 0.04) {
+                if (fr2 > 0.72) segC = fireStageNow >= 4 ? [255, 255, 255] : mix([255, 214, 80], [255, 255, 255], fr2 - 0.72);
+                else if (fr2 > 0.42) segC = [255, 150, 16];
+                else if (fr2 > 0.16) segC = [255, 84, 0];
+                else segC = fireStageNow >= 5 ? [150, 110, 255] : fireStageNow >= 3 ? [190, 40, 10] : trailC;
+                var blendF = Math.min(1, fireNow * 1.6);
+                segC = mix(trailC, segC, blendF);
+              }
               ctx.beginPath();
               ctx.moveTo(ta.x, ta.y); ctx.lineTo(tb.x, tb.y);
-              if (pass === 0) { ctx.lineWidth = wBase * 2.6 + 1; ctx.strokeStyle = css(trailC, 0.10 * lf * trailA); }
-              else if (pass === 1) { ctx.lineWidth = wBase * 1.4 + 0.6; ctx.strokeStyle = css(trailC, 0.28 * lf * trailA); }
-              else { ctx.lineWidth = Math.max(wBase * 0.55, 0.4); ctx.strokeStyle = css(mix(trailC, [255, 255, 255], 0.7), (0.55 * lf * fr2 + 0.05) * trailA); }
+              if (pass === 0) { ctx.lineWidth = wBase * (2.6 + fireStageNow * 0.35) + 1; ctx.strokeStyle = css(segC, 0.10 * lf * trailA); }
+              else if (pass === 1) { ctx.lineWidth = wBase * 1.4 + 0.6; ctx.strokeStyle = css(segC, (0.28 + fireNow * 0.14) * lf * trailA); }
+              else { ctx.lineWidth = Math.max(wBase * 0.55, 0.4); ctx.strokeStyle = css(mix(segC, [255, 255, 255], 0.7), (0.55 * lf * fr2 + 0.05) * trailA); }
               ctx.stroke();
             }
           }
           ctx.restore();
         }
 
-        // particles
+        // particles — embers, wisps, streaks, molten chunks, rings
         for (var qi = 0; qi < S.particles.length; qi++) {
           var pp = S.particles[qi];
-          ctx.beginPath(); ctx.arc(pp.x, pp.y, pp.r * pp.life, 0, 6.284);
-          ctx.globalAlpha = Math.max(pp.life, 0);
-          ctx.fillStyle = pp.color; ctx.fill();
-          ctx.globalAlpha = 1;
+          var pa = Math.max(0, Math.min(1, pp.life));
+          if (pp.type === 'ring') {
+            ctx.beginPath(); ctx.arc(pp.x, pp.y, pp.r, 0, 6.284);
+            ctx.strokeStyle = pp.color; ctx.globalAlpha = pa * 0.55;
+            ctx.lineWidth = 2.2; ctx.stroke(); ctx.globalAlpha = 1;
+          } else if (pp.type === 'streak') {
+            ctx.save(); ctx.globalCompositeOperation = 'lighter';
+            ctx.beginPath(); ctx.moveTo(pp.x, pp.y); ctx.lineTo(pp.x - pp.vx * 0.055, pp.y - pp.vy * 0.055);
+            ctx.strokeStyle = pp.color; ctx.globalAlpha = pa; ctx.lineWidth = pp.r; ctx.lineCap = 'round'; ctx.stroke();
+            ctx.restore(); ctx.globalAlpha = 1;
+          } else if (pp.type === 'wisp') {
+            ctx.save(); ctx.globalCompositeOperation = 'lighter';
+            ctx.beginPath(); ctx.arc(pp.x, pp.y, pp.r * pa, 0, 6.284);
+            ctx.globalAlpha = pa * 0.34; ctx.fillStyle = pp.color; ctx.fill();
+            ctx.restore(); ctx.globalAlpha = 1;
+          } else {
+            ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(0.3, pp.r * pp.life), 0, 6.284);
+            ctx.globalAlpha = pa;
+            ctx.fillStyle = pp.color; ctx.fill();
+            ctx.globalAlpha = 1;
+          }
         }
 
         // ball — a plain white ball at a gentle pace, no glow at all. As
@@ -1326,50 +1656,96 @@
           ctx.restore();
         }
         if (S.state !== 'crashed') {
-          var fire = Math.max(0, Math.min(1, (S.speed - 470) / 330));
-          // The drawn radius IS the physics radius (grown back
-          // partway as the camera zooms out, so the ball stays
-          // readable even at the top of a huge flight) — it used to be
-          // drawn at 0.84x, which left a permanent visible gap of air
-          // between the ball and the hill. The centre is then shifted
-          // by (BALL_R - BR) so the ball's BOTTOM edge sits exactly on
-          // the physics contact point (ballY + BALL_R, i.e. the
-          // terrain surface when grounded) in every state — resting,
-          // sliding, diving: flush on the dune line, no floating gap.
+          var fire = Math.max(0, Math.min(1, (S.speed - 470) / 730 * 0.82 + (S.heat || 0) * 0.38));
+          var fStage = S.fireStage || 0;
           var rf = zoom < 1 ? Math.min(1.75, Math.pow(1 / zoom, 0.5)) : 1;
           var BR = BALL_R * rf;
           if (S.state !== 'aim') drawBY = S.ballY + (BALL_R - BR);
           if (fire > 0.02) {
-            var flick = 0.88 + 0.16 * Math.sin(t * 43) + 0.08 * Math.sin(t * 71 + 1.3);
-            var fl = (14 + 34 * fire) * flick;
-            var flameCols = [[255, 84, 0, 0.40], [255, 150, 16, 0.55], [255, 214, 80, 0.75]];
+            var flick = 0.88 + 0.16 * Math.sin(t * 43) + 0.08 * Math.sin(t * 71 + 1.3) + (fStage >= 2 ? 0.07 * Math.sin(t * 97 + 2.1) : 0);
+            // Outer glow halo — appears at BLAZE, swells through METEOR
+            if (fStage >= 2) {
+              var haloR = BR * (2.2 + fStage * 0.55) * flick;
+              var halo = ctx.createRadialGradient(drawBX, drawBY, BR * 0.4, drawBX, drawBY, haloR);
+              halo.addColorStop(0, fStage >= 5 ? 'rgba(190,230,255,0.42)' : fStage >= 3 ? 'rgba(255,170,40,0.38)' : 'rgba(255,140,20,0.30)');
+              halo.addColorStop(1, 'rgba(255,90,0,0)');
+              ctx.save(); ctx.globalCompositeOperation = 'lighter';
+              ctx.beginPath(); ctx.arc(drawBX, drawBY, haloR, 0, 6.284); ctx.fillStyle = halo; ctx.fill();
+              ctx.restore();
+            }
+            // Layered flame tongues — count, length and wildness all
+            // grow with stage; each tongue wobbles on its own phase so
+            // the silhouette never repeats.
+            var fl = (14 + 62 * fire + fStage * 7) * flick;
+            var tongues = 3 + fStage; // 4 at IGNITE up to 8 at SUPERNOVA
             ctx.save();
             ctx.globalCompositeOperation = 'lighter';
-            for (var fi = 0; fi < 3; fi++) {
-              var fc = flameCols[fi];
+            for (var fi = tongues - 1; fi >= 0; fi--) {
+              var fFrac = tongues === 1 ? 0 : fi / (tongues - 1); // 0 head .. 1 outer
+              var wob = Math.sin(t * (31 + fi * 7) + fi * 1.9) * (2 + fStage * 1.1);
+              var tLen = fl * (1 - fFrac * 0.48);
+              var tH = BR * (1.05 - fFrac * 0.45) * flick;
+              var cols = fStage >= 5
+                ? [[168, 220, 255], [255, 120, 220], [255, 150, 16], [255, 214, 80], [255, 255, 255]]
+                : fStage >= 3
+                ? [[84, 170, 255], [255, 84, 0], [255, 150, 16], [255, 214, 80], [255, 246, 190]]
+                : [[255, 84, 0], [255, 150, 16], [255, 214, 80]];
+              var fc2 = cols[Math.min(cols.length - 1, Math.floor(fFrac * cols.length))];
+              var fa = (0.34 + 0.36 * (1 - fFrac)) * Math.min(1, fire * 1.25);
               ctx.beginPath();
-              ctx.ellipse(drawBX - fl * (0.32 + fi * 0.13), drawBY + Math.sin(t * 37 + fi) * 1.2,
-                fl * (0.55 - fi * 0.11), BR * (0.95 - fi * 0.2) * flick, 0, 0, 6.284);
-              ctx.fillStyle = 'rgba(' + fc[0] + ',' + fc[1] + ',' + fc[2] + ',' + (fc[3] * fire).toFixed(3) + ')';
+              ctx.ellipse(drawBX - tLen * 0.52, drawBY + wob, tLen * 0.52, tH, 0, 0, 6.284);
+              ctx.fillStyle = 'rgba(' + fc2[0] + ',' + fc2[1] + ',' + fc2[2] + ',' + fa.toFixed(3) + ')';
               ctx.fill();
+            }
+            // SUPERNOVA corona — rotating spikes of light around the ball
+            if (fStage >= 5) {
+              ctx.strokeStyle = 'rgba(210,240,255,0.65)'; ctx.lineCap = 'round';
+              for (var sp = 0; sp < 8; sp++) {
+                var sa = (S.spiral || 0) * 0.7 + sp * 0.785 + Math.sin(t * 9 + sp) * 0.08;
+                var sLen = BR * (1.5 + 0.35 * Math.sin(t * 13 + sp * 2.3));
+                ctx.beginPath();
+                ctx.moveTo(drawBX + Math.cos(sa) * BR * 0.9, drawBY + Math.sin(sa) * BR * 0.9);
+                ctx.lineTo(drawBX + Math.cos(sa) * sLen, drawBY + Math.sin(sa) * sLen);
+                ctx.lineWidth = 2; ctx.stroke();
+              }
             }
             ctx.restore();
           }
+          // Core: clean white at rest; heats through gold to white-hot;
+          // at METEOR it turns molten rock — dark crust, glowing cracks.
           var core = ctx.createRadialGradient(drawBX - 2.5, drawBY - 3, 0.5, drawBX, drawBY, BR);
-          core.addColorStop(0, '#ffffff');
-          core.addColorStop(0.7, '#f4f6f8');
-          core.addColorStop(1, '#ccd3dc');
+          if (fStage >= 5) {
+            core.addColorStop(0, '#ffffff'); core.addColorStop(0.55, '#eaf6ff'); core.addColorStop(1, '#9fd8ff');
+          } else if (fStage === 4) {
+            core.addColorStop(0, '#ffd9a0'); core.addColorStop(0.45, '#8a4a22'); core.addColorStop(1, '#2e1a10');
+          } else if (fire > 0.02) {
+            core.addColorStop(0, '#ffffff');
+            core.addColorStop(0.7, '#fff2c8');
+            core.addColorStop(1, fire > 0.45 ? '#ff9a2e' : '#ccd3dc');
+          } else {
+            core.addColorStop(0, '#ffffff'); core.addColorStop(0.7, '#f4f6f8'); core.addColorStop(1, '#ccd3dc');
+          }
           ctx.beginPath(); ctx.arc(drawBX, drawBY, BR, 0, 6.284);
           ctx.fillStyle = core; ctx.fill();
           ctx.lineWidth = 1;
           ctx.strokeStyle = 'rgba(30,40,60,0.18)'; ctx.stroke();
+          if (fStage === 4) {
+            // glowing cracks across the molten crust
+            ctx.save(); ctx.beginPath(); ctx.arc(drawBX, drawBY, BR, 0, 6.284); ctx.clip();
+            ctx.strokeStyle = 'rgba(255,150,30,0.9)'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(drawBX - BR * 0.7, drawBY - BR * 0.2); ctx.lineTo(drawBX - BR * 0.1, drawBY + BR * 0.1); ctx.lineTo(drawBX + BR * 0.5, drawBY - BR * 0.25);
+            ctx.moveTo(drawBX - BR * 0.3, drawBY + BR * 0.65); ctx.lineTo(drawBX + BR * 0.2, drawBY + BR * 0.3); ctx.lineTo(drawBX + BR * 0.75, drawBY + BR * 0.55);
+            ctx.stroke(); ctx.restore();
+          }
           if (fire > 0.02) {
-            ctx.beginPath(); ctx.arc(drawBX, drawBY, BR + 0.5, 0, 6.284);
-            ctx.strokeStyle = 'rgba(255,130,20,' + (0.55 * fire).toFixed(3) + ')';
-            ctx.lineWidth = 1.6; ctx.stroke();
+            ctx.beginPath(); ctx.arc(drawBX, drawBY, BR + 0.5 + fStage * 0.35, 0, 6.284);
+            ctx.strokeStyle = fStage >= 5 ? 'rgba(180,230,255,' + (0.7 * fire).toFixed(3) + ')' : fStage >= 3 ? 'rgba(120,190,255,' + (0.45 * fire).toFixed(3) + ')' : 'rgba(255,130,20,' + (0.55 * fire).toFixed(3) + ')';
+            ctx.lineWidth = 1.6 + fStage * 0.3; ctx.stroke();
           }
           ctx.beginPath(); ctx.arc(drawBX - 3 * rf, drawBY - 3.5 * rf, 2.4 * rf, 0, 6.284);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+          // Stage label — tiny, fleeting, only on the frame a new stage ignites is handled in update via banner; HUD stays clean here.
         }
 
         // popups (world space, they float up from the ball)
