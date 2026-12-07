@@ -2044,46 +2044,116 @@
         strokeCurve(pts);
       }
 
-      // The snapped string: the two severed halves FALL first —
-      // the loose ends drop away from the break and sag down below
-      // the line like cut cord (first ~0.9s). Then, over the rest
-      // of the 3s restring, both ends slowly RISE back up toward
-      // the line while creeping toward each other, meeting at the
-      // middle and reattaching right as the restring completes.
+      // The snapped string: the instant it breaks, the two severed
+      // halves FALL — gravity takes them immediately, the loose
+      // ends whipping away from the break toward their anchor pegs
+      // and dropping fast below the line, where they dangle limp
+      // and sway like cut cord, frayed tips and all. They hang
+      // there for a beat, then over the rest of the 3s restring
+      // both ends RISE back up toward the line while creeping
+      // toward each other, meeting at the middle and reattaching
+      // with a small spark right as the restring completes.
+      // Timing is driven by G.breakT (seconds since the snap).
       function drawBrokenString(cy) {
-        var prog = 1 - Math.max(G.restringT, 0) / 3; // 0 just snapped → 1 restrung
-        // Fall phase (prog 0→0.30): drop grows with an ease-in so
-        // the ends accelerate downward like they're letting go.
-        var fallP = Math.min(prog / 0.30, 1);
-        var fallE = fallP * fallP;
-        // Rise phase (prog 0.30→1): ease-out lift — the ends climb
-        // steadily, then settle gently onto the line as they meet.
-        var riseP = Math.max(0, (prog - 0.30) / 0.70);
-        var riseE = 1 - Math.pow(1 - riseP, 2);
-        var drop = 66 * fallE * (1 - riseE);
-        var gap = 118 * (1 - riseE);
-        var lx = W / 2 - gap / 2, rx = W / 2 + gap / 2;
-        var ey = cy + drop;
-        ctx.strokeStyle = stringHeatColor(Math.max(G.heat || 0, 0.85));
-        // Each half bows downward from its anchor peg to its loose
-        // end — a hanging, fallen cord, not a taut line.
-        ctx.beginPath();
-        ctx.moveTo(0, cy);
-        ctx.quadraticCurveTo(lx * 0.5, cy + drop * 0.6, lx, ey);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(W, cy);
-        ctx.quadraticCurveTo(W - (W - rx) * 0.5, cy + drop * 0.6, rx, ey);
-        ctx.stroke();
+        var t = Math.max(G.breakT || 0, 0);
+        var FALL = 0.38;        // the drop itself — fast, gravity-fed
+        var RISE_START = 1.45;  // ends hang limp until this, then lift
+        var TOTAL = 3;          // matches the restring lockout
+        var maxDrop = Math.max(72, Math.min(118, H * 0.155));
+        var maxGap = Math.max(96, Math.min(190, W * 0.30)); // how far apart the fallen ends rest
+        // --- Loose-end position -----------------------------------
+        // Fall: the ends start exactly at the break point (W/2, cy)
+        // — no teleport. The drop accelerates (ease-in squared, like
+        // gravity), while the recoil sideways is fast and ease-out:
+        // a snapped cord whips back toward its anchors first, then
+        // gravity wins and it hangs.
+        var fallP = Math.min(t / FALL, 1);
+        var dropFall = maxDrop * fallP * fallP;
+        var recoilE = 1 - Math.pow(1 - fallP, 3);
+        var gapFall = maxGap * recoilE;
+        // Settle: a small damped bounce at the bottom of the fall,
+        // plus a gentle pendulum sway while the ends dangle.
+        var settle = 0, sway = 0;
+        if (t > FALL) {
+          var st = t - FALL;
+          settle = Math.sin(st * 11) * Math.exp(-st * 3.6) * maxDrop * 0.07;
+          sway = Math.sin(t * 2.7) * 4.5 * Math.exp(-st * 0.55);
+        }
+        var ex = W / 2 - gapFall / 2;   // left loose end x (fallen)
+        var ey = cy + dropFall + settle;
+        // Rise: ease-in-out lift from the fallen spot back to the
+        // break point, the sway dying away as the ends climb.
+        if (t > RISE_START) {
+          var rp = Math.min((t - RISE_START) / (TOTAL - RISE_START), 1);
+          var riseE = rp < 0.5 ? 4 * rp * rp * rp : 1 - Math.pow(-2 * rp + 2, 3) / 2;
+          ex = ex + (W / 2 - ex) * riseE;
+          ey = ey + (cy - ey) * riseE;
+          sway *= 1 - riseE;
+        }
+        var lx = ex, rx = W - ex; // right end mirrors the left
+        var col = stringHeatColor(Math.max(G.heat || 0, 0.85));
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3;
+        // Draw one half as a sampled drooping cord from its anchor
+        // peg to its loose end: it leaves the peg fairly flat, then
+        // plunges toward the end — a hanging rope's shape, not a
+        // taut bow. The sway grows toward the loose end, so the
+        // tips swing while the pegs stay put.
+        function drawHalf(ax, endX, dir) {
+          var N = 18, pts = [];
+          for (var i = 0; i <= N; i++) {
+            var s = i / N;
+            var px = ax + (endX - ax) * s + sway * s * s;
+            var py = cy + (ey - cy) * Math.pow(s, 1.55)
+              + Math.sin(s * Math.PI) * (ey - cy) * 0.16;
+            pts.push({ x: px, y: py });
+          }
+          strokeCurve(pts);
+          // Frayed tip: three short strands splaying off the cut
+          // end, wobbling with the sway so the break reads as torn
+          // fibres, not a clean cut.
+          ctx.save();
+          ctx.lineWidth = 1.6;
+          var baseA = Math.atan2(ey - pts[N - 2].y, endX - pts[N - 2].x);
+          for (var f = -1; f <= 1; f++) {
+            var a = baseA + f * 0.5 + Math.sin(t * 6 + f * 1.7) * 0.08;
+            var len = 7 + (f === 0 ? 3 : 0);
+            ctx.beginPath();
+            ctx.moveTo(endX + sway, ey);
+            ctx.lineTo(endX + sway + Math.cos(a) * len, ey + Math.sin(a) * len);
+            ctx.stroke();
+          }
+          ctx.restore();
+          ctx.lineWidth = 3;
+        }
+        drawHalf(0, lx, -1);
+        drawHalf(W, rx, 1);
         // Glowing ember ends at the break, cooling as it restrings.
+        var prog = Math.min(t / TOTAL, 1);
         var ember = 1 - prog * 0.7;
         ctx.save();
         ctx.shadowColor = "rgba(255,110,40,.95)";
         ctx.shadowBlur = 16 * ember;
         ctx.fillStyle = "#ffb347";
-        ctx.beginPath(); ctx.arc(lx, ey, 3.4, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(rx, ey, 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(lx + sway, ey, 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(rx + sway, ey, 3.4, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+        // Reconnect spark: in the last moments the two ends are
+        // nearly touching — a bright little weld glow blooms at
+        // the meeting point as they join back into one string.
+        var meetGap = rx - lx;
+        if (t > RISE_START && meetGap < 26) {
+          var weld = 1 - meetGap / 26;
+          ctx.save();
+          ctx.globalAlpha = weld;
+          ctx.shadowColor = "rgba(255,214,120,.95)";
+          ctx.shadowBlur = 18 * weld;
+          ctx.fillStyle = "#ffe9b0";
+          ctx.beginPath();
+          ctx.arc(W / 2, cy, 2 + 3.5 * weld, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
       }
 
       function drawString() {
