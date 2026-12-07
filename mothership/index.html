@@ -961,6 +961,22 @@
     }
     later(function () { tone(900, 0.08, 'square', 0.06, 300); }, t0 + 60); // ding
   }
+  function keyboardTyping() {
+    // modern keyboard typing: soft fast key taps in bursts, like someone
+    // typing quickly — quieter and lower than the typewriter clack, no ding
+    var n = 14 + Math.floor(Math.random() * 10), t0 = 0;
+    for (var i = 0; i < n; i++) {
+      (function (delay) {
+        later(function () {
+          // every so often a lower spacebar thock instead of a key tap
+          if (Math.random() < 0.15) click(0.10, 500 + Math.random() * 200);
+          else click(0.07, 900 + Math.random() * 900);
+        }, delay);
+      })(t0);
+      // bursts of fast typing with little pauses between words
+      t0 += (Math.random() < 0.25) ? 140 + Math.random() * 120 : 55 + Math.random() * 55;
+    }
+  }
   function errorBuzz() {
     tone(160, 0.35, 'square', 0.07, 110);
     later(function () { tone(140, 0.3, 'square', 0.06, 100); }, 200);
@@ -1098,7 +1114,7 @@
   }
   // Every thinking session draws a fresh shuffled deck of sounds — a
   // sound rarely repeats inside one run, and no two runs sound alike.
-  var deck = [beeps, r2chirp, modem, floppy, blips, dialup, raspberry, slideWhistle, kazoo, typewriter, errorBuzz, coinDing, dotMatrix, winDing, faxNoise, tapeRewind, robotWarble, laserZap, clownHorn, dialTone, staticBurst, boing, sadTrombone, recordScratch, airHorn, windowsError];
+  var deck = [beeps, r2chirp, modem, floppy, blips, dialup, raspberry, slideWhistle, kazoo, typewriter, keyboardTyping, errorBuzz, coinDing, dotMatrix, winDing, faxNoise, tapeRewind, robotWarble, laserZap, clownHorn, dialTone, staticBurst, boing, sadTrombone, recordScratch, airHorn, windowsError];
   function shuffleDeck() {
     for (var i = deck.length - 1; i > 0; i--) {
       var j = Math.floor(Math.random() * (i + 1));
@@ -1313,7 +1329,7 @@
   $('moreBtn').addEventListener('click', showChips);
   function startChipRotation() {
     stopChipRotation();
-    chipTimer = setInterval(showChips, 8000);
+    chipTimer = setInterval(showChips, 15000);
   }
   function stopChipRotation() {
     if (chipTimer) { clearInterval(chipTimer); chipTimer = null; }
