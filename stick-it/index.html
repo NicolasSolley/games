@@ -39,7 +39,7 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. When the last pin of a level sticks, it lands with a deeper stick sound and a soft chime, and the finished wheel holds for a beat while that sound rings out in full before the next level starts; hitting a stuck pin restarts at level 1. Every level starts with at least one pin already stuck in the wheel as part of its difficulty — just one on level 1, climbing to around six on the deepest levels. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every new run deals a completely fresh set of levels, so the same level number never plays the same way twice, and every level is dealt on a difficulty floor that climbs with its number — no level comes out empty for its depth. From one level to the next the wheel's pace is dealt fresh around a curve that climbs with the level number: some levels spin slow, some spin fast, though the pace never changes during a level. Now and then a level deals a big queue of pins, up around thirty to shoot, where the challenge is fitting them all in by placing them close together. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. The socket never sits on or over a pin that is already stuck: it is always placed in a clear gap between pins, and if a pin lands too close to it, it moves to the nearest clear gap, so there is always a fair shot at it. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel are its sections, and a numbered badge on each arc shows how many pins are left to break that section — not just the total left for the whole boss. A badge showing a check mark means that section is already broken. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. When the last pin of a level sticks, it lands with a deeper stick sound and a soft chime, and the finished wheel holds for a beat while that sound rings out in full before the next level starts; hitting a stuck pin restarts at level 1. Every level starts with at least one pin already stuck in the wheel as part of its difficulty — just one on level 1, climbing to around six on the deepest levels. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. On ordinary levels the pins already stuck in the wheel are not fixed in place: each one slowly slides back and forth along a short track around the wheel while you aim, easing to a stop at each end of its track before swinging back, so the gaps between pins keep opening and closing and the shot you lined up a moment ago is never quite the shot you get. A faint arc under each pin shows the stretch of wheel it slides along. Each pin only ever slides within its own stretch — never more than halfway toward its neighbours — so pins never cross or overlap each other, and a pin is always exactly where it looks: hits are judged on the position you can see. Every new run deals a completely fresh set of levels, so the same level number never plays the same way twice, and every level is dealt on a difficulty floor that climbs with its number — no level comes out empty for its depth. From one level to the next the wheel's pace is dealt fresh around a curve that climbs with the level number: some levels spin slow, some spin fast, though the pace never changes during a level. Now and then a level deals a big queue of pins, up around thirty to shoot, where the challenge is fitting them all in by placing them close together. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. The socket never sits on or over a pin that is already stuck: it is always placed in a clear gap between pins, and if a pin lands too close to it, it moves to the nearest clear gap, so there is always a fair shot at it. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel are its sections, and a numbered badge on each arc shows how many pins are left to break that section — not just the total left for the whole boss. A badge showing a check mark means that section is already broken. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
 
 <script>
 (function () {
@@ -544,16 +544,60 @@
   var pendingPhase = 0;    // phases boss: the phase the wind-up will apply
   var holeFlipPending = false; // hole boss: its last-layer flip is waiting on the wind-up
 
-  // A pin's live WORLD angle. Normal pins ride the wheel. On the
-  // phases boss they also drift off their spokes, so the gaps move.
-  // Counter-boss blockers are free: they keep their own absolute
-  // angle and circle the wheel the wrong way. Normal levels never
-  // drift — what you see is exactly where the pin is.
+  // ---------- Drifting pins ----------
+  // On ordinary levels (and on the layers and counter bosses) every
+  // pin stuck in the wheel slowly slides back and forth along a
+  // short track centred on its anchor, so the gaps between pins
+  // keep opening and closing while you aim and no two levels — or
+  // two moments of the same level — ever offer the same shot. Each
+  // pin's track is capped by its neighbours' anchors: a pin never
+  // slides more than halfway toward the next pin, minus a margin,
+  // so pins can never cross or touch each other however the gaps
+  // breathe. The slide is a smooth sine ease — a pin slows as it
+  // nears the end of its track and swings back — and when a new
+  // pin lands, its neighbours' tracks shrink to fit, easing in
+  // over a beat instead of snapping. Collision is judged on the
+  // live, drifted position, so a pin is always exactly where it
+  // looks. The phases boss keeps its own stronger drift; the hole
+  // boss's pins stay put so its socket maths stays exact.
+  var DRIFT_MAX = 0.19;     // widest slide, rad (~11 degrees each way)
+  var DRIFT_MARGIN = 0.13;  // two drifting pins never come closer than twice this, rad
+  var driftOn = false;      // set per level in setupLevel
+  function refreshDrift(snap) {
+    var sorted = [];
+    for (var i = 0; i < pins.length; i++) if (!pins[i].free) sorted.push(pins[i]);
+    sorted.sort(function (x, y) {
+      var ax = x.rel % (Math.PI * 2); if (ax < 0) ax += Math.PI * 2;
+      var ay = y.rel % (Math.PI * 2); if (ay < 0) ay += Math.PI * 2;
+      return ax - ay;
+    });
+    for (var k = 0; k < sorted.length; k++) {
+      var p = sorted[k], target = DRIFT_MAX;
+      if (sorted.length > 1) {
+        var prev = sorted[(k - 1 + sorted.length) % sorted.length];
+        var next = sorted[(k + 1) % sorted.length];
+        var half = Math.min(Math.abs(angDiff(p.rel, prev.rel)), Math.abs(angDiff(p.rel, next.rel))) / 2;
+        target = half - DRIFT_MARGIN;
+        if (target < 0) target = 0;
+        if (target > DRIFT_MAX) target = DRIFT_MAX;
+      }
+      p.dAmpT = target;
+      if (snap) p.dAmp = target;
+    }
+  }
+
+  // A pin's live WORLD angle. Normal pins ride the wheel, sliding
+  // along their drift tracks. On the phases boss they drift off
+  // their spokes instead, so the gaps move. Counter-boss blockers
+  // are free: they keep their own absolute angle and circle the
+  // wheel the wrong way.
   function liveAngle(p) {
     if (p.free) return p.abs;
     var a = p.rel;
     if (isBoss && bossType === 'phases') {
       a += Math.sin(elapsed * 1.7 + (p.osc || 0)) * BOSS_OSC_AMP[bossPhase];
+    } else if (driftOn && p.dAmp) {
+      a += p.dAmp * Math.sin(elapsed * (p.dFreq || 0.3) + (p.dPhase || 0));
     }
     return a + rotation;
   }
@@ -653,6 +697,10 @@
         num: null,
         bad: false,
         osc: r2() * Math.PI * 2,
+        dFreq: 0.25 + r2() * 0.3,
+        dPhase: r2() * Math.PI * 2,
+        dAmp: 0,
+        dAmpT: 0,
         r: (armoured && i % 2 === 0) ? HEAD_R + 5 : HEAD_R
       });
     }
@@ -701,7 +749,7 @@
         if (ci % 2 === 0) {
           pins.push({ free: true, abs: ca, rate: -(cfg.speed * cfg.dir) * 0.55, num: null, bad: false, orb: true, r: HEAD_R });
         } else {
-          pins.push({ rel: ca, num: null, bad: false, osc: crng() * Math.PI * 2, r: HEAD_R });
+          pins.push({ rel: ca, num: null, bad: false, osc: crng() * Math.PI * 2, dFreq: 0.25 + crng() * 0.3, dPhase: crng() * Math.PI * 2, dAmp: 0, dAmpT: 0, r: HEAD_R });
         }
       }
     } else if (isBoss && bossType === 'layers') {
@@ -714,6 +762,11 @@
       // pins — never on top of one
       holeRel = pickClearSocket();
     }
+    // Drifting pins: on for ordinary levels and for the bosses
+    // whose fights it can't tangle (layers, counter). The phases
+    // boss has its own drift and the hole boss's pins stay put.
+    driftOn = !isBoss || bossType === 'layers' || bossType === 'counter';
+    refreshDrift(true);
     queue = [];
     for (var n = cfg.toShoot; n >= 1; n--) queue.push(n);
     flies = [];
@@ -875,6 +928,7 @@
     orbitR = wheelR + PIN_LEN;
     pins = [];
     spawnPre(curLayerPre[bossPhase], ((level * 131 + bossPhase * 17 + 5) ^ runSeed) >>> 0, false);
+    refreshDrift(true);
     layerStuck = 0;
     bossFlash = 1;
     shake = Math.max(shake, 8);
@@ -903,7 +957,7 @@
     // Hole boss: a pin that lands in the glowing socket doesn't just
     // stick — it plugs the socket and cracks a layer off the boss.
     if (isBoss && bossType === 'hole' && Math.abs(angDiff(rel, holeRel)) <= HOLE_TOL) {
-      pins.push({ rel: holeRel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R, plug: true });
+      pins.push({ rel: holeRel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R, plug: true, dFreq: 0.3, dPhase: 0, dAmp: 0, dAmpT: 0 });
       stuck++;
       holeHits++;
       bossFlash = 1;
@@ -924,8 +978,15 @@
       return;
     }
 
-    pins.push({ rel: rel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R });
+    // The new pin starts exactly where it landed — its drift
+    // phase is set to a zero crossing at this instant and its
+    // slide range starts at zero — then it eases into its drift
+    // like the pins around it, whose tracks shrink to make room.
+    var nf = 0.25 + Math.random() * 0.3;
+    pins.push({ rel: rel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R,
+      dFreq: nf, dPhase: (Math.random() < 0.5 ? 0 : Math.PI) - elapsed * nf, dAmp: 0, dAmpT: 0 });
     stuck++;
+    refreshDrift(false);
 
     // Hole boss: if that miss landed too close to the socket, the
     // socket steers to the nearest clear gap — it never stays
@@ -1466,6 +1527,26 @@
     drawPattern();
 
     {
+      // drift tracks: a faint arc under each stuck pin showing the
+      // stretch of wheel it slides along, drawn on the pin's orbit
+      // so the drift reads as designed motion, not wobble — the pin
+      // glides between the arc's two ends and back.
+      if (driftOn) {
+        ctx.beginPath();
+        for (var tr = 0; tr < pins.length; tr++) {
+          var tp = pins[tr];
+          if (tp.free || !tp.dAmpT || tp.dAmpT < 0.015) continue;
+          var tc = tp.rel + rotation;
+          ctx.moveTo(CX + Math.cos(tc - tp.dAmpT) * orbitR, CY + Math.sin(tc - tp.dAmpT) * orbitR);
+          ctx.arc(CX, CY, orbitR, tc - tp.dAmpT, tc + tp.dAmpT);
+        }
+        ctx.strokeStyle = theme.inkSoft;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
       // stuck pins: each keeps its spoke from the pin head to the
       // circle edge, like the original aa — drawn at the pin's LIVE
       // angle, so drifting and orbiting pins visibly move. The spoke
@@ -1635,6 +1716,15 @@
     }
     if (spinUp > 0) spinUp = Math.max(0, spinUp - dt);
     rotation += currentSpeed() * dt;
+    // drifting pins ease toward their current slide range, so a
+    // track that shrinks when a neighbour lands closes smoothly
+    for (var di = 0; di < pins.length; di++) {
+      var dp = pins[di];
+      if (dp.dAmpT !== undefined && dp.dAmp !== dp.dAmpT) {
+        dp.dAmp += (dp.dAmpT - dp.dAmp) * Math.min(1, dt * 2.2);
+        if (Math.abs(dp.dAmpT - dp.dAmp) < 0.001) dp.dAmp = dp.dAmpT;
+      }
+    }
     // counter-boss blockers circle on their own backwards orbit
     for (var oi = 0; oi < pins.length; oi++) {
       if (pins[oi].free) pins[oi].abs += pins[oi].rate * dt;
