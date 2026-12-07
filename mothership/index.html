@@ -1329,6 +1329,13 @@
   // the tap still fires a mic-permission request first so iOS at least asks.
   var SR_UNSUPPORTED_NOTE = 'Live speech isn\u2019t supported in Safari on iPhone \u2014 tap the mic key on your keyboard to dictate instead.';
   var IN_APP_NOTE = 'You\u2019re in an in-app browser \u2014 speech doesn\u2019t work here. Open this page in Safari to use Speak.';
+  // The mic permission (getUserMedia) and the speech-recognition
+  // permission are two separate Safari prompts. If the mic was already
+  // granted — the mic indicator is live — but recognition errors with
+  // not-allowed, the mic is fine; Safari's speech-recognition permission
+  // for this site was denied before and has to be re-allowed in the
+  // site's Website Settings.
+  var SR_DENIED_NOTE = 'Speech recognition was denied for this site in Safari before \u2014 tap the aA button \u2192 Website Settings and allow it, or type it instead.';
   // In-app browsers (WKWebView) have neither SpeechRecognition nor a mic
   // API, so no permission prompt can ever appear there — the Safari
   // permission doesn't carry over. That case gets its own note; real
@@ -1386,7 +1393,7 @@
           return;
         }
         stopListening();
-        if (err === 'not-allowed' || err === 'service-not-allowed') micHint.textContent = 'Mic is blocked — allow it in browser settings, or type it instead.';
+        if (err === 'not-allowed' || err === 'service-not-allowed') micHint.textContent = SR_DENIED_NOTE;
         else if (err === 'audio-capture') micHint.textContent = 'No microphone found — type it instead.';
         else micHint.textContent = 'Voice input hiccup — type it instead.';
       };
@@ -1397,6 +1404,7 @@
       micHint.textContent = 'Listening… tap STOP when done.';
     } catch (e) {
       if (e && e.name === 'NotSupportedError') micHint.textContent = srMissingNote();
+      else if (e && e.name === 'NotAllowedError') micHint.textContent = SR_DENIED_NOTE;
       else micHint.textContent = 'Voice input failed here — type it instead.';
     }
   }
