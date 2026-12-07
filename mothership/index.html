@@ -284,12 +284,6 @@
   .overlayList .recEntry { font-size: 14px; }
   .overlayList .recText { white-space: normal; }
   .recDate { color: #55555f; font-size: 11px; white-space: nowrap; }
-  .exItem {
-    text-align: left; padding: 10px 12px; border-radius: 10px; cursor: pointer;
-    background: #17171e; color: #d9d7e2; border: 1px solid #2a2a34;
-    font-size: 16px; line-height: 1.3; font-family: inherit;
-  }
-  .exItem:active { background: #232330; }
   .infoBody { color: #b9b7c4; font-size: 15px; line-height: 1.65; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .infoBody p { margin-bottom: 14px; }
   .infoBody strong { color: #f0eef5; }
@@ -369,12 +363,6 @@
   <div id="recordFull" class="overlayList"></div>
 </div>
 
-<!-- ALL EXAMPLES -->
-<div id="examplesOverlay" class="overlay">
-  <div class="overlayHead"><h2>EXAMPLE REQUESTS</h2><button id="closeExamples" class="overlayClose" type="button" aria-label="Close">✕</button></div>
-  <div id="examplesFull" class="overlayList"></div>
-</div>
-
 <!-- ABOUT THE MOTHERSHIP -->
 <div id="infoOverlay" class="overlay">
   <div class="overlayHead"><h2>THE MOTHERSHIP</h2><button id="closeInfo" class="overlayClose" type="button" aria-label="Close">✕</button></div>
@@ -409,11 +397,11 @@
       decidingOn = $('decidingOn'), decidingOnText = $('decidingOnText'),
       digitBox = $('digitBox'), printBar = $('printBar'), printNozzle = $('printNozzle'),
       recordOverlay = $('recordOverlay'), recordFull = $('recordFull'),
-      clearRecordBtn = $('clearRecord'),
-      examplesOverlay = $('examplesOverlay'), examplesFull = $('examplesFull');
+      clearRecordBtn = $('clearRecord');
 
-  // Funny example requests. These are only prompts — the verdict is still
-  // generated on the spot from whatever the user actually asks.
+  // Funny example requests — all humanity-scale proposals (laws, rules, bans
+  // for everyone), never personal questions. Only prompts — the verdict is
+  // still generated on the spot from whatever the user actually asks.
   var EXAMPLES = [
     'Raise taxes on billionaires',
     'Make daylight saving time permanent',
@@ -436,135 +424,135 @@
     'Give cats the right to vote',
     'Make 4-day work weeks the law',
     'Outlaw reply-all emails',
-    'Should the office thermostat be set to 72?',
     'Make free ice cream Fridays the law',
     'Ban small talk in elevators',
-    'Should my boss have to answer my emails?',
     'Make parking free everywhere',
     'Outlaw the snooze button',
-    'Should I expense this lunch?',
     'Make naps mandatory at work',
     'Ban cargo shorts',
     'Should aliens get a seat in Congress?',
     'Make breakfast food legal all day',
     'Outlaw group projects',
-    'Should I text my ex?',
     'Make the weekend three days long',
     'Ban loud phone calls in public',
-    'Should I buy a boat?',
     'Make coffee breaks longer',
     'Outlaw autocorrect',
-    'Should I quit my job and start a farm?',
     'Make it illegal to leave dishes in the sink',
     'Ban spoilers on social media',
-    'Should I adopt a third dog?',
     'Make rush hour illegal',
     'Outlaw matching couple outfits',
-    'Should I eat the last slice?',
     'Make bedtime 9pm for adults too',
     'Ban homework forever',
-    'Should I wear socks with sandals?',
     'Make it rain tacos on Tuesdays',
     'Outlaw the phrase "per my last email"',
-    'Should I buy a timeshare?',
     'Make karaoke mandatory at parties',
-    'Ban glitter forever',
-    'Should I move to a cabin in the woods?',
+    'Outlaw glitter in every public place',
     'Make every day casual Friday',
-    'Outlaw small talk at the gym',
-    'Should I let my dog sleep in my bed?',
+    'Make gyms silent zones',
     'Make the national anthem a sea shanty',
-    'Should I order dessert?',
     'Make every meeting 15 minutes max',
-    'Outlaw loud keyboards',
-    'Should I start a band?',
+    'Outlaw clicky keyboards in offices',
     'Make Halloween a paid holiday',
     'Ban winter',
-    'Should I name my Wi-Fi "FBI Surveillance Van"?',
     'Make naps tax-deductible',
     'Outlaw slow walkers on sidewalks',
-    'Should I get bangs?',
     'Make the printer always work',
     'Ban the word "synergy"',
-    'Should I bring my parrot to work?',
     'Make all vending machines free',
     'Outlaw the 5-second rule',
-    'Should I forgive my fantasy football rival?',
     'Make it illegal to be boring',
-    'Can I eat cereal for every meal forever?',
-    'Should I text my boss at midnight?',
     'Should we double the price of gas?',
     'Make paid family leave the law',
-    'Can we let the robots take over?',
     'Should all prices be whole numbers instead of $9.99?',
-    'Can I shave my head on a dare?',
-    'Can the moon be declared a state?',
-    'Should we cap insulin prices?',
-    'Should I press the big red button?',
-    'Can I wear pajamas to my wedding?',
-    'Should I quit my job to become a professional napper?',
     'Should Congress have to ride the bus to work?',
     'Make school lunches free for every kid',
-    'Can we delete the internet?',
-    'Should I eat pizza for breakfast?',
-    'Can I adopt twelve more dogs?',
-    'Can we replace all meetings with naps?',
     'Should we expand public transit?',
     'Should we outlaw pants?',
-    'Can I have a second lunch?',
-    'Should I propose to someone I met yesterday?',
     'Should politicians have to wear sponsor logos like race cars?',
     'Make clean drinking water a right',
-    'Can we give the dog the nuclear codes?',
-    'Should I name my car?',
-    'Can I move to a desert island with no Wi-Fi?',
-    'Can we tax people who say "circle back"?',
     'Should we fund more public libraries?',
     'Should we replace the sun with a giant lamp?',
-    'Can I skip my own birthday?',
-    'Should I get a face tattoo of my own face?',
     'Should the national bird be a goose?',
     'Make voting easier, not harder',
-    'Can we drain the oceans to find my keys?',
-    'Should I keep every cardboard box just in case?',
-    'Can I sell everything I own and live in a van?',
-    'Can we make the DMV run by a lottery?',
     'Should we protect national parks forever?',
     'Should we launch all the billionaires into space?',
-    'Can I put ketchup on everything?',
-    'Should I challenge my neighbor to a dance-off?',
     'Should we ban politicians from using the word "folks"?',
     'Make childcare affordable for everyone',
-    'Can we turn off gravity for one day?',
-    'Should I answer every text with just "ok"?',
-    'Can I legally change my name to "The Boss"?',
-    'Can we replace the Senate with a group chat?',
     'Should we invest in renewable energy?',
     'Should we replace all food with one gray paste?',
-    'Can I have dessert before dinner?',
-    'Should I eat a whole jar of pickles in one sitting?',
     'Should we make Congress work from a bouncy castle?',
     'Make healthcare not tied to your job',
-    'Can we ban the moon?',
-    'Should I wear a cape to work?',
-    'Can I start a band with no musical talent?',
-    'Can we fine anyone who filibusters past bedtime?',
     'Should we raise the minimum wage?',
-    'Should we let AI run the whole planet?',
-    'Can I eat the cake before the party starts?',
-    'Should I ghost my own family group chat?',
     'Should the White House get a water slide?',
     'Make jury duty pay a living wage',
-    'Can we melt all the clocks?',
-    'Should I alphabetize my fridge?',
-    'Can I train my cat to do my taxes?',
-    'Can we require all laws to fit on one page?',
-    'Should we fix the potholes on my street?',
+    'Should we require all laws to fit on one page?',
     'Should we declare war on squirrels?',
-    'Can I take a nap instead of this meeting?',
-    'Should I enter a hot dog eating contest tomorrow?',
     'Should we elect a golden retriever as mayor of everywhere?',
-    'Make mental health care free for kids'
+    'Make mental health care free for kids',
+    'Should we cap insulin prices?',
+    'Tax people who say "circle back"',
+    'Replace all meetings with naps',
+    'Give one random dog the nuclear codes',
+    'Pick DMV wait times by lottery',
+    'Turn off gravity for one day',
+    'Replace the Senate with a group chat',
+    'Delete the internet',
+    'Let the robots take over',
+    'Melt all the clocks',
+    'Fine anyone who filibusters past bedtime',
+    'Ban the moon',
+    'Drain the oceans to find every lost key',
+    'Declare the moon a state',
+    'Let AI run the whole planet',
+    'Make bosses answer all emails within one hour',
+    'Make all elevators play smooth jazz',
+    'Require every restaurant to have a kids menu for adults',
+    'Make every password the word password',
+    'Outlaw the phrase "it is what it is"',
+    'Make all meetings standing-only',
+    'Require a nap room in every office building',
+    'Make every public restroom free to use',
+    'Ban tip jars',
+    'Make all movie trailers under one minute',
+    'Require every city to have a free water fountain on every block',
+    'Make hotel checkout noon everywhere',
+    'Ban ads before online videos',
+    'Make every school start at 10am',
+    'Outlaw fireworks after midnight',
+    'Make all public pools free in summer',
+    'Require phone makers to bring back the headphone jack',
+    'Make all crosswalks play music',
+    'Ban loud leaf blowers on Sunday mornings',
+    'Require a 15-minute recess for all adults',
+    'Make every Friday a taco day',
+    'Outlaw the hotel resort fee',
+    'Make airline seats bigger by law',
+    'Ban surge pricing on rainy days',
+    'Make all government websites work like normal websites',
+    'Let dogs run for office',
+    'Replace all traffic lights with roundabouts',
+    'Make the national animal a raccoon',
+    'Ban the color beige',
+    'Require everyone to wear a cape on Tuesdays',
+    'Make gravity slightly weaker on weekends',
+    'Outlaw the number 13 in hotels',
+    'Replace the national anthem with a kazoo solo',
+    'Let squirrels collect taxes',
+    'Make the moon landing site a national park',
+    'Outlaw eye contact on public transit',
+    'Replace police sirens with slide whistles',
+    'Make every city build a giant statue of a pigeon',
+    'Ban whispering in libraries',
+    'Require a drum roll before every announcement',
+    'Make all dogs wear tiny hats on holidays',
+    'Give the moon a parking meter',
+    'Make every politician take a lie detector test on live TV',
+    'Require Congress to work one shift at a fast food restaurant',
+    'Make lobbying illegal on Tuesdays',
+    'Give every citizen a monthly transit pass',
+    'Require billionaires to pay the same tax rate as teachers',
+    'Ban stock buybacks',
+    'Move Election Day to a Saturday'
   ];
 
   /* ---------- the verdict: generated on the spot, never hardcoded ---------- */
@@ -1110,7 +1098,7 @@
     if (state === 'asking') state = 'idle';
   }
 
-  /* ---------- rotating example chips + full examples list ---------- */
+  /* ---------- rotating example chips (More reshuffles in place) ---------- */
   // 3 chips at a time, reshuffled every few seconds while the sheet is open.
   var chipTimer = null;
   function showChips() {
@@ -1131,7 +1119,7 @@
     });
     var more = document.createElement('button');
     more.type = 'button'; more.className = 'chip'; more.textContent = 'More examples…';
-    more.addEventListener('click', openExamples);
+    more.addEventListener('click', showChips); // fresh batch in place — no full list anymore
     chipsEl.appendChild(more);
   }
   function startChipRotation() {
@@ -1141,25 +1129,6 @@
   function stopChipRotation() {
     if (chipTimer) { clearInterval(chipTimer); chipTimer = null; }
   }
-  function openExamples() {
-    examplesFull.innerHTML = '';
-    EXAMPLES.forEach(function (s) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'exItem'; b.textContent = s;
-      b.addEventListener('click', function () {
-        if (findDuplicate(s)) {
-          examplesOverlay.classList.remove('open');
-          showDupNote();
-          return;
-        }
-        hideDupNote(); reqInput.value = s;
-        examplesOverlay.classList.remove('open');
-      });
-      examplesFull.appendChild(b);
-    });
-    examplesOverlay.classList.add('open');
-  }
-  $('closeExamples').addEventListener('click', function () { examplesOverlay.classList.remove('open'); });
 
   /* ---------- speech recognition (mic) ---------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -1408,15 +1377,25 @@
     row.appendChild(d); row.appendChild(t);
     return row;
   }
+  // iOS Safari's momentum-scroll layer can leave a ghost sliver of a removed
+  // row's verdict badge painted after a re-render (seen after Clear). Reset
+  // the scroll offset and cycle the overflow so the scroll layer rebuilds.
+  function repaintList(el) {
+    el.scrollTop = 0;
+    el.style.overflowY = 'hidden';
+    void el.offsetHeight;
+    el.style.overflowY = '';
+  }
   function renderLog() {
     recordList.innerHTML = '';
     if (!log.length) {
       var e = document.createElement('div');
       e.className = 'recEmpty'; e.textContent = 'No requests yet. The Mothership waits.';
       recordList.appendChild(e);
-      return;
+    } else {
+      log.forEach(function (entry) { recordList.appendChild(makeRow(entry)); });
     }
-    log.forEach(function (entry) { recordList.appendChild(makeRow(entry)); });
+    repaintList(recordList);
   }
 
   /* ---------- full record (expand icon, top right of the record box) ---------- */
@@ -1438,6 +1417,7 @@
         recordFull.appendChild(row);
       });
     }
+    repaintList(recordFull);
   }
   $('expandRecord').addEventListener('click', function () {
     renderFullRecord();
