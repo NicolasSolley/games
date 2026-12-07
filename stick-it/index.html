@@ -39,7 +39,7 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel show how much of it is left to beat. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
+<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. Clearing a level starts the next one right away; hitting a stuck pin restarts at level 1. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. The socket never sits on or over a pin that is already stuck: it is always placed in a clear gap between pins, and if a pin lands too close to it, it moves to the nearest clear gap, so there is always a fair shot at it. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel are its sections, and a numbered badge on each arc shows how many pins are left to break that section — not just the total left for the whole boss. A badge showing a check mark means that section is already broken. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
 
 <script>
 (function () {
@@ -473,6 +473,88 @@
   // placement is part of the level's procedural generation). On the
   // phases boss every other one is ARMOURED: a bigger head with a
   // ring, and a bigger collision body to match.
+  // ---------- Socket placement: NEVER on a stuck pin ----------
+  // The hole boss's black target socket must always sit in a clear
+  // gap, never over or overlapping an already-stuck pin — otherwise
+  // the only shot at it flies straight into that pin and the player
+  // fails through no fault of their own. Clearance is measured in
+  // radians around the orbit from the socket centre to the nearest
+  // stuck pin. IDEAL (0.50) is the socket's catch tolerance (0.27)
+  // plus a full pin head and margin, so even a shot landing at the
+  // edge of the catch window stays clear; MIN (0.36) is still well
+  // past both the visual overlap distance (~0.20) and the collision
+  // distance (~0.19 at this boss's tightest judging).
+  var SOCKET_IDEAL_CLEAR = 0.50;
+  var SOCKET_MIN_CLEAR = 0.36;
+  function socketMinDist(cand) {
+    var m = Infinity;
+    for (var i = 0; i < pins.length; i++) {
+      if (pins[i].free) continue;
+      var d = Math.abs(angDiff(cand, pins[i].rel));
+      if (d < m) m = d;
+    }
+    return m;
+  }
+  // Midpoints of the gaps between neighbouring stuck pins, each
+  // with its clearance (half the gap). A gap midpoint is the
+  // fairest spot in that gap — farthest from both pins beside it.
+  function gapMidpoints() {
+    var angs = [];
+    for (var i = 0; i < pins.length; i++) {
+      if (pins[i].free) continue;
+      var a = pins[i].rel % (Math.PI * 2);
+      if (a < 0) a += Math.PI * 2;
+      angs.push(a);
+    }
+    angs.sort(function (x, y) { return x - y; });
+    var out = [];
+    if (!angs.length) return out;
+    for (var g = 0; g < angs.length; g++) {
+      var a1 = angs[g];
+      var a2 = angs[(g + 1) % angs.length] + (g === angs.length - 1 ? Math.PI * 2 : 0);
+      var mid = a1 + (a2 - a1) / 2;
+      if (mid >= Math.PI * 2) mid -= Math.PI * 2;
+      out.push({ mid: mid, clear: (a2 - a1) / 2 });
+    }
+    return out;
+  }
+  // Pick a fresh socket spot: a gap midpoint with ideal clearance
+  // when one exists (chosen at random among those, so the socket
+  // still jumps around), otherwise the midpoint of the largest gap
+  // there is — the maximin spot, the fairest shot the wheel can
+  // offer. With this boss's pin counts that is always past the
+  // collision distance, so a shot at the socket's centre can never
+  // have a stuck pin in its path.
+  function pickClearSocket() {
+    var mids = gapMidpoints();
+    if (!mids.length) return Math.random() * Math.PI * 2;
+    var good = [];
+    for (var i = 0; i < mids.length; i++) if (mids[i].clear >= SOCKET_IDEAL_CLEAR) good.push(mids[i]);
+    if (good.length) return good[Math.floor(Math.random() * good.length)].mid;
+    var best = mids[0];
+    for (var j = 1; j < mids.length; j++) if (mids[j].clear > best.clear) best = mids[j];
+    return best.mid;
+  }
+  // If the socket is too close to a stuck pin — a fresh miss just
+  // landed beside it — steer it to the nearest clear gap instead
+  // of leaving it compromised.
+  function ensureSocketClear() {
+    if (socketMinDist(holeRel) >= SOCKET_MIN_CLEAR) return;
+    var mids = gapMidpoints();
+    if (!mids.length) return;
+    var good = [];
+    for (var i = 0; i < mids.length; i++) if (mids[i].clear >= SOCKET_IDEAL_CLEAR) good.push(mids[i]);
+    var pool = good.length ? good : mids;
+    var chosen = pool[0], chosenKey = Infinity;
+    for (var j = 0; j < pool.length; j++) {
+      // nearest qualifying gap wins; among unqualified gaps, the
+      // widest wins (key falls back to negative clearance)
+      var key = good.length ? Math.abs(angDiff(pool[j].mid, holeRel)) : -pool[j].clear;
+      if (key < chosenKey) { chosenKey = key; chosen = pool[j]; }
+    }
+    holeRel = chosen.mid;
+  }
+
   function spawnPre(count, seed, armoured) {
     var r2 = mulberry32(seed >>> 0);
     var off = r2() * Math.PI * 2;
@@ -539,8 +621,9 @@
       spawnPre(cfg.pre, seedBase, isBoss && bossType === 'phases');
     }
     if (isBoss && bossType === 'hole') {
-      var hrng = mulberry32((L * 31337 + 3) >>> 0);
-      holeRel = hrng() * Math.PI * 2;
+      // the socket starts in a clear gap between the pre-placed
+      // pins — never on top of one
+      holeRel = pickClearSocket();
     }
     queue = [];
     for (var n = cfg.toShoot; n >= 1; n--) queue.push(n);
@@ -722,12 +805,9 @@
         holeFlipPending = true;
         startWindUp('hole');
       }
-      // the socket jumps to a fresh spot, well away from this pin
-      for (var tries = 0; tries < 12; tries++) {
-        var cand = Math.random() * Math.PI * 2;
-        if (Math.abs(angDiff(cand, holeRel)) > 0.9) { holeRel = cand; break; }
-        holeRel = cand;
-      }
+      // the socket jumps to a fresh spot in a clear gap — never
+      // over the pin that just plugged it, or any other stuck pin
+      holeRel = pickClearSocket();
       // that was the last pin and the boss still stands — the run is lost
       if (queue.length === 0 && flies.length === 0) { failRun(); }
       return;
@@ -735,6 +815,11 @@
 
     pins.push({ rel: rel, num: num, bad: false, osc: Math.random() * Math.PI * 2, r: HEAD_R });
     stuck++;
+
+    // Hole boss: if that miss landed too close to the socket, the
+    // socket steers to the nearest clear gap — it never stays
+    // sitting on or beside a stuck pin.
+    if (isBoss && bossType === 'hole') ensureSocketClear();
 
     if (queue.length === 0 && flies.length === 0) {
       // Out of pins. On the hole boss that means the socket survived
@@ -1141,8 +1226,69 @@
     }
   }
 
+  // How many pins are left to break EACH section of this boss —
+  // one entry per arc segment, in order. Not the total: the phases
+  // boss reports each phase's own remainder, the layers boss each
+  // layer's (shell, inner, core), and the hole boss each socket
+  // layer's one hit. A beaten section reports 0.
+  function bossSectionRemaining() {
+    if (!isBoss) return null;
+    var rem = [], i, secSize;
+    if (bossType === 'phases') {
+      for (i = 0; i < 3; i++) {
+        secSize = Math.min(phaseLen, Math.max(0, cfg.toShoot - i * phaseLen));
+        rem.push(Math.max(0, Math.min(secSize, (i + 1) * phaseLen - stuck)));
+      }
+      return rem;
+    }
+    if (bossType === 'layers') {
+      for (i = 0; i < 3; i++) {
+        secSize = Math.min(phaseLen, Math.max(0, cfg.toShoot - i * phaseLen));
+        if (i < bossPhase) rem.push(0);
+        else if (i === bossPhase) rem.push(Math.max(0, secSize - layerStuck));
+        else rem.push(secSize);
+      }
+      return rem;
+    }
+    if (bossType === 'hole') {
+      for (i = 0; i < holeNeed; i++) rem.push(i < holeHits ? 0 : 1);
+      return rem;
+    }
+    if (bossType === 'counter') {
+      // no phases or layers — the whole fight is one section, so
+      // its badge carries that section's own remainder
+      return [Math.max(0, cfg.toShoot - stuck)];
+    }
+    return null;
+  }
+
+  // The counter boss has no arcs to hang its count on, so its one
+  // section gets a single badge above the wheel saying how many
+  // pins are left to break it.
+  function drawCounterSectionBadge() {
+    var rem = bossSectionRemaining();
+    if (!rem || !rem.length) return;
+    var bx = CX, by = CY - wheelR - 44;
+    ctx.beginPath();
+    ctx.arc(bx, by, 12.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = BOSS_FILL;
+    ctx.stroke();
+    ctx.fillStyle = BOSS_FILL;
+    ctx.font = '900 13px ' + theme.font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(rem[0]), bx, by + 0.5);
+  }
+
   // Progress arcs around a boss wheel: lit arcs are what is left to
-  // beat (phases, layers or socket hits), dim ones are beaten.
+  // beat (phases, layers or socket hits), dim ones are beaten. Each
+  // arc carries a numbered badge saying how many pins are left to
+  // break THAT section — the count on the section itself, so the
+  // player never has to work it out from the total. A beaten
+  // section's badge shows a check instead of a number.
   function drawBossArcs(total, beaten) {
     for (var ph = 0; ph < total; ph++) {
       var start = -Math.PI / 2 + ph * (Math.PI * 2 / total) + 0.09;
@@ -1153,6 +1299,26 @@
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
       ctx.stroke();
+    }
+    var rem = bossSectionRemaining();
+    if (!rem) return;
+    for (var b = 0; b < total && b < rem.length; b++) {
+      var mid = -Math.PI / 2 + (b + 0.5) * (Math.PI * 2 / total);
+      var bx = CX + Math.cos(mid) * (wheelR + 44);
+      var by = CY + Math.sin(mid) * (wheelR + 44);
+      var done = rem[b] <= 0;
+      ctx.beginPath();
+      ctx.arc(bx, by, 12.5, 0, Math.PI * 2);
+      ctx.fillStyle = done ? 'rgba(120,120,120,0.55)' : '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = done ? 'rgba(120,120,120,0.7)' : BOSS_FILL;
+      ctx.stroke();
+      ctx.fillStyle = done ? '#FFFFFF' : BOSS_FILL;
+      ctx.font = '900 ' + (done ? 11 : 13) + 'px ' + theme.font;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(done ? '✓' : String(rem[b]), bx, by + 0.5);
     }
   }
 
@@ -1265,6 +1431,7 @@
           ctx.lineDashOffset = elapsed * 26;
           ctx.stroke();
           ctx.setLineDash([]);
+          drawCounterSectionBadge();
         }
         if (bossFlash > 0) {
           ctx.beginPath();
