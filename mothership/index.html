@@ -214,14 +214,22 @@
   #micBtn {
     flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px;
     padding: 10px 16px; border-radius: 999px; cursor: pointer;
-    background: #1b1b24; color: #d9d7e2; border: 1px solid #34343f;
-    font-size: 13px; font-weight: 600; font-family: inherit;
+    background: #20202a; color: #e6e4ee; border: 1px solid #3a3a46;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.08em; font-family: inherit;
+    transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
   }
-  #micBtn.listening { background: #3a0d0d; border-color: #ff3b3b; color: #ffb3b3; animation: micPulse 1s ease-in-out infinite; }
-  #micBtn.unsupported { opacity: 0.45; }
+  #micBtn svg { display: block; flex: 0 0 auto; }
+  #micBtn:active { transform: scale(0.97); background: #2a2a35; }
+  #micBtn.listening { background: #4a1010; border-color: #ff5a5a; color: #ffd2d2; animation: micPulse 1s ease-in-out infinite; }
+  #micBtn.unsupported { opacity: 0.55; border-style: dashed; cursor: default; }
+  #micBtn.unsupported:active { transform: none; background: #20202a; }
   @keyframes micPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,60,60,0.35);} 50% { box-shadow: 0 0 0 9px rgba(255,60,60,0);} }
   #micHint { font-size: 12px; color: #6a6a78; }
-  #chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+  /* The chips area is a fixed height (worst case ~152px of wrapped chips
+     on a narrow phone) so the More button below it never shifts, no
+     matter how long the examples in the current batch are. */
+  #chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; height: 160px; overflow: hidden; }
+  #moreRow { display: flex; justify-content: flex-end; margin-top: 10px; }
   .chip {
     padding: 8px 12px; border-radius: 999px; cursor: pointer;
     background: #17171e; color: #b9b7c4; border: 1px solid #2a2a34;
@@ -243,9 +251,11 @@
   }
   #sheet.shake { animation: shake 0.35s ease; }
   @keyframes shake { 0%,100% { transform: translateY(0);} 25% { transform: translateY(0) translateX(-6px);} 75% { transform: translateY(0) translateX(6px);} }
-  /* duplicate-question note, in the Mothership's voice */
-  #dupNote { display: none; margin: 10px 2px 0; font-size: 13px; line-height: 1.45; color: #9fd8a8; font-style: italic; }
-  #dupNote.show { display: block; }
+  /* duplicate-question note, in the Mothership's voice. It always reserves
+     its line (visibility, not display) so showing it can't push the
+     buttons below it around. */
+  #dupNote { min-height: 19px; visibility: hidden; margin: 10px 2px 0; font-size: 13px; line-height: 1.45; color: #9fd8a8; font-style: italic; }
+  #dupNote.show { visibility: visible; }
   #reqInput.dupShake { animation: inputShake 0.45s ease; }
   @keyframes inputShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
 
@@ -334,10 +344,11 @@
   <h2>ADDRESS THE MOTHERSHIP</h2>
   <textarea id="reqInput" rows="3" maxlength="140" placeholder="Type your request… a law, a decision, anything."></textarea>
   <div id="micRow">
-    <button id="micBtn" type="button">●&nbsp; SPEAK</button>
+    <button id="micBtn" type="button"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>SPEAK</button>
     <span id="micHint">Tap SPEAK once, then talk — tap STOP when done.</span>
   </div>
   <div id="chips"></div>
+  <div id="moreRow"><button id="moreBtn" type="button" class="chip">More examples…</button></div>
   <div id="dupNote"></div>
   <div id="sheetActions">
     <button id="cancelBtn" type="button">CANCEL</button>
@@ -1023,11 +1034,10 @@
       });
       chipsEl.appendChild(b);
     });
-    var more = document.createElement('button');
-    more.type = 'button'; more.className = 'chip'; more.textContent = 'More examples…';
-    more.addEventListener('click', showChips); // fresh batch in place — no full list anymore
-    chipsEl.appendChild(more);
   }
+  // The More button lives outside the chips flow (its own fixed row), so
+  // it never moves when a new batch wraps differently. Wired once here.
+  $('moreBtn').addEventListener('click', showChips);
   function startChipRotation() {
     stopChipRotation();
     chipTimer = setInterval(showChips, 8000);
@@ -1048,10 +1058,12 @@
     micBtn.classList.add('unsupported');
     micHint.textContent = SR_UNSUPPORTED_NOTE;
   }
+  var MIC_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>';
+  var STOP_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
   function stopListening() {
     listening = false;
     micBtn.classList.remove('listening');
-    micBtn.innerHTML = '●&nbsp; SPEAK';
+    micBtn.innerHTML = MIC_ICON + 'SPEAK';
     if (rec) { try { rec.stop(); } catch (e) {} rec = null; }
   }
   micBtn.addEventListener('click', function () {
@@ -1096,7 +1108,7 @@
       rec.start();
       listening = true;
       micBtn.classList.add('listening');
-      micBtn.innerHTML = '■&nbsp; STOP';
+      micBtn.innerHTML = STOP_ICON + 'STOP';
       micHint.textContent = 'Listening… tap STOP when done.';
     } catch (e) {
       if (e && e.name === 'NotSupportedError') micHint.textContent = SR_UNSUPPORTED_NOTE;
