@@ -38,16 +38,38 @@
 
   /* ---------- THE MOTHERSHIP SCREEN (monolith) ---------- */
   #monolith {
-    flex: 0 0 38%;
+    flex: 0 0 36%;
     width: calc(100% - 28px);
     margin: 14px 0 0;
     position: relative; z-index: 1;
     background: linear-gradient(180deg, #0d0d12 0%, #08080b 55%, #0a0a0e 100%);
-    border: 1px solid #26262f;
+    border: 1px solid #33333e;
     border-radius: 10px;
-    box-shadow: 0 0 0 1px #000, 0 0 44px rgba(120, 140, 255, 0.06), inset 0 0 60px rgba(0,0,0,0.55);
+    /* a big cinema screen, not a panel: a dark bezel ring around the
+       glass, a faint sheen across it, and the deliberation glow below
+       (see .thinking) lights only the screen's edges */
+    box-shadow: 0 0 0 4px #0e0e12, 0 0 0 5px #26262f, 0 0 44px rgba(120, 140, 255, 0.06), inset 0 0 60px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05);
     display: flex; flex-direction: column;
     overflow: hidden;
+    transition: box-shadow 0.6s ease;
+  }
+  /* glass sheen: a faint diagonal light across the screen so it reads
+     as a lit surface facing the hall, not a flat card */
+  #monolith::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(115deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.015) 28%, transparent 45%);
+  }
+  /* deliberation glow, copied from the chadlab.io build (read off its
+     live bundle: mood color [150,160,255], power 0.45 + 0.25*sin(7t)^2,
+     shadowBlur 60 around the monolith): while the Mothership thinks,
+     the SCREEN edges glow soft periwinkle, pulsing gently ~2x a
+     second. It fades out when the verdict lands (the 0.6s transition
+     above). The glow is on the screen only — the verdict digit itself
+     stays flat, no glow, plain 0, as before. */
+  #monolith.thinking { animation: monoGlowPulse 0.45s ease-in-out infinite alternate; }
+  @keyframes monoGlowPulse {
+    from { box-shadow: 0 0 0 4px #0e0e12, 0 0 0 5px #26262f, 0 0 30px rgba(150,160,255,0.20), 0 0 70px rgba(150,160,255,0.11), inset 0 0 60px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05); }
+    to { box-shadow: 0 0 0 4px #0e0e12, 0 0 0 5px #26262f, 0 0 42px rgba(150,160,255,0.34), 0 0 95px rgba(150,160,255,0.18), inset 0 0 60px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05); }
   }
   #monolith::after { /* faint scanlines */
     content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -162,8 +184,10 @@
   #redBtn {
     /* In-flow now, sitting in the scene under the caption (no longer
        absolutely centered inside a chamber card) — the breathe/press
-       keyframes scale only, no centering translate. */
-    position: relative; z-index: 1; margin: 12px auto 0; flex: 0 0 auto;
+       keyframes scale only, no centering translate. It sits high, just
+       under the screen, with clear air between it and the crowd below,
+       so it reads as the one thing the whole hall is facing. */
+    position: relative; z-index: 1; margin: 8px auto 0; flex: 0 0 auto;
     width: 108px; height: 108px; border-radius: 50%;
     border: none; cursor: pointer; padding: 0;
     background:
@@ -213,8 +237,10 @@
       inset 0 6px 12px rgba(255,255,255,0.35);
   }
   #btnCaption {
-    /* In-flow above the button (was absolutely positioned below it). */
-    position: relative; z-index: 1; margin-top: 14px; text-align: center;
+    /* In-flow above the button (was absolutely positioned below it),
+       tight under the screen so button + caption read as one focal
+       point the crowd faces. */
+    position: relative; z-index: 1; margin-top: 8px; text-align: center;
     font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #a9a9b8; font-weight: 600;
     text-shadow: 0 1px 6px #000;
     transition: opacity 0.5s ease;
@@ -1373,6 +1399,12 @@
           phase: Math.random() * Math.PI * 2,
           speed: 0.5 + Math.random() * 0.7,
           shade: 0.85 + Math.random() * 0.3,
+          // people, not dots: each figure has its own height, width
+          // and (half of them) a darker hair cap, so the crowd reads
+          // as a hall full of different seated people
+          hVar: 0.92 + Math.random() * 0.16,
+          wVar: 0.9 + Math.random() * 0.22,
+          hair: Math.random() < 0.5,
           // walk-in entrance (plays once on page load): back rows first,
           // staggered across the row; left half enters from the left edge,
           // right half from the right edge
@@ -1387,10 +1419,12 @@
       }
     }
   }
-  // Audience band: the lower scene, just below the red button down to
-  // just above the record strip. Measured off the live layout in
-  // sizeCanvas so the rows never slide under the button; fractions are
-  // only a fallback if layout isn't ready yet.
+  // Audience band: the lower scene, below the red button down to just
+  // above the record strip. Measured off the live layout in sizeCanvas
+  // so the rows never slide under the button; fractions are only a
+  // fallback if layout isn't ready yet. The gap under the button is
+  // generous on purpose: the button floats high above the crowd, the
+  // one thing the whole hall faces, not something buried in it.
   var rowsTop = 0, rowsBottom = 0;
   function sizeCanvas() {
     // Size the buffer from the content box (clientWidth/Height), NOT the
@@ -1405,7 +1439,7 @@
     var btnBottom = redBtn.offsetTop + redBtn.offsetHeight;
     var stripTop = chamber.clientHeight - 76; // record strip (68px) + 8px gap
     if (btnBottom > 0 && stripTop > btnBottom + 60) {
-      rowsTop = btnBottom + 12;
+      rowsTop = btnBottom + 34;
       rowsBottom = stripTop;
     } else {
       rowsTop = chamber.clientHeight * 0.64;
@@ -1441,11 +1475,14 @@
       cx.stroke();
     }
     cx.restore();
-    // bench rows, back to front
+    // bench rows, back to front. The rows arc UP in the middle
+    // (negative lift): an amphitheater bowl wrapping around the stage,
+    // the center seats nearest the screen and the button — the whole
+    // crowd oriented toward the front, not bowed away from it.
     var rows = 5;
     for (var r = 0; r < rows; r++) {
       var yBase = rowsTop + r * (rowsBottom - rowsTop) / (rows - 1);
-      var lift = (rowsBottom - rowsTop) / (rows - 1) * 0.35; // arc bow
+      var lift = (rowsBottom - rowsTop) / (rows - 1) * -0.30; // arc bow, up toward the screen
       var thick = (rowsBottom - rowsTop) / (rows - 1) * (0.15 + r * 0.03);
       var x0 = W * (0.06 - r * 0.008), x1 = W * (0.94 + r * 0.008);
       // bench back
@@ -1471,14 +1508,14 @@
     for (var i = 0; i < people.length; i++) {
       var p = people[i];
       var yBase = rowsTop + p.row * (rowsBottom - rowsTop) / 4;
-      var lift = (rowsBottom - rowsTop) / 4 * 0.35;
+      var lift = (rowsBottom - rowsTop) / 4 * -0.30; // same upward bowl as the benches
       var seatX = (0.06 - p.row * 0.008 + p.t * (0.88 + p.row * 0.016)) * W;
       var yy = yBase + lift * 4 * p.t * (1 - p.t) * 0.0 + (yBase + lift * (1 - Math.pow(2 * p.t - 1, 2)) * 0.5) * 0;
       // y on the arc: quadratic bezier at t
       var y0 = yBase, yc = yBase + lift, y1 = yBase;
       var ay = (1 - p.t) * (1 - p.t) * y0 + 2 * (1 - p.t) * p.t * yc + p.t * p.t * y1;
       var bob = Math.sin(now / 1000 * p.speed + p.phase) * 1.4;
-      var headR = (rowsBottom - rowsTop) / 4 * (0.13 + p.row * 0.032);
+      var headR = (rowsBottom - rowsTop) / 4 * (0.13 + p.row * 0.032) * p.hVar;
       // walk-in entrance: glide in from the side edge along the row,
       // standing a little taller with a walking bounce, then sink into
       // the seat. Once e hits 1 this is exactly the old seated pose —
@@ -1535,10 +1572,28 @@
       }
       var py = ay - walkLift - reactJump + headR * 0.85 * groanE + leanDrop;
       var sh = p.shade;
+      // torso: a seated back below the shoulders, so the figure reads
+      // as a person, not a floating head. Slightly darker than the
+      // shoulders, tapering a touch toward the waist, ending just past
+      // the bench line so the body tucks into the seat. Drawn from py,
+      // so walk-in lift, cheer jump, groan sink and lean-in all carry it.
+      var tTop = py - headR * 0.85 + bob, tBot = py + headR * 1.15 + bob;
+      var tWTop = headR * 1.12 * p.wVar, tWBot = headR * 0.92 * p.wVar;
+      cx.fillStyle = 'rgb(' + Math.round(24 * sh) + ',' + Math.round(24 * sh) + ',' + Math.round(31 * sh) + ')';
+      cx.beginPath();
+      cx.moveTo(x - tWTop, tTop);
+      cx.lineTo(x + tWTop, tTop);
+      cx.quadraticCurveTo(x + tWBot + headR * 0.12, (tTop + tBot) / 2, x + tWBot, tBot);
+      cx.lineTo(x - tWBot, tBot);
+      cx.quadraticCurveTo(x - tWBot - headR * 0.12, (tTop + tBot) / 2, x - tWTop, tTop);
+      cx.closePath(); cx.fill();
+      // neck
+      cx.fillStyle = 'rgb(' + Math.round(33 * sh) + ',' + Math.round(33 * sh) + ',' + Math.round(42 * sh) + ')';
+      cx.fillRect(x - headR * 0.3, py - headR * 1.15 + bob, headR * 0.6, headR * 0.55);
       // shoulders (droop flatter on a groan)
       cx.fillStyle = 'rgb(' + Math.round(30 * sh) + ',' + Math.round(30 * sh) + ',' + Math.round(38 * sh) + ')';
       cx.beginPath();
-      cx.ellipse(x, py - headR * 0.4 + bob, headR * 1.7, headR * 1.05 * (1 - 0.25 * groanE), 0, Math.PI, 0);
+      cx.ellipse(x, py - headR * 0.4 + bob, headR * 1.7 * p.wVar, headR * 1.05 * (1 - 0.25 * groanE), 0, Math.PI, 0);
       cx.fill();
       // arms up on a cheer — thrown up from the shoulders, rising with
       // the envelope; same dark silhouette color, round caps
@@ -1547,15 +1602,22 @@
         cx.lineWidth = headR * 0.5; cx.lineCap = 'round';
         var armLen = headR * 1.6 * cheerE;
         cx.beginPath();
-        cx.moveTo(x - headR * 1.15, py - headR * 0.45 + bob);
-        cx.lineTo(x - headR * 1.15 - armLen * 0.55, py - headR * 0.45 + bob - armLen);
-        cx.moveTo(x + headR * 1.15, py - headR * 0.45 + bob);
-        cx.lineTo(x + headR * 1.15 + armLen * 0.55, py - headR * 0.45 + bob - armLen);
+        cx.moveTo(x - headR * 1.15 * p.wVar, py - headR * 0.45 + bob);
+        cx.lineTo(x - headR * 1.15 * p.wVar - armLen * 0.55, py - headR * 0.45 + bob - armLen);
+        cx.moveTo(x + headR * 1.15 * p.wVar, py - headR * 0.45 + bob);
+        cx.lineTo(x + headR * 1.15 * p.wVar + armLen * 0.55, py - headR * 0.45 + bob - armLen);
         cx.stroke();
       }
       // head (bows down on a groan)
       cx.fillStyle = 'rgb(' + Math.round(38 * sh) + ',' + Math.round(38 * sh) + ',' + Math.round(48 * sh) + ')';
       cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop + leanHead, headR, 0, Math.PI * 2); cx.fill();
+      // hair: half the crowd gets a darker cap over the top of the
+      // head — just enough variation to read as different people,
+      // still a dark silhouette, no faces
+      if (p.hair) {
+        cx.fillStyle = 'rgb(' + Math.round(19 * sh) + ',' + Math.round(19 * sh) + ',' + Math.round(25 * sh) + ')';
+        cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop + leanHead, headR * 0.98, Math.PI, 0, true); cx.fill();
+      }
       // rim light on head
       cx.strokeStyle = 'rgba(190,190,220,0.20)'; cx.lineWidth = 1.2;
       cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop + leanHead, headR - 0.6, -2.5, -0.6); cx.stroke();
@@ -1961,6 +2023,9 @@
   function startDeliberation() {
     state = 'deliberating';
     showState('delib');
+    // the screen edges glow while it thinks (see #monolith.thinking);
+    // the glow fades out in revealVerdict when the digit lands
+    monolith.classList.add('thinking');
     setChamberButtons('none');
     // share button stays: it shares the previous latest record until the
     // new verdict lands and replaces it
@@ -1988,6 +2053,7 @@
       var verdict = decideVerdict(currentRequest);
       var isYes = verdict === 1;
       showState('verdict');
+      monolith.classList.remove('thinking'); // edge glow fades out as the digit lands
       noteEl.classList.remove('show');
       digitEl.textContent = String(verdict);
       digitEl.classList.toggle('yes', isYes);
