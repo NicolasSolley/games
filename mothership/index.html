@@ -943,7 +943,7 @@
     // until the new verdict lands and replaces it).
     var latest = log[0];
     if (!latest) return;
-    var text = 'The Mothership said ' + latest.v + ': "' + latest.t + '"\n\nClick the link and go bother the Mothership yourself\n\n' + GAME_URL;
+    var text = 'The Mothership said ' + latest.v + ': "' + latest.t + '"\n\nAddress the almighty Mothership yourself — it is waiting.\n\n' + GAME_URL;
     if (navigator.share) {
       // Single text block, no separate url field: iOS Messages drops the
       // text when a url is passed separately and shares just the link.
