@@ -619,6 +619,9 @@
         floaters = [];
         milestoneIdx = 0;
         visionOn = false; visionHeld = false; visionUsed = 0; visionCdLeft = 0;
+        visionBtn.classList.remove("on");
+        updateVisionBtn();
+        toastEl.classList.remove("show");
         scheduleSpawns(6);
         updateScore();
       }
@@ -638,6 +641,11 @@
       function startRun() {
         resetRun();
         state = "playing";
+        if (thumbMode) {
+          visionOn = true;
+          visionBtn.classList.add("on");
+          visionBtn.textContent = "SEEING THE FUTURE…";
+        }
       }
       function die() {
         state = "dead";
@@ -755,6 +763,18 @@
         scheduleSpawns(runT + 6);
 
         // player eases toward target
+        if (thumbMode) {
+          // screenshot mode: the psychic dodges on their own, so the
+          // thumbnail catches a live run instead of a death screen
+          var threat = null;
+          for (var k = 0; k < spawnQueue.length; k++) {
+            var hh = spawnQueue[k];
+            var hy = hazardY(hh, runT);
+            if (hy > playerY - 320 && hy < playerY + 30 && Math.abs(hh.x - px) < 110) { threat = hh; break; }
+          }
+          if (threat) targetPx = threat.x < px ? Math.min(W - 30, px + 140) : Math.max(30, px - 140);
+          else targetPx = W / 2 + Math.sin(runT * 0.7) * 90;
+        }
         var dx = targetPx - px;
         px += dx * Math.min(1, dt * 14);
         px = Math.max(30, Math.min(W - 30, px));
@@ -858,10 +878,14 @@
             }
           }
           drawPlayer(px, playerY, true);
-          ctx.fillStyle = "rgba(110, 231, 255, 0.9)";
           ctx.font = "900 13px system-ui, sans-serif";
           ctx.textAlign = "center";
-          ctx.fillText("— 5 SECONDS FROM NOW —", W / 2, 96);
+          var banner = "— 5 SECONDS FROM NOW —";
+          var bw = ctx.measureText(banner).width + 28;
+          ctx.fillStyle = "rgba(20, 8, 43, 0.65)";
+          rr(W / 2 - bw / 2, 148, bw, 26, 13); ctx.fill();
+          ctx.fillStyle = "rgba(110, 231, 255, 0.95)";
+          ctx.fillText(banner, W / 2, 166);
           ctx.restore();
         }
 
