@@ -1734,11 +1734,15 @@
       digitEl.style.transform = '';
       ding();
       triggerReaction(isYes); // audience reacts with the ding, not before
+      // The record updates in the SAME moment as the digit + ding — it
+      // used to trail ~350ms behind (addToLog lived in the timeout below),
+      // so the collapsed box kept showing the previous entry after a
+      // verdict landed. The note + button fade can still wait 350ms.
+      addToLog(verdict, currentRequest);
       state = 'verdict';
       setTimeout(function () {
         noteEl.classList.add('show');
         setChamberButtons('red');
-        addToLog(verdict, currentRequest);
       }, 350);
     }, fadeMs + 500);
   }
