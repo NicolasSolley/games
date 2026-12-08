@@ -109,7 +109,6 @@
   #delibDots span:nth-child(2) { animation-delay: 0.18s; }
   #delibDots span:nth-child(3) { animation-delay: 0.36s; }
   @keyframes delibPulse { 0%,100% { opacity: 0.25; transform: translateY(0);} 50% { opacity: 1; transform: translateY(-5px);} }
-  #delibStatus { font-size: 10px; letter-spacing: 0.22em; text-indent: 0.22em; color: #55555f; font-weight: 600; }
 
   /* docket plaque: what the Mothership is deciding on */
   #decidingOn { display: none; padding: 12px 16px 0; text-align: center; }
@@ -437,8 +436,6 @@
       </div>
       <div class="monoState hidden" id="stateDelib">
         <div id="delibDots"><span></span><span></span><span></span></div>
-        <div class="monoSmall">DELIBERATING</div>
-        <div id="delibStatus">DIALING UP…</div>
       </div>
       <div class="monoState hidden" id="stateVerdict">
         <div id="verdictWrap">
@@ -1008,336 +1005,93 @@
     document.body.removeChild(ta); done();
   }
   shareBtn.addEventListener('click', shareVerdict);
-  /* ---------- processing sounds: retro computer chatter ---------- */
-  var procStop = null, statusTimer = null;
-  var STATUS_LINES = ['DIALING UP…', 'CONSULTING MAINFRAME…', 'SPINNING FLOPPY…', 'BEEP BOOP…', 'HUMMING LOUDLY…', 'ASKING THE MODEM…', 'WAKING THE HAMSTER…', 'POLISHING THE 1…', 'DUSTING OFF THE 0…', 'PHONING THE FUTURE…', 'COUNTING ON FINGERS…', 'GOOGLING IT SLOWLY…', 'BLOWING INTO THE CARTRIDGE…', 'ASKING A MAGIC 8-BALL…', 'REBOOTING THE UNIVERSE…', 'WARMING UP THE TUBES…', 'FEEDING THE PIGEONS…', 'SHAKING THE ETCH A SKETCH…'];
+  /* ---------- processing sounds ---------- */
+  var procStop = null;
+  /* ---------- thinking sound: the chadlab.io loading drone ----------
+     Recreated from the other site's audio engine (mothership.chadlab.io,
+     its think()): three detuned sawtooth oscillators (55 / 55.3 / 82.4 Hz)
+     doubling over 7s through a lowpass sweeping 180 -> 1800 Hz, plus a
+     heartbeat thump (60 -> 38 Hz sine) every 700ms. This REPLACES the old
+     27-sound shuffled deck (dial-up, modem, floppy, beeps...) — the deck
+     and the ~1-in-5 goofy moment are gone, because they conflict with one
+     single loading sound. The 55 Hz room hum underneath is kept: theirs
+     runs the same hum under the drone. The reveal (fade 0.65s, 0.5s
+     silence, bell ding) is untouched. */
   function startProcessingSounds() {
     var c = audio(); if (!c) return function () {};
     var master = c.createGain(); master.gain.value = 0.55; master.connect(c.destination);
     var live = true;
-    var sources = [], timers = [];
-    function later(fn, ms) { var t = setTimeout(function () { if (live) fn(); }, ms); timers.push(t); }
-    var len = c.sampleRate, noise = c.createBuffer(1, len, c.sampleRate), nd = noise.getChannelData(0);
-    for (var ni = 0; ni < len; ni++) nd[ni] = Math.random() * 2 - 1;
-    function tone(freq, dur, type, vol, slideTo) {
-      var t = c.currentTime;
-      var o = c.createOscillator(), g = c.createGain();
-      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
-      if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t + dur);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(master);
-      o.start(t); o.stop(t + dur + 0.05);
-      sources.push(o);
+    var sources = [];
+    // small generated-impulse reverb, like theirs (noise decay, wet
+    // 0.35): the drone + heartbeat get a send to it
+    var verb = null, verbWet = null;
+    try {
+      verb = c.createConvolver();
+      var irLen = Math.round(c.sampleRate * 2.5);
+      var ir = c.createBuffer(2, irLen, c.sampleRate);
+      for (var ch = 0; ch < 2; ch++) {
+        var d = ir.getChannelData(ch);
+        for (var i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 3.2);
+      }
+      verb.buffer = ir;
+      verbWet = c.createGain(); verbWet.gain.value = 0.35;
+      verb.connect(verbWet); verbWet.connect(master);
+    } catch (e) { verb = null; }
+    function route(node, send) {
+      node.connect(master);
+      if (verb && send > 0) {
+        var s = c.createGain(); s.gain.value = send;
+        node.connect(s); s.connect(verb);
+      }
     }
-    function click(vol, freq) {
-      var t = c.currentTime;
-      var n = c.createBufferSource(); n.buffer = noise;
-      var f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq || 1800; f.Q.value = 2.5;
-      var g = c.createGain();
-      g.gain.setValueAtTime(vol, t);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
-      n.connect(f); f.connect(g); g.connect(master);
-      n.start(t); n.stop(t + 0.05);
-      sources.push(n);
-    }
-    // mainframe hum, runs until stopped
+    // room hum, runs until stopped (same 55 Hz bed as theirs)
     var hum = c.createOscillator(); hum.type = 'sine'; hum.frequency.value = 55;
     var humG = c.createGain(); humG.gain.value = 0.05;
     hum.connect(humG); humG.connect(master); hum.start(); sources.push(hum);
     var hum2 = c.createOscillator(); hum2.type = 'triangle'; hum2.frequency.value = 110.5;
     var hum2G = c.createGain(); hum2G.gain.value = 0.02;
     hum2.connect(hum2G); hum2G.connect(master); hum2.start(); sources.push(hum2);
-    function r2chirp() {
-      var n = 4 + Math.floor(Math.random() * 3);
-      var base = 700 + Math.random() * 500, t0 = 0;
-      for (var i = 0; i < n; i++) {
-        (function (delay) {
-          later(function () {
-            var f = base * (0.7 + Math.random() * 0.9);
-            tone(f, 0.07 + Math.random() * 0.05, 'sine', 0.12, f * (0.6 + Math.random() * 1.1));
-          }, delay);
-        })(t0);
-        t0 += 80 + Math.random() * 60;
-      }
-    }
-    function modem() {
-      var t = c.currentTime;
-      var o1 = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain();
-      o1.type = 'square'; o1.frequency.value = 1400;
-      o2.type = 'square'; o2.frequency.value = 2250;
-      var lfo = c.createOscillator(); lfo.frequency.value = 31;
-      var lfoG = c.createGain(); lfoG.gain.value = 420;
-      lfo.connect(lfoG); lfoG.connect(o1.frequency); lfoG.connect(o2.frequency);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.045, t + 0.05);
-      g.gain.setValueAtTime(0.045, t + 0.35);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
-      o1.connect(g); o2.connect(g); g.connect(master);
-      o1.start(t); o2.start(t); lfo.start(t);
-      o1.stop(t + 0.55); o2.stop(t + 0.55); lfo.stop(t + 0.55);
-      sources.push(o1, o2, lfo);
-    }
-    function floppy() {
-      var n = 5 + Math.floor(Math.random() * 4), t0 = 0;
-      for (var i = 0; i < n; i++) {
-        (function (delay) {
-          later(function () { click(0.14, 900 + Math.random() * 1400); }, delay);
-        })(t0);
-        t0 += 55 + Math.random() * 110;
-      }
-    }
-    function blips() {
-      var n = 3 + Math.floor(Math.random() * 3), t0 = 0;
-      for (var i = 0; i < n; i++) {
-        (function (delay) {
-          later(function () { tone(300 + Math.random() * 1400, 0.06, 'square', 0.05); }, delay);
-        })(t0);
-        t0 += 90 + Math.random() * 90;
-      }
-    }
-    function beeps() {
-    // random computer beeps: random pitches, random pattern — fake
-    // advanced processing. The sounds are random; the verdict is not.
-    var n = 5 + Math.floor(Math.random() * 5), t0 = 0;
-    for (var i = 0; i < n; i++) {
-      (function (delay) {
-        later(function () {
-          tone(350 + Math.random() * 2100, 0.04 + Math.random() * 0.09,
-            Math.random() < 0.5 ? 'square' : 'sine', 0.06 + Math.random() * 0.05);
-        }, delay);
-      })(t0);
-      t0 += 45 + Math.random() * 110;
-    }
-  }
-  function dialup() {
-    // classic dial-up handshake: warbling tones up and down
-    var t0 = 0;
-    for (var i = 0; i < 6; i++) {
-      (function (delay, up) {
-        later(function () {
-          tone(up ? 1200 + Math.random() * 300 : 500 + Math.random() * 200,
-            0.16, 'sawtooth', 0.04, up ? 2400 : 300);
-        }, delay);
-      })(t0, i % 2 === 0);
-      t0 += 150 + Math.random() * 80;
-    }
-  }
-  function raspberry() {
-    // a rude little buzz — the Mothership clearing its throat
-    tone(220 + Math.random() * 80, 0.28, 'sawtooth', 0.09, 90);
-    later(function () { tone(180, 0.12, 'sawtooth', 0.06, 70); }, 120);
-  }
-  function slideWhistle() {
-    tone(600 + Math.random() * 400, 0.5, 'sine', 0.07, 1800 + Math.random() * 600);
-    later(function () { tone(1800, 0.4, 'sine', 0.05, 500); }, 480);
-  }
-  function kazoo() {
-    var n = 3 + Math.floor(Math.random() * 3), t0 = 0;
-    for (var i = 0; i < n; i++) {
-      (function (delay) {
-        later(function () {
-          var f = 300 + Math.random() * 500;
-          tone(f, 0.14, 'sawtooth', 0.05, f * (0.8 + Math.random() * 0.5));
-        }, delay);
-      })(t0);
-      t0 += 130 + Math.random() * 90;
-    }
-  }
-  function typewriter() {
-    var n = 6 + Math.floor(Math.random() * 5), t0 = 0;
-    for (var i = 0; i < n; i++) {
-      (function (delay) {
-        later(function () { click(0.16, 1400 + Math.random() * 1600); }, delay);
-      })(t0);
-      t0 += 45 + Math.random() * 60;
-    }
-    later(function () { tone(900, 0.08, 'square', 0.06, 300); }, t0 + 60); // ding
-  }
-  function keyboardTyping() {
-    // modern keyboard typing: soft fast key taps in bursts, like someone
-    // typing quickly — quieter and lower than the typewriter clack, no ding
-    var n = 14 + Math.floor(Math.random() * 10), t0 = 0;
-    for (var i = 0; i < n; i++) {
-      (function (delay) {
-        later(function () {
-          // every so often a lower spacebar thock instead of a key tap
-          if (Math.random() < 0.15) click(0.10, 500 + Math.random() * 200);
-          else click(0.07, 900 + Math.random() * 900);
-        }, delay);
-      })(t0);
-      // bursts of fast typing with little pauses between words
-      t0 += (Math.random() < 0.25) ? 140 + Math.random() * 120 : 55 + Math.random() * 55;
-    }
-  }
-  function errorBuzz() {
-    tone(160, 0.35, 'square', 0.07, 110);
-    later(function () { tone(140, 0.3, 'square', 0.06, 100); }, 200);
-  }
-  function coinDing() {
-    tone(988, 0.09, 'sine', 0.08);
-    later(function () { tone(1319, 0.25, 'sine', 0.08); }, 90);
-  }
-  function dotMatrix() {
-    // dot-matrix printer chatter: fast clicks over a high whine
-    var n = 10 + Math.floor(Math.random() * 8), t0 = 0;
-    for (var i = 0; i < n; i++) {
-      (function (delay) {
-        later(function () { click(0.12, 2200 + Math.random() * 1200); }, delay);
-      })(t0);
-      t0 += 35 + Math.random() * 30;
-    }
-    tone(2400, 0.3, 'sawtooth', 0.015, 2600);
-  }
-  function winDing() {
-    // old Windows ding: soft two-note chime
-    tone(659, 0.12, 'triangle', 0.08);
-    later(function () { tone(880, 0.3, 'triangle', 0.08); }, 110);
-  }
-  function faxNoise() {
-    // fax handshake squeal
-    var t = c.currentTime;
-    var o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.value = 2100;
-    var lfo = c.createOscillator(); lfo.frequency.value = 7;
-    var lfoG = c.createGain(); lfoG.gain.value = 300;
-    lfo.connect(lfoG); lfoG.connect(o.frequency);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.04, t + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
-    o.connect(g); g.connect(master);
-    o.start(t); o.stop(t + 0.75); lfo.start(t); lfo.stop(t + 0.75);
-    sources.push(o, lfo);
-  }
-  function tapeRewind() {
-    // tape rewinding: rising whine
-    tone(300 + Math.random() * 200, 0.7, 'sawtooth', 0.035, 1600 + Math.random() * 600);
-    later(function () { click(0.1, 3000); }, 350);
-  }
-  function robotWarble() {
-    // robot warble: square wave wobbling up and down
-    var t0 = 0;
-    for (var i = 0; i < 5; i++) {
-      (function (delay, up) {
-        later(function () {
-          tone(up ? 400 : 900, 0.12, 'square', 0.05, up ? 900 : 400);
-        }, delay);
-      })(t0, i % 2 === 0);
-      t0 += 120;
-    }
-  }
-  function laserZap() {
-    tone(2200 + Math.random() * 600, 0.35, 'sine', 0.08, 120);
-  }
-  function clownHorn() {
-    // sad little honk
-    tone(233, 0.22, 'sawtooth', 0.08, 220);
-    later(function () { tone(220, 0.4, 'sawtooth', 0.08, 175); }, 210);
-  }
-  function dialTone() {
-    // DTMF keypad beeps
-    var keys = [697, 770, 852, 941], t0 = 0;
-    for (var i = 0; i < 4; i++) {
-      (function (delay) {
-        later(function () {
-          tone(keys[Math.floor(Math.random() * keys.length)], 0.09, 'sine', 0.07);
-          tone(1209 + Math.random() * 300, 0.09, 'sine', 0.05);
-        }, delay);
-      })(t0);
-      t0 += 110 + Math.random() * 60;
-    }
-  }
-  function staticBurst() {
-    var t = c.currentTime;
-    var n = c.createBufferSource(); n.buffer = noise;
-    var f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 1200;
-    var g = c.createGain();
-    g.gain.setValueAtTime(0.09, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
-    n.connect(f); f.connect(g); g.connect(master);
-    n.start(t); n.stop(t + 0.3);
-    sources.push(n);
-  }
-  function sadTrombone() {
-    // the classic wah-wah-wah-waaaaah: four descending sawtooth notes
-    var notes = [233.08, 220, 207.65, 196], t0 = 0;
-    for (var i = 0; i < notes.length; i++) {
-      (function (delay, f, last) {
-        later(function () { tone(f, last ? 0.9 : 0.32, 'sawtooth', 0.07, f * 0.94); }, delay);
-      })(t0, notes[i], i === notes.length - 1);
-      t0 += 360;
-    }
-  }
-  function recordScratch() {
-    // vinyl scratch: a noise burst swept down through a bandpass, twice
-    function scratch(delay) {
-      later(function () {
-        var t = c.currentTime;
-        var n = c.createBufferSource(); n.buffer = noise;
-        var f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.5;
-        f.frequency.setValueAtTime(3200, t);
-        f.frequency.exponentialRampToValueAtTime(300, t + 0.28);
-        var g = c.createGain();
-        g.gain.setValueAtTime(0.12, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-        n.connect(f); f.connect(g); g.connect(master);
-        n.start(t); n.stop(t + 0.32);
-        sources.push(n);
-      }, delay);
-    }
-    scratch(0);
-    scratch(320);
-  }
-  function airHorn() {
-    // stadium air horn: a short sawtooth chord blast
-    tone(370, 0.35, 'sawtooth', 0.06, 370);
-    tone(466, 0.35, 'sawtooth', 0.05, 466);
-    tone(554, 0.35, 'sawtooth', 0.04, 554);
-  }
-  function windowsError() {
-    // the classic error "dun-dun": a dissonant two-note square chord
-    tone(220, 0.5, 'square', 0.05, 220);
-    tone(233.08, 0.5, 'square', 0.05, 233.08);
-    later(function () { tone(220, 0.35, 'square', 0.04, 220); tone(233.08, 0.35, 'square', 0.04, 233.08); }, 420);
-  }
-  function boing() {
-    // springy boing
-    tone(150 + Math.random() * 100, 0.4, 'sine', 0.09, 700 + Math.random() * 300);
-    later(function () { tone(500, 0.2, 'sine', 0.05, 200); }, 200);
-  }
-  // Every thinking session draws a fresh shuffled deck of sounds — a
-  // sound rarely repeats inside one run, and no two runs sound alike.
-  var deck = [beeps, r2chirp, modem, floppy, blips, dialup, raspberry, slideWhistle, kazoo, typewriter, keyboardTyping, errorBuzz, coinDing, dotMatrix, winDing, faxNoise, tapeRewind, robotWarble, laserZap, clownHorn, dialTone, staticBurst, boing, sadTrombone, recordScratch, airHorn, windowsError];
-  function shuffleDeck() {
-    for (var i = deck.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = deck[i]; deck[i] = deck[j]; deck[j] = t;
-    }
-  }
-  shuffleDeck();
-  var deckIdx = 0;
-    function schedule() {
+    // the loading drone (theirs' think()): three detuned sawtooths
+    // doubling over 7s, lowpass sweeping 180 -> 1800 Hz over 7s.
+    // Drone gain 0.2 here (theirs is 0.12 into a 0.9 master; ours is
+    // 0.55, so 0.2 lands at the same effective level).
+    var t0 = c.currentTime;
+    var droneG = c.createGain();
+    droneG.gain.setValueAtTime(0.0001, t0);
+    droneG.gain.exponentialRampToValueAtTime(0.2, t0 + 1.2);
+    var droneF = c.createBiquadFilter();
+    droneF.type = 'lowpass';
+    droneF.frequency.setValueAtTime(180, t0);
+    droneF.frequency.linearRampToValueAtTime(1800, t0 + 7);
+    [55, 55.3, 82.4].forEach(function (f) {
+      var o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t0);
+      o.frequency.exponentialRampToValueAtTime(2 * f, t0 + 7);
+      o.connect(droneF); o.start(t0);
+      sources.push(o);
+    });
+    droneF.connect(droneG);
+    route(droneG, 0.6);
+    // heartbeat thump every 700ms (theirs: 60 -> 38 Hz sine, 0.3s)
+    function thump() {
       if (!live) return;
-      if (deckIdx >= deck.length) { shuffleDeck(); deckIdx = 0; }
-      deck[deckIdx++]();
-      timers.push(setTimeout(schedule, 450 + Math.random() * 550));
+      var t = c.currentTime;
+      var o = c.createOscillator();
+      o.frequency.setValueAtTime(60, t);
+      o.frequency.exponentialRampToValueAtTime(38, t + 0.25);
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.4, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      o.connect(g);
+      route(g, 0.2);
+      o.start(t); o.stop(t + 0.32);
     }
-    schedule();
-    // Surprise silly moment, ~1 in 4-5 runs: a short goofy sequence
-    // mid-deliberation (sad trombone into a kazoo, a record scratch,
-    // or a clown horn + air horn). Never every run, so it stays a treat.
-    if (Math.random() < 0.22) {
-      later(function () {
-        var pick = Math.floor(Math.random() * 3);
-        if (pick === 0) { sadTrombone(); later(function () { kazoo(); }, 1900); }
-        else if (pick === 1) { recordScratch(); }
-        else { clownHorn(); later(function () { airHorn(); }, 450); }
-      }, 2000 + Math.random() * 2000);
-    }
+    thump();
+    var heartTimer = setInterval(thump, 700);
     return function stop() {
       live = false;
-      timers.forEach(clearTimeout);
+      clearInterval(heartTimer);
       // Smooth fade-out (~0.65s) instead of a hard cut: ramp the master
       // gain down, then stop the sources once the fade has finished.
       // Returns the fade length so the reveal can wait it out plus its
@@ -1352,16 +1106,6 @@
       return FADE_MS;
     };
   }
-  function startStatusCycle() {
-    var el = $('delibStatus');
-    el.textContent = STATUS_LINES[Math.floor(Math.random() * STATUS_LINES.length)];
-    statusTimer = setInterval(function () {
-      var next;
-      do { next = STATUS_LINES[Math.floor(Math.random() * STATUS_LINES.length)]; } while (next === el.textContent);
-      el.textContent = next;
-    }, 850);
-  }
-  function stopStatusCycle() { if (statusTimer) { clearInterval(statusTimer); statusTimer = null; } }
 
   /* ---------- chamber canvas: benches + seated silhouettes ---------- */
   var cv = $('chamberCanvas'), cx = cv.getContext('2d');
@@ -2023,7 +1767,6 @@
     decidingOnText.textContent = currentRequest;
     decidingOn.classList.add('show');
     procStop = startProcessingSounds();
-    startStatusCycle();
     var wait = 7000 + Math.random() * 2000;
     setTimeout(function () { revealVerdict(); }, wait);
   }
@@ -2036,7 +1779,6 @@
   function revealVerdict() {
     var fadeMs = 0;
     if (procStop) { fadeMs = procStop() || 0; procStop = null; }
-    stopStatusCycle();
     setTimeout(function () {
       var verdict = decideVerdict(currentRequest);
       var isYes = verdict === 1;
