@@ -199,12 +199,13 @@
   }
   #btnCaption.dimmed { opacity: 0.35; }
   /* ---------- RECORD (session log) ---------- */
-  /* Collapsed record box is a FIXED height (160px, exactly 4 rows + 3px pad) with the
-     list scrolling inside it — it never grows as records pile up, so
-     the chamber above it never shrinks and its caption never clips.
-     The expand button is the only way to see the full list. */
+  /* Collapsed record box sizes to its content with a hard cap (160px,
+     exactly 4 rows + 3px pad) and the list scrolls inside it — it never
+     grows past the cap as records pile up, and it never sits as a big
+     empty box when there are few or no records. The expand button is
+     the only way to see the full list. */
   #record {
-    flex: 0 0 auto; margin: 10px 14px 14px; height: 160px;
+    flex: 0 0 auto; margin: 10px 14px 14px; height: auto; max-height: 160px;
     border: 1px solid #1b1b22; border-radius: 10px; background: #08080b;
     padding: 10px 12px 11px;
   }
@@ -219,7 +220,7 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
   #expandRecord:active { background: #232330; color: #d9d7e2; }
-  #recordList { display: flex; flex-direction: column; gap: 5px; height: 106px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 3px; }
+  #recordList { display: flex; flex-direction: column; gap: 5px; height: auto; max-height: 106px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 3px; }
   /* In the COLLAPSED list every entry is exactly one line tall: long text
      truncates with an ellipsis instead of wrapping, so a long entry can
      never eat the space of 3 rows and slice the last row in half. The
