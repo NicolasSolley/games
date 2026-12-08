@@ -296,6 +296,7 @@
   #micBtn.unsupported:active { transform: none; background: #20202a; }
   @keyframes micPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,60,60,0.35);} 50% { box-shadow: 0 0 0 9px rgba(255,60,60,0);} }
   #micHint { font-size: 12px; color: #6a6a78; }
+  #micReload { flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; cursor: pointer; background: #2a2a35; color: #e6e4ee; border: 1px solid #3a3a46; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; font-family: inherit; }
   /* The chips area is exactly 2 rows tall (2 x 68px + 1 x 7px gap =
      143px) so the More button below it never shifts, and 4 big
      chips fill it with no dead space. */
@@ -438,6 +439,7 @@
   <div id="micRow">
     <button id="micBtn" type="button"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>SPEAK</button>
     <span id="micHint">Tap SPEAK once, then talk — tap STOP when done.</span>
+    <button id="micReload" type="button" class="hidden">Reload page</button>
   </div>
   <div id="chips"></div>
   <div id="moreRow"><button id="moreBtn" type="button" class="chip">More examples…</button></div>
@@ -481,7 +483,7 @@
       redBtn = $('redBtn'), btnCaption = $('btnCaption'),
       recordList = $('recordList'),
       sheet = $('sheet'), backdrop = $('sheetBackdrop'), reqInput = $('reqInput'),
-      micBtn = $('micBtn'), micHint = $('micHint'), submitBtn = $('submitBtn'),
+      micBtn = $('micBtn'), micHint = $('micHint'), micReload = $('micReload'), submitBtn = $('submitBtn'),
       chipsEl = $('chips'), dupNote = $('dupNote'),
       stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
       digitEl = $('verdictDigit'), noteEl = $('verdictNote'),
@@ -1621,6 +1623,54 @@
   /* ---------- speech recognition (mic) ---------- */
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var rec = null, listening = false, finalText = '';
+  // iOS 27 WebKit can wedge speech recognition: after the app is
+  // backgrounded, a later session opens the mic but never delivers any
+  // audio, so the button claims to listen forever while nothing lands.
+  // Guards: a fresh recognizer per tap, stopped cleanly on
+  // backgrounding, plus a watchdog that calls a session dead when it
+  // hears nothing at all — instead of faking "working".
+  var SILENT_TIMEOUT_MS = 6000;   // nothing heard at all after a tap
+  var DEAD_GAP_MS = 15000;        // no recognition event at all, mid-session
+  var heardAnything = false, silentFails = 0, lastSrEventAt = 0;
+  var silentTimer = null, activityTimer = null;
+  function clearTapWatchdog() { if (silentTimer) { clearTimeout(silentTimer); silentTimer = null; } }
+  function clearActivityWatch() { if (activityTimer) { clearInterval(activityTimer); activityTimer = null; } }
+  function clearSilentWatchdog() { clearTapWatchdog(); clearActivityWatch(); }
+  function srHeard() {
+    // Proof the session is alive: audio reached the service. Resets
+    // the consecutive-failure count; clears only the tap-time timer —
+    // the activity watch keeps guarding the rest of the session.
+    heardAnything = true; silentFails = 0;
+    lastSrEventAt = Date.now();
+    clearTapWatchdog();
+  }
+  function handleSilentFailure() {
+    if (!listening) return;
+    silentFails++;
+    stopListening();
+    if (silentFails >= 2) {
+      micHint.textContent = 'Speech keeps coming back silent — this is a Safari hiccup. Reloading the page usually fixes it.';
+      micReload.classList.remove('hidden');
+    } else {
+      micHint.textContent = 'Didn\u2019t catch that — tap SPEAK and try again.';
+    }
+  }
+  function armSilentWatchdog() {
+    clearSilentWatchdog();
+    // Tap-time check: a session that hears nothing in its first seconds
+    // is wedged, not patient.
+    silentTimer = setTimeout(function () {
+      silentTimer = null;
+      if (listening && !heardAnything) handleSilentFailure();
+    }, SILENT_TIMEOUT_MS);
+    // Ongoing check: a healthy session keeps emitting events even in
+    // silence (pause -> onend -> restart -> onstart, or no-speech). A
+    // long stretch with zero events means the service died mid-session.
+    activityTimer = setInterval(function () {
+      if (!listening) return;
+      if (Date.now() - lastSrEventAt > DEAD_GAP_MS) handleSilentFailure();
+    }, 2000);
+  }
   // Safari on iOS supports webkitSpeechRecognition (backed by Apple's
   // dictation) since iOS 14.5, but embedded webviews often don't — so a
   // missing API is NOT necessarily a permission problem. The button stays
@@ -1649,6 +1699,8 @@
   var STOP_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
   function stopListening() {
     listening = false;
+    clearSilentWatchdog();
+    micReload.classList.add('hidden');
     micBtn.classList.remove('listening');
     micBtn.innerHTML = MIC_ICON + 'SPEAK';
     if (rec) { try { rec.stop(); } catch (e) {} rec = null; }
@@ -1661,12 +1713,22 @@
   // shows. A denial just shows the fallback note; no re-prompt loop.
   function startRecognition() {
     if (!SR) { micHint.textContent = srMissingNote(); return; }
+    // Never reuse a stale session: stop any in-flight recognizer
+    // first (a wedged one from before the app was backgrounded must
+    // not survive into the new tap).
+    if (rec) {
+      try { rec.onend = null; rec.onerror = null; rec.onresult = null; rec.stop(); } catch (e) {}
+      rec = null;
+    }
     try {
       rec = new SR();
       rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1;
       rec.continuous = true;
       finalText = reqInput.value ? reqInput.value + ' ' : '';
+      heardAnything = false;
+      micReload.classList.add('hidden');
       rec.onresult = function (e) {
+        srHeard();
         var interim = '', fin = '';
         for (var i = e.resultIndex; i < e.results.length; i++) {
           if (e.results[i].isFinal) fin += e.results[i][0].transcript;
@@ -1676,7 +1738,11 @@
         reqInput.value = (finalText + interim).trim();
         clearChipSelection();
       };
+      rec.onspeechstart = function () { srHeard(); };
+      rec.onsoundstart = function () { srHeard(); };
+      rec.onstart = function () { lastSrEventAt = Date.now(); };
       rec.onend = function () {
+        lastSrEventAt = Date.now();
         // Recognition ends on its own after a pause — keep going until STOP.
         if (listening && rec) {
           setTimeout(function () {
@@ -1685,6 +1751,7 @@
         }
       };
       rec.onerror = function (e) {
+        lastSrEventAt = Date.now();
         var err = (e && e.error) || '';
         if (err === 'no-speech' || err === 'aborted') {
           // Silence or a restart hiccup — not a failure. Stay listening;
@@ -1699,10 +1766,13 @@
       };
       rec.start();
       listening = true;
+      lastSrEventAt = Date.now();
+      armSilentWatchdog();
       micBtn.classList.add('listening');
       micBtn.innerHTML = STOP_ICON + 'STOP';
       micHint.textContent = 'Listening… tap STOP when done.';
     } catch (e) {
+      clearSilentWatchdog();
       if (e && e.name === 'NotSupportedError') micHint.textContent = srMissingNote();
       else if (e && e.name === 'NotAllowedError') micHint.textContent = SR_DENIED_NOTE;
       else micHint.textContent = 'Voice input failed here — type it instead.';
@@ -1726,6 +1796,14 @@
       startRecognition();
     }
   });
+  // Leaving the app mid-listen wedges the session on iOS — stop it
+  // cleanly so the next tap starts fresh instead of resuming a dead one.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopListening();
+  });
+  window.addEventListener('pagehide', function () { stopListening(); });
+  // The reload button only shows after two silent sessions in a row.
+  micReload.addEventListener('click', function () { location.reload(); });
 
   /* ---------- flow ---------- */
   redBtn.addEventListener('click', function () {
@@ -1798,6 +1876,10 @@
   }
   function hideDupNote() { dupNote.classList.remove('show'); }
   reqInput.addEventListener('input', function () { hideDupNote(); clearChipSelection(); });
+  // Tapping into the text box mid-listen means "I'll fix it myself" —
+  // stop listening at once, keep whatever speech already inserted.
+  reqInput.addEventListener('pointerdown', function () { if (listening) stopListening(); });
+  reqInput.addEventListener('focus', function () { if (listening) stopListening(); });
 
   submitBtn.addEventListener('click', function () {
     var text = reqInput.value.trim();
