@@ -132,13 +132,14 @@
     opacity: 0; transition: opacity 0.6s ease;
   }
   #verdictNote.show { opacity: 1; }
-  /* share button: appears only after a verdict lands, under the note.
-     Small pill so digit + note + button still fit the card. */
+  /* share button: appears only after a verdict lands, beside the RECORD
+     header (left of the expand button). Compact pill so it sits cleanly
+     in the header row; margin-left auto pushes it to the right side. */
   #shareBtn {
-    margin-top: 12px; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+    margin-left: auto; padding: 6px 14px; border-radius: 999px; cursor: pointer;
     background: transparent; color: #d9d7e2; border: 1px solid #3a3a48;
-    font-size: 12px; letter-spacing: 0.18em; text-indent: 0.18em; font-weight: 700;
-    font-family: inherit;
+    font-size: 11px; letter-spacing: 0.18em; text-indent: 0.18em; font-weight: 700;
+    font-family: inherit; flex: 0 0 auto;
   }
   #shareBtn:active { background: #232330; color: #f0eef5; }
   /* verdict is vertically centered in the monolith card, digit + note
@@ -219,7 +220,7 @@
     border: 1px solid #1b1b22; border-radius: 10px; background: #08080b;
     padding: 10px 12px 11px;
   }
-  #recordHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+  #recordHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
   #record h2 {
     font-size: 13px; letter-spacing: 0.22em; color: #a9a9b8; font-weight: 700; margin-bottom: 0;
   }
@@ -410,7 +411,6 @@
             <div id="verdictDigit">1</div>
           </div>
           <div id="verdictNote">THE VERDICT IS FINAL</div>
-          <button id="shareBtn" type="button" class="hidden">SHARE VERDICT</button>
         </div>
       </div>
     </div>
@@ -425,7 +425,7 @@
 
   <!-- RECORD -->
   <div id="record">
-    <div id="recordHead"><h2>RECORD</h2><button id="expandRecord" type="button" aria-label="Expand full record">⤢</button></div>
+    <div id="recordHead"><h2>RECORD</h2><button id="shareBtn" type="button" class="hidden">SHARE VERDICT</button><button id="expandRecord" type="button" aria-label="Expand full record">⤢</button></div>
     <div id="recordList"><div class="recEmpty">No requests yet. The Mothership waits.</div></div>
   </div>
 </div>
@@ -883,7 +883,11 @@
     partial(1174.66, 0.22, 1.4);
     partial(3241, 0.06, 0.9);
   }
+  // Crowd cheer/groan audio — quiet for now (Nick, Dec 8). Flip to true to
+  // bring the sounds back; the visual cheer/slump reactions are unaffected.
+  var CROWD_SOUNDS_ON = false;
   function crowdSound(isYes) {
+    if (!CROWD_SOUNDS_ON) return; // silenced — ding + visuals still play
     // Crowd noise tied to the verdict reaction, alongside the ding —
     // never instead of it. Synthesized with Web Audio in the same
     // style as the other sounds, and kept modest so the ding still leads.
@@ -931,13 +935,14 @@
     }
   }
   /* ---------- share verdict ---------- */
+  var GAME_URL = 'https://nicolassolley.github.io/games/mothership/';
   function shareVerdict() {
     var text = 'The Mothership said ' + lastVerdict + ': ' + currentRequest;
     if (navigator.share) {
-      navigator.share({ text: text }).catch(function () { /* dismissed — nothing to do */ });
+      navigator.share({ text: text, url: GAME_URL }).catch(function () { /* dismissed — nothing to do */ });
       return;
     }
-    copyText(text);
+    copyText(text + '\n' + GAME_URL);
   }
   function copyText(text) {
     function copied() {
