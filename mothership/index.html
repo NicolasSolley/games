@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
 <title>Mothership</title>
+<meta name="description" content="Ask anything. It prints 1 for yes, 0 for no. No explanation." />
 <meta property="og:title" content="Mothership" />
 <meta property="og:description" content="Ask anything. It prints 1 for yes, 0 for no. No explanation." />
 <meta property="og:image" content="https://nicolassolley.github.io/games/mothership/og-image.jpg" />
@@ -29,16 +30,18 @@
   }
   #stage {
     position: fixed; inset: 0;
-    display: flex; flex-direction: column;
+    display: flex; flex-direction: column; align-items: center;
     max-width: 560px; margin: 0 auto;
     background: #050506;
+    overflow: hidden;
   }
 
   /* ---------- THE MOTHERSHIP SCREEN (monolith) ---------- */
   #monolith {
     flex: 0 0 42%;
-    margin: 14px 14px 0;
-    position: relative;
+    width: calc(100% - 28px);
+    margin: 14px 0 0;
+    position: relative; z-index: 1;
     background: linear-gradient(180deg, #0d0d12 0%, #08080b 55%, #0a0a0e 100%);
     border: 1px solid #26262f;
     border-radius: 10px;
@@ -110,13 +113,12 @@
        must read as a normal 0. San Francisco's zero is a plain oval. */
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     font-weight: 800;
-    /* Sized against the monolith's own height (64% of #monoBody), NOT the
-       viewport: the old 34vh digit (up to 210px) plus the note needed more
-       room than #monoBody had, so content clipped off the card's bottom
-       edge (overflow: hidden). The vh line below is only a fallback for
-       browsers without container-query units. */
-    font-size: clamp(100px, 20vh, 150px);
-    font-size: min(190px, 64cqh);
+    /* Sized against the monolith's own height (90% of #monoBody), NOT the
+       viewport: the digit dominates the panel now — the old 190px cap
+       left it small against the tall panel. The vh line below is only a
+       fallback for browsers without container-query units. */
+    font-size: clamp(140px, 34vh, 260px);
+    font-size: min(320px, 90cqh);
     color: #f4f4ef;
     clip-path: inset(0 0 100% 0);
     /* digit sits a touch higher than the note now (Dec 8: +6px on top of
@@ -146,16 +148,21 @@
      together (the note rides directly under the digit) */
   #stateVerdict { justify-content: center; padding-top: 0; }
 
-  /* ---------- CHAMBER ---------- */
+  /* ---------- CHAMBER (full-stage backdrop) ---------- */
+  /* The chamber is no longer a card: it IS the stage. The canvas paints
+     the whole scene behind everything — monolith panel at top, red
+     button in the middle, audience rows + floor lines across the lower
+     scene, record strip overlaid at the bottom. No border, no radius. */
   #chamber {
-    flex: 1; position: relative; min-height: 0; margin: 10px 14px 0;
-    border-radius: 10px; overflow: hidden;
-    background: #0a0a0e;
-    border: 1px solid #1b1b22;
+    position: absolute; inset: 0; z-index: 0; overflow: hidden;
+    background: #050506;
   }
   #chamberCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #redBtn {
-    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    /* In-flow now, sitting in the scene under the caption (no longer
+       absolutely centered inside a chamber card) — the breathe/press
+       keyframes scale only, no centering translate. */
+    position: relative; z-index: 1; margin: 16px auto 0; flex: 0 0 auto;
     width: 132px; height: 132px; border-radius: 50%;
     border: none; cursor: pointer; padding: 0;
     background:
@@ -189,13 +196,13 @@
      grows a touch — so the eye lands on it, the centerpiece. The
      scale is inside the keyframes (with the centering translate)
      so it never fights the base transform. */
-  @keyframes btnBreathe { 0%,100% { transform: translate(-50%,-50%) scale(1); box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 30px rgba(255,30,30,0.28), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} 50% { transform: translate(-50%,-50%) scale(1.025); box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 72px rgba(255,30,30,0.55), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} }
+  @keyframes btnBreathe { 0%,100% { transform: scale(1); box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 30px rgba(255,30,30,0.28), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} 50% { transform: scale(1.025); box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 72px rgba(255,30,30,0.55), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} }
   @keyframes btnRing { 0% { box-shadow: 0 0 0 0 rgba(255,45,45,0.45);} 70% { box-shadow: 0 0 0 26px rgba(255,45,45,0);} 100% { box-shadow: 0 0 0 26px rgba(255,45,45,0);} }
   /* Press: sinks in AND flares — a bright glow answers the tap
      (animation is off while pressed, so the full stack is restated
      here with the glow turned up). */
   #redBtn:active {
-    transform: translate(-50%, -50%) scale(0.92); animation: none;
+    transform: scale(0.92); animation: none;
     box-shadow:
       0 6px 18px rgba(0,0,0,0.65),
       0 0 0 7px #1c0505,
@@ -205,20 +212,25 @@
       inset 0 6px 12px rgba(255,255,255,0.35);
   }
   #btnCaption {
-    position: absolute; left: 0; right: 0; top: calc(50% + 84px); text-align: center;
+    /* In-flow above the button (was absolutely positioned below it). */
+    position: relative; z-index: 1; margin-top: 20px; text-align: center;
     font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #a9a9b8; font-weight: 600;
     text-shadow: 0 1px 6px #000;
     transition: opacity 0.5s ease;
   }
   #btnCaption.dimmed { opacity: 0.35; }
-  /* ---------- RECORD (session log) ---------- */
+  /* ---------- RECORD (translucent strip overlaid at the scene's bottom) ---------- */
   /* Collapsed record box shows exactly ONE row: the single most recent
      record, nothing else. Everything older lives behind the expand button
-     only. The box never grows past that one row, empty or full. */
+     only. The strip is exactly 81px tall, empty or full, and floats over
+     the chamber canvas at the very bottom of the scene. */
   #record {
-    flex: 0 0 auto; margin: 10px 14px 14px; height: auto;
-    border: 1px solid #1b1b22; border-radius: 10px; background: #08080b;
-    padding: 10px 12px 11px;
+    position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 2;
+    height: 81px; margin: 0;
+    border: 1px solid #1b1b22; border-radius: 10px;
+    background: rgba(8,8,11,0.78);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    padding: 9px 12px 14px;
   }
   #recordHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
   #record h2 {
@@ -371,6 +383,16 @@
   .overlayList .recEntry { font-size: 14px; }
   .overlayList .recText { white-space: normal; }
   .recDate { color: #55555f; font-size: 11px; white-space: nowrap; }
+  /* Per-row SHARE pill in the full record — shares that row's own
+     verdict + question, same settled share text as SHARE VERDICT. */
+  .recShare {
+    flex: 0 0 auto; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    background: transparent; color: #d9d7e2; border: 1px solid #3a3a48;
+    font-size: 10px; letter-spacing: 0.14em; font-weight: 700; font-family: inherit;
+  }
+  .recShare:active { background: #232330; color: #f0eef5; }
+  .overlayList .recEntry { align-items: center; }
+  .overlayList .recText { flex: 1; min-width: 0; }
   .infoBody { color: #b9b7c4; font-size: 15px; line-height: 1.65; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .infoBody p { margin-bottom: 14px; }
   .infoBody strong { color: #f0eef5; }
@@ -386,11 +408,26 @@
     font-size: 15px; font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1;
   }
   #infoBtn:active { background: #232330; color: #d9d7e2; }
+  /* Ambient sound toggle, top-right next to the info button. Default
+     OFF (dimmed speaker + x); ON shows the speaker with waves, bright. */
+  #soundBtn {
+    position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 48px; z-index: 5;
+    width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+    background: rgba(23,23,30,0.85); color: #55555f; border: 1px solid #2a2a34;
+    font-family: inherit; line-height: 1; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  #soundBtn:active { background: #232330; }
+  #soundBtn.on { color: #d9d7e2; border-color: #565664; }
+  #soundBtn .icOn { display: none; }
+  #soundBtn.on .icOn { display: block; }
+  #soundBtn.on .icOff { display: none; }
 </style>
 </head>
 <body>
 <div id="stage">
-  <button id="infoBtn" type="button" aria-label="About the Mothership">i</button>
+  <!-- full-stage chamber backdrop: the canvas paints the whole scene -->
+  <div id="chamber"><canvas id="chamberCanvas"></canvas></div>
 
   <!-- THE MOTHERSHIP SCREEN -->
   <div id="monolith">
@@ -417,18 +454,16 @@
     </div>
   </div>
 
-  <!-- THE CHAMBER -->
-  <div id="chamber">
-    <canvas id="chamberCanvas"></canvas>
-    <button id="redBtn" aria-label="Address the Mothership"></button>
-    <div id="btnCaption">PRESS TO ADDRESS THE MOTHERSHIP</div>
-  </div>
+  <div id="btnCaption">PRESS TO ADDRESS THE MOTHERSHIP</div>
+  <button id="redBtn" aria-label="Address the Mothership"></button>
 
   <!-- RECORD -->
   <div id="record">
     <div id="recordHead"><h2>RECORD</h2><button id="shareBtn" type="button" class="hidden">SHARE VERDICT</button><button id="expandRecord" type="button" aria-label="Expand full record">⤢</button></div>
     <div id="recordList"><div class="recEmpty">No requests yet. The Mothership waits.</div></div>
   </div>
+  <button id="soundBtn" type="button" aria-label="Ambient sound" aria-pressed="false"><svg class="icOff" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" stroke="none"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg><svg class="icOn" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+  <button id="infoBtn" type="button" aria-label="About the Mothership">i</button>
 </div>
 
 <!-- ASK SHEET -->
@@ -938,26 +973,34 @@
   }
   /* ---------- share verdict ---------- */
   var GAME_URL = 'https://nicolassolley.github.io/games/mothership/';
-  function shareVerdict() {
-    // Always shares the CURRENT latest record — not a verdict from this
-    // session — so the button still works after a reload, and stays
-    // usable during a new deliberation (sharing the previous latest
-    // until the new verdict lands and replaces it).
-    var latest = log[0];
-    if (!latest) return;
-    var text = 'The Mothership said ' + latest.v + ':\n\n"' + latest.t + '"\n\nAddress the almighty Mothership yourself — it is waiting.\n\n' + GAME_URL;
+  // One settled share-text format, used by the main SHARE VERDICT pill
+  // and by every row's SHARE pill in the full record.
+  function shareTextFor(entry) {
+    return 'The Mothership said ' + entry.v + ':\n\n"' + entry.t + '"\n\nAddress the almighty Mothership yourself — it is waiting.\n\n' + GAME_URL;
+  }
+  function shareEntry(entry, btn) {
+    if (!entry) return;
+    var text = shareTextFor(entry);
     if (navigator.share) {
       // Single text block, no separate url field: iOS Messages drops the
       // text when a url is passed separately and shares just the link.
       navigator.share({ text: text }).catch(function () { /* dismissed — nothing to do */ });
       return;
     }
-    copyText(text);
+    copyText(text, btn, btn === shareBtn ? 'SHARE VERDICT' : 'SHARE');
   }
-  function copyText(text) {
+  function shareVerdict() {
+    // Always shares the CURRENT latest record — not a verdict from this
+    // session — so the button still works after a reload, and stays
+    // usable during a new deliberation (sharing the previous latest
+    // until the new verdict lands and replaces it).
+    shareEntry(log[0], shareBtn);
+  }
+  function copyText(text, btn, label) {
+    btn = btn || shareBtn; label = label || 'SHARE VERDICT';
     function copied() {
-      shareBtn.textContent = 'COPIED ✓';
-      setTimeout(function () { shareBtn.textContent = 'SHARE VERDICT'; }, 1600);
+      btn.textContent = 'COPIED ✓';
+      setTimeout(function () { btn.textContent = label; }, 1600);
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(copied, function () { legacyCopy(text, copied); });
@@ -973,6 +1016,68 @@
     document.body.removeChild(ta); done();
   }
   shareBtn.addEventListener('click', shareVerdict);
+  /* ---------- ambient sound (toggle, default OFF) ---------- */
+  // Subtle room life while the toggle is on: a low ~55Hz hum plus a very
+  // quiet crowd murmur (looped noise through a bandpass, slowly
+  // breathing). No audio files, all WebAudio. It ducks to silence for
+  // the whole deliberation so it never overlaps the thinking sounds,
+  // and comes back once the verdict lands; the ding / submit tick are
+  // short one-shots that play over the whisper-quiet bed. The muted
+  // cheer/groan (CROWD_SOUNDS_ON) stays muted — this is separate.
+  var AMBIENT_LEVEL = 0.06;
+  var soundOn = false, ambient = null; // ambient: { ctx, gain, nodes[] }
+  function startAmbient() {
+    var c = audio(); if (!c || ambient) return;
+    var g = c.createGain(); g.gain.value = 0; g.connect(c.destination);
+    var hum = c.createOscillator(); hum.type = 'sine'; hum.frequency.value = 55;
+    var humG = c.createGain(); humG.gain.value = 0.5;
+    hum.connect(humG); humG.connect(g); hum.start();
+    var len = c.sampleRate, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    var src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    var bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 500; bp.Q.value = 0.4;
+    var murG = c.createGain(); murG.gain.value = 0.05;
+    var lfo = c.createOscillator(); lfo.frequency.value = 0.07;
+    var lfoG = c.createGain(); lfoG.gain.value = 0.03;
+    lfo.connect(lfoG); lfoG.connect(murG.gain);
+    src.connect(bp); bp.connect(murG); murG.connect(g);
+    src.start(); lfo.start();
+    // If toggled on mid-deliberation, start silent — revealVerdict
+    // raises it back once the verdict lands.
+    g.gain.linearRampToValueAtTime(state === 'deliberating' ? 0 : AMBIENT_LEVEL, c.currentTime + 1.2);
+    ambient = { ctx: c, gain: g, nodes: [hum, src, lfo] };
+  }
+  function setAmbientLevel(level, rampSec) {
+    if (!ambient) return;
+    try {
+      var t = ambient.ctx.currentTime;
+      ambient.gain.gain.cancelScheduledValues(t);
+      ambient.gain.gain.setValueAtTime(ambient.gain.gain.value, t);
+      ambient.gain.gain.linearRampToValueAtTime(level, t + (rampSec || 0.5));
+    } catch (e) {}
+  }
+  function stopAmbient() {
+    if (!ambient) return;
+    var a = ambient; ambient = null;
+    try {
+      var t = a.ctx.currentTime;
+      a.gain.gain.cancelScheduledValues(t);
+      a.gain.gain.setValueAtTime(a.gain.gain.value, t);
+      a.gain.gain.linearRampToValueAtTime(0, t + 0.4);
+      setTimeout(function () {
+        a.nodes.forEach(function (n) { try { n.stop(); } catch (e) {} });
+        try { a.gain.disconnect(); } catch (e) {}
+      }, 500);
+    } catch (e) {}
+  }
+  $('soundBtn').addEventListener('click', function () {
+    audio(); // unlock on the gesture
+    soundOn = !soundOn;
+    this.classList.toggle('on', soundOn);
+    this.setAttribute('aria-pressed', String(soundOn));
+    if (soundOn) startAmbient();
+    else stopAmbient();
+  });
   /* ---------- processing sounds: retro computer chatter ---------- */
   var procStop = null, statusTimer = null;
   var STATUS_LINES = ['DIALING UP…', 'CONSULTING MAINFRAME…', 'SPINNING FLOPPY…', 'BEEP BOOP…', 'HUMMING LOUDLY…', 'ASKING THE MODEM…', 'WAKING THE HAMSTER…', 'POLISHING THE 1…', 'DUSTING OFF THE 0…', 'PHONING THE FUTURE…', 'COUNTING ON FINGERS…', 'GOOGLING IT SLOWLY…', 'BLOWING INTO THE CARTRIDGE…', 'ASKING A MAGIC 8-BALL…', 'REBOOTING THE UNIVERSE…', 'WARMING UP THE TUBES…', 'FEEDING THE PIGEONS…', 'SHAKING THE ETCH A SKETCH…'];
@@ -1356,6 +1461,11 @@
       }
     }
   }
+  // Audience band: the lower scene, just below the red button down to
+  // just above the record strip. Measured off the live layout in
+  // sizeCanvas so the rows never slide under the button; fractions are
+  // only a fallback if layout isn't ready yet.
+  var rowsTop = 0, rowsBottom = 0;
   function sizeCanvas() {
     // Size the buffer from the content box (clientWidth/Height), NOT the
     // border box: the old getBoundingClientRect() made the buffer 2px wider
@@ -1366,6 +1476,15 @@
     cv.width = Math.max(1, Math.round(chamber.clientWidth * dpr));
     cv.height = Math.max(1, Math.round(chamber.clientHeight * dpr));
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var btnBottom = redBtn.offsetTop + redBtn.offsetHeight;
+    var stripTop = chamber.clientHeight - 96; // record strip (81px) + bottom margin
+    if (btnBottom > 0 && stripTop > btnBottom + 60) {
+      rowsTop = btnBottom + 12;
+      rowsBottom = stripTop;
+    } else {
+      rowsTop = chamber.clientHeight * 0.64;
+      rowsBottom = chamber.clientHeight * 0.88;
+    }
   }
   function drawChamber(now) {
     var W = chamber.clientWidth, H = chamber.clientHeight;
@@ -1384,12 +1503,24 @@
     var fg = cx.createRadialGradient(W / 2, H * 0.15, 10, W / 2, H * 0.55, Math.max(W, H) * 0.75);
     fg.addColorStop(0, '#111116'); fg.addColorStop(1, '#070709');
     cx.fillStyle = fg; cx.fillRect(0, 0, W, H);
+    // perspective floor lines: faint rays fanning out from a vanishing
+    // point below the monolith, visible only across the lower scene
+    cx.save();
+    cx.beginPath(); cx.rect(0, rowsTop, W, H - rowsTop); cx.clip();
+    cx.strokeStyle = 'rgba(255,255,255,0.04)'; cx.lineWidth = 1;
+    for (var li = -6; li <= 6; li++) {
+      cx.beginPath();
+      cx.moveTo(W / 2, H * 0.40);
+      cx.lineTo(W * (0.5 + li * 0.14), H);
+      cx.stroke();
+    }
+    cx.restore();
     // bench rows, back to front
     var rows = 5;
     for (var r = 0; r < rows; r++) {
-      var yBase = H * (0.085 + r * 0.185);
-      var lift = H * 0.06;           // arc bow
-      var thick = H * (0.028 + r * 0.006);
+      var yBase = rowsTop + r * (rowsBottom - rowsTop) / (rows - 1);
+      var lift = (rowsBottom - rowsTop) / (rows - 1) * 0.35; // arc bow
+      var thick = (rowsBottom - rowsTop) / (rows - 1) * (0.15 + r * 0.03);
       var x0 = W * (0.06 - r * 0.008), x1 = W * (0.94 + r * 0.008);
       // bench back
       cx.strokeStyle = '#1b1b23'; cx.lineWidth = thick; cx.lineCap = 'round';
@@ -1413,15 +1544,15 @@
     // people
     for (var i = 0; i < people.length; i++) {
       var p = people[i];
-      var yBase = H * (0.085 + p.row * 0.185);
-      var lift = H * 0.06;
+      var yBase = rowsTop + p.row * (rowsBottom - rowsTop) / 4;
+      var lift = (rowsBottom - rowsTop) / 4 * 0.35;
       var seatX = (0.06 - p.row * 0.008 + p.t * (0.88 + p.row * 0.016)) * W;
       var yy = yBase + lift * 4 * p.t * (1 - p.t) * 0.0 + (yBase + lift * (1 - Math.pow(2 * p.t - 1, 2)) * 0.5) * 0;
       // y on the arc: quadratic bezier at t
       var y0 = yBase, yc = yBase + lift, y1 = yBase;
       var ay = (1 - p.t) * (1 - p.t) * y0 + 2 * (1 - p.t) * p.t * yc + p.t * p.t * y1;
       var bob = Math.sin(now / 1000 * p.speed + p.phase) * 1.4;
-      var headR = H * (0.017 + p.row * 0.0032);
+      var headR = (rowsBottom - rowsTop) / 4 * (0.13 + p.row * 0.032);
       // walk-in entrance: glide in from the side edge along the row,
       // standing a little taller with a walking bounce, then sink into
       // the seat. Once e hits 1 this is exactly the old seated pose —
@@ -1912,6 +2043,7 @@
     leanStart = performance.now(); leanEnd = null;
     decidingOnText.textContent = currentRequest;
     decidingOn.classList.add('show');
+    if (ambient) setAmbientLevel(0, 0.4); // ambient ducks under the thinking sounds
     procStop = startProcessingSounds();
     startStatusCycle();
     var wait = 7000 + Math.random() * 2000;
@@ -1939,6 +2071,8 @@
       digitEl.style.transform = '';
       ding();
       crowdSound(isYes); // cheer on 1, groan on 0 — alongside the ding
+      // ambient comes back once the verdict lands (it ducked for deliberation)
+      if (soundOn) { if (ambient) setAmbientLevel(AMBIENT_LEVEL, 1.0); else startAmbient(); }
       lastVerdict = verdict;
       shareBtn.classList.remove('hidden');
       leanEnd = performance.now(); // lean-in fades out as the reaction takes over
@@ -2011,6 +2145,12 @@
           date.textContent = new Date(entry.d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
           row.appendChild(date);
         }
+        // Every row gets its own SHARE pill, sharing that row's verdict
+        // + question in the settled share-text format.
+        var share = document.createElement('button');
+        share.type = 'button'; share.className = 'recShare'; share.textContent = 'SHARE';
+        share.addEventListener('click', function () { shareEntry(entry, share); });
+        row.appendChild(share);
         recordFull.appendChild(row);
       });
     }
@@ -2031,7 +2171,7 @@
   }
   clearRecordBtn.addEventListener('click', function () {
     if (!clearRecordBtn.classList.contains('armed')) {
-      clearRecordBtn.textContent = 'Tap again to erase everything';
+      clearRecordBtn.textContent = 'TAP AGAIN TO CLEAR';
       clearRecordBtn.classList.add('armed');
       clearArmTimer = setTimeout(disarmClear, 4000);
       return;
