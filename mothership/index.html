@@ -100,6 +100,9 @@
   #verdictWrap {
     position: relative; display: flex; flex-direction: column; align-items: center;
     line-height: 1;
+    /* nudged slightly up from dead center, per Nick — still centered,
+       just not sitting quite so low in the card */
+    transform: translateY(-14px);
   }
   #verdictDigit {
     font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -116,8 +119,10 @@
     text-shadow: 0 0 34px rgba(255,255,255,0.14);
     transform: translateZ(0);
   }
-  #verdictDigit.yes { text-shadow: 0 0 40px rgba(120, 255, 150, 0.28), 0 0 12px rgba(120,255,150,0.18); }
-  #verdictDigit.no  { text-shadow: 0 0 40px rgba(255, 110, 110, 0.30), 0 0 12px rgba(255,110,110,0.18); }
+  /* verdict digit is neutral white/cream — no red/green. The yes/no
+     classes are still toggled by JS but only carry a white glow now;
+     the records badges (.recDigit.yes/.no) keep their colors. */
+  #verdictDigit.yes, #verdictDigit.no { text-shadow: 0 0 40px rgba(255,255,255,0.22), 0 0 12px rgba(255,255,255,0.14); }
   #digitBox { position: relative; display: inline-block; line-height: 1; }
   #verdictNote {
     margin-top: 8px; font-size: 10px; letter-spacing: 0.28em; text-indent: 0.28em; color: #5d5d6b;
@@ -188,7 +193,7 @@
   }
   #btnCaption {
     position: absolute; left: 0; right: 0; top: calc(50% + 84px); text-align: center;
-    font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #8a8a98; font-weight: 600;
+    font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #a9a9b8; font-weight: 600;
     text-shadow: 0 1px 6px #000;
     transition: opacity 0.5s ease;
   }
