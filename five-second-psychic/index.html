@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#14082b" />
+    <link rel="icon" href="data:," />
+    <title>5-Second Psychic</title>
+    <style>
+      :root {
+        --ink: #f2ecff;
+        --ink-dim: #b3a6cc;
+        --accent: #6ee7ff;
+        --accent-2: #ff2fae;
+        --panel: rgba(34, 18, 68, 0.82);
+        --panel-edge: rgba(110, 231, 255, 0.25);
+        --btn: #6ee7ff;
+        --btn-ink: #0b1220;
+        --page-bg: #14082b;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        width: 100%;
+        height: 100%;
+        height: 100dvh;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: var(--page-bg);
+      }
+      body {
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        color: var(--ink);
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .wrap {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        width: 100dvw;
+        height: 100vh;
+        height: 100dvh;
+        background: var(--page-bg);
+        touch-action: none;
+      }
+      .wrap:fullscreen { width: 100%; height: 100%; }
+      canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        cursor: pointer;
+      }
+
+      /* ---------- HUD ---------- */
+      .hud {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 0;
+        z-index: 2;
+      }
+      .score {
+        font-size: clamp(52px, 13vw, 76px);
+        font-weight: 900;
+        line-height: 0.95;
+        letter-spacing: -0.02em;
+        text-align: center;
+        text-shadow: 0 2px 18px rgba(0, 0, 0, 0.5);
+      }
+      .score-label {
+        margin-top: 2px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--ink-dim);
+      }
+      .best {
+        margin-top: 4px;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-dim);
+      }
+      .power-chip {
+        position: absolute;
+        top: calc(env(safe-area-inset-top, 0px) + 14px);
+        left: 14px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: 0.1em;
+        color: var(--accent);
+      }
+      .toast {
+        position: absolute;
+        left: 50%;
+        top: 24%;
+        transform: translateX(-50%) translateY(-6px) scale(0.96);
+        max-width: 86vw;
+        padding: 12px 20px;
+        border-radius: 16px;
+        background: var(--panel);
+        border: 1px solid var(--panel-edge);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        font-size: 17px;
+        font-weight: 800;
+        line-height: 1.3;
+        text-align: center;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.25s ease, transform 0.25s ease;
+        z-index: 3;
+      }
+      .toast.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+      .toast.death { border-color: rgba(255, 47, 174, 0.6); }
+
+      /* ---------- Vision button ---------- */
+      .vision-btn {
+        position: absolute;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+        transform: translateX(-50%);
+        min-height: 60px;
+        min-width: min(78vw, 320px);
+        padding: 0 26px;
+        border: 2px solid var(--accent);
+        border-radius: 999px;
+        background: rgba(110, 231, 255, 0.14);
+        color: var(--accent);
+        font-family: inherit;
+        font-size: 16px;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        cursor: pointer;
+        box-shadow: 0 0 24px rgba(110, 231, 255, 0.25);
+        z-index: 2;
+        touch-action: none;
+      }
+      .vision-btn:active { transform: translateX(-50%) scale(0.96); }
+      .vision-btn.on {
+        background: var(--accent);
+        color: var(--btn-ink);
+        box-shadow: 0 0 34px rgba(110, 231, 255, 0.65);
+      }
+      .vision-btn.cool {
+        border-color: rgba(179, 166, 204, 0.4);
+        background: rgba(34, 18, 68, 0.6);
+        color: var(--ink-dim);
+        box-shadow: none;
+      }
+      .vision-hint {
+        position: absolute;
+        left: 50%;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 88px);
+        transform: translateX(-50%);
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--ink-dim);
+        white-space: nowrap;
+        pointer-events: none;
+        z-index: 2;
+      }
+
+      /* ---------- Start overlay: frosted glass over the GRANT-O-MATIC ---------- */
+      .start-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 24px;
+        z-index: 4;
+        background: rgba(20, 8, 43, 0.38);
+        -webkit-backdrop-filter: blur(18px) saturate(1.4);
+        backdrop-filter: blur(18px) saturate(1.4);
+        transition: opacity 0.35s ease, visibility 0.35s ease;
+      }
+      .start-btn {
+        margin-top: 30px;
+        min-height: 58px;
+        padding: 0 54px;
+        border: none;
+        border-radius: 999px;
+        background: var(--btn);
+        color: var(--btn-ink);
+        font-family: inherit;
+        font-size: 21px;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        box-shadow: 0 12px 28px rgba(6, 12, 26, 0.4);
+      }
+      .start-btn:active { transform: scale(0.95); }
+      .start-overlay.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+
+      /* ---------- Death flash ---------- */
+      .flash {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse at center, rgba(255, 47, 74, 0.15) 0%, rgba(255, 47, 74, 0.55) 100%);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 5;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .toast, .start-overlay { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap" id="wrap">
+      <canvas id="cv"></canvas>
+      <div class="hud" id="hud" hidden>
+        <div class="score" id="score">0</div>
+        <div class="score-label">seconds survived</div>
+        <div class="best" id="best">BEST 0</div>
+      </div>
+      <div class="power-chip" id="powerChip" hidden>&#9889; POWER #1</div>
+      <div class="toast" id="toast"></div>
+      <div class="vision-hint" id="visionHint" hidden>hold to peek 5 seconds ahead</div>
+      <button class="vision-btn" id="visionBtn" hidden>SEE 5 SECONDS AHEAD</button>
+      <div class="start-overlay" id="startOverlay">
+        <button class="start-btn" id="startBtn">START</button>
+      </div>
+      <div class="flash" id="flash"></div>
+    </div>
+    <script>
+    (function () {
+      "use strict";
+      var cv = document.getElementById("cv");
+      var ctx = cv.getContext("2d");
+      var wrap = document.getElementById("wrap");
+      var hud = document.getElementById("hud");
+      var scoreEl = document.getElementById("score");
+      var bestEl = document.getElementById("best");
+      var powerChip = document.getElementById("powerChip");
+      var toastEl = document.getElementById("toast");
+      var visionBtn = document.getElementById("visionBtn");
+      var visionHint = document.getElementById("visionHint");
+      var startOverlay = document.getElementById("startOverlay");
+      var startBtn = document.getElementById("startBtn");
+      var flashEl = document.getElementById("flash");
+
+      var W = 0, H = 0, DPR = 1;
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        cv.width = Math.round(W * DPR);
+        cv.height = Math.round(H * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        playerY = H - 175;
+      }
+      window.addEventListener("resize", resize);
+
+      /* ---------------- state ---------------- */
+      var BEST_KEY = "fiveSecondPsychicBest";
+      var best = 0;
+      try { best = parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch (e) {}
+      var state = "start"; // start | dispensing | playing | dead
+      var runT = 0;        // seconds into the current run
+      var lastTs = 0;
+      var spawnQueue = []; // {type,x,vy,size,spawnT,rot,rotV,passed}
+      var nextSpawnT = 0;
+      var px = 0, targetPx = 0;
+      var playerY = 0;
+      var nearMisses = 0;
+      var score = 0;
+      var floaters = [];   // {x,y,text,t}
+      var milestoneIdx = 0;
+      var dispenseT = 0;   // 0..1.4s during dispensing
+      var deadT = 0;
+      var flashA = 0;
+      var timeBase = 0;    // wall-clock seconds, for blinking lights etc.
+      var thumbMode = (location.hash === "#thumb");
+
+      /* ---------------- vision ---------------- */
+      var VISION_LEN = 1.5, VISION_CD = 4.0;
+      var visionOn = false, visionHeld = false, visionUsed = 0, visionCdLeft = 0;
+
+      var DEATH_LINES = [
+        "You saw this coming. Literally. 5 seconds ago.",
+        "The future warned you. You ignored it.",
+        "5 seconds of warning. Zero seconds of action.",
+        "You knew. You still stood there.",
+        "Fate: 1. You: 0. (You saw it coming.)",
+        "The piano saw you first. It always does.",
+        "Your third eye saw it. Your feet didn't.",
+        "The GRANT-O-MATIC would like a word."
+      ];
+      var MILESTONES = [
+        [10, "10 seconds! The future is yours. Briefly."],
+        [20, "20 seconds. Nostradamus is nervous."],
+        [30, "30 seconds. You're basically a wizard now."],
+        [45, "45 seconds. The future fears YOU."],
+        [60, "60 seconds. Go teach the machine a lesson."]
+      ];
+
+      var toastTimer = null;
+      function showToast(text, ms, isDeath) {
+        toastEl.textContent = text;
+        toastEl.classList.toggle("death", !!isDeath);
+        toastEl.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, ms || 2200);
+      }
+
+      /* ---------------- audio (tiny synth, tap unlocks) ---------------- */
+      var audioCtx = null;
+      function ensureAudio() {
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === "suspended") audioCtx.resume();
+        } catch (e) { audioCtx = null; }
+      }
+      function tone(f0, f1, dur, type, gain, when) {
+        if (!audioCtx) return;
+        try {
+          var t0 = audioCtx.currentTime + (when || 0);
+          var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = type || "sine";
+          o.frequency.setValueAtTime(f0, t0);
+          if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t0 + dur);
+          g.gain.setValueAtTime(gain || 0.08, t0);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          o.connect(g); g.connect(audioCtx.destination);
+          o.start(t0); o.stop(t0 + dur + 0.05);
+        } catch (e) {}
+      }
+      function noiseBurst(dur, gain, freq) {
+        if (!audioCtx) return;
+        try {
+          var t0 = audioCtx.currentTime;
+          var len = Math.floor(audioCtx.sampleRate * dur);
+          var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          var d = buf.getChannelData(0);
+          for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+          var src = audioCtx.createBufferSource(); src.buffer = buf;
+          var f = audioCtx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = freq || 800;
+          var g = audioCtx.createGain(); g.gain.value = gain || 0.1;
+          src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+          src.start(t0);
+        } catch (e) {}
+      }
+      function sfxClunk() { tone(110, 45, 0.16, "sine", 0.22); noiseBurst(0.08, 0.12, 500); }
+      function sfxWhir() { tone(180, 900, 0.8, "sawtooth", 0.035); tone(360, 1200, 0.8, "triangle", 0.03, 0.1); }
+      function sfxDing() { tone(880, 880, 0.18, "sine", 0.09); tone(1318, 1318, 0.3, "sine", 0.07, 0.09); }
+      function sfxBlip() { tone(1250, 1250, 0.06, "square", 0.05); }
+      function sfxWhoosh() {
+        if (!audioCtx) return;
+        try {
+          var t0 = audioCtx.currentTime;
+          var len = Math.floor(audioCtx.sampleRate * 0.5);
+          var buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          var d = buf.getChannelData(0);
+          for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          var src = audioCtx.createBufferSource(); src.buffer = buf;
+          var f = audioCtx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.2;
+          f.frequency.setValueAtTime(300, t0);
+          f.frequency.exponentialRampToValueAtTime(4000, t0 + 0.45);
+          var g = audioCtx.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.09, t0 + 0.12);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.5);
+          src.connect(f); f.connect(g); g.connect(audioCtx.destination);
+          src.start(t0); src.stop(t0 + 0.5);
+        } catch (e) {}
+      }
+      function sfxDeath() { tone(320, 55, 0.45, "sawtooth", 0.14); noiseBurst(0.25, 0.18, 300); }
+
+      /* ---------------- hazards ---------------- */
+      var TYPES = ["anvil", "piano", "safe", "meteor"];
+      function pickType() { return TYPES[(Math.random() * TYPES.length) | 0]; }
+      function spawnInterval(t) { return Math.max(0.32, 0.95 - t * 0.012); }
+      function fallSpeed(t) { return Math.min(560, 240 + t * 4 + Math.random() * 40); }
+      function scheduleSpawns(upToT) {
+        while (nextSpawnT <= upToT) {
+          var t = nextSpawnT;
+          var size = 56 + Math.random() * 18;
+          spawnQueue.push({
+            type: pickType(),
+            x: 34 + Math.random() * (W - 68),
+            vy: fallSpeed(t),
+            size: size,
+            spawnT: t,
+            rot: (Math.random() - 0.5) * 0.5,
+            rotV: (Math.random() - 0.5) * 0.5,
+            passed: false
+          });
+          nextSpawnT = t + spawnInterval(t) * (0.7 + Math.random() * 0.6);
+        }
+      }
+      function hazardY(h, t) { return -70 + h.vy * (t - h.spawnT); }
+
+      /* ---------------- drawing helpers ---------------- */
+      function rr(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+      function drawStars() {
+        ctx.fillStyle = "#14082b";
+        ctx.fillRect(0, 0, W, H);
+        for (var i = 0; i < 46; i++) {
+          var sx = (i * 137.5) % W, sy = (i * 89.3) % H;
+          var tw = 0.25 + 0.2 * Math.sin(timeBase * 1.7 + i * 2.1);
+          ctx.globalAlpha = Math.max(0.08, tw);
+          ctx.fillStyle = i % 5 === 0 ? "#6ee7ff" : "#ffffff";
+          ctx.beginPath(); ctx.arc(sx, sy, i % 7 === 0 ? 2 : 1.2, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+      function drawMachine(cx, cy, mw, mh, shake) {
+        var ox = shake ? (Math.random() - 0.5) * 6 : 0;
+        var oy = shake ? (Math.random() - 0.5) * 4 : 0;
+        var x = cx - mw / 2 + ox, y = cy - mh / 2 + oy;
+        ctx.save();
+        // body
+        ctx.fillStyle = "#2b1856";
+        rr(x, y, mw, mh, 26); ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = "#6ee7ff"; ctx.globalAlpha = 0.55; ctx.stroke(); ctx.globalAlpha = 1;
+        // marquee sign
+        var sw = mw * 0.82, sh = 46;
+        ctx.fillStyle = "#14082b";
+        rr(cx - sw / 2 + ox, y + 16 + oy, sw, sh, 12); ctx.fill();
+        ctx.strokeStyle = "#ff2fae"; ctx.lineWidth = 2; ctx.globalAlpha = 0.8; ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.fillStyle = "#ffd23f";
+        ctx.font = "900 " + Math.round(mw * 0.075) + "px system-ui, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("GRANT-O-MATIC", cx + ox, y + 40 + oy);
+        // display window
+        var dw = mw * 0.6, dh = 74;
+        ctx.fillStyle = "#0b1220";
+        rr(cx - dw / 2 + ox, y + 78 + oy, dw, dh, 10); ctx.fill();
+        ctx.strokeStyle = "rgba(110,231,255,0.5)"; ctx.lineWidth = 2; ctx.stroke();
+        var blink = Math.sin(timeBase * 4) > 0;
+        ctx.fillStyle = blink ? "#6ee7ff" : "#2b6f80";
+        ctx.font = "800 " + Math.round(mw * 0.055) + "px system-ui, sans-serif";
+        ctx.fillText("POWER #1  •  READY", cx + ox, y + 104 + oy);
+        ctx.fillStyle = "#b3a6cc";
+        ctx.font = "700 " + Math.round(mw * 0.038) + "px system-ui, sans-serif";
+        ctx.fillText("1 POWER PER RUN  •  NO REFUNDS", cx + ox, y + 130 + oy);
+        // slot
+        ctx.fillStyle = "#0b1220";
+        rr(cx - mw * 0.32 + ox, y + mh - 108 + oy, mw * 0.64, 16, 8); ctx.fill();
+        ctx.fillStyle = "#3a2470";
+        ctx.font = "800 12px system-ui, sans-serif";
+        ctx.fillText("▼ YOUR POWER COMES OUT HERE ▼", cx + ox, y + mh - 76 + oy);
+        // blinking light
+        ctx.beginPath();
+        ctx.arc(x + mw - 26 + ox, y + 26 + oy, 9, 0, Math.PI * 2);
+        ctx.fillStyle = blink ? "#ff2fae" : "#5c2a44"; ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x + 26 + ox, y + 26 + oy, 9, 0, Math.PI * 2);
+        ctx.fillStyle = blink ? "#2bff62" : "#1d4a2c"; ctx.fill();
+        // lever
+        ctx.strokeStyle = "#b3a6cc"; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(x + mw + 2 + ox, y + mh * 0.45 + oy); ctx.lineTo(x + mw + 26 + ox, y + mh * 0.45 - 34 + oy); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + mw + 26 + ox, y + mh * 0.45 - 34 + oy, 11, 0, Math.PI * 2);
+        ctx.fillStyle = "#ff2fae"; ctx.fill();
+        // feet
+        ctx.fillStyle = "#14082b";
+        rr(x + 18, y + mh - 6, 40, 14, 6); ctx.fill();
+        rr(x + mw - 58, y + mh - 6, 40, 14, 6); ctx.fill();
+        ctx.restore();
+        return { slotX: cx + ox, slotY: y + mh - 100 + oy, slotW: mw * 0.64 };
+      }
+      function drawPowerCard(cx, topY, w, h, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(cx, topY);
+        ctx.rotate(Math.sin(topY * 0.01) * 0.02);
+        ctx.fillStyle = "#f2ecff";
+        rr(-w / 2, 0, w, h, 14); ctx.fill();
+        ctx.strokeStyle = "#6ee7ff"; ctx.lineWidth = 3; ctx.stroke();
+        ctx.fillStyle = "#14082b";
+        ctx.textAlign = "center";
+        ctx.font = "900 15px system-ui, sans-serif";
+        ctx.fillText("POWER GRANTED", 0, 30);
+        ctx.font = "800 13px system-ui, sans-serif";
+        ctx.fillText("See 5 seconds", 0, 56);
+        ctx.fillText("into the future.", 0, 74);
+        ctx.fillStyle = "#ff2fae";
+        ctx.font = "900 12px system-ui, sans-serif";
+        ctx.fillText("POWER #1  •  USE IT WISELY", 0, h - 16);
+        ctx.fillStyle = "#b3a6cc";
+        ctx.font = "700 10px system-ui, sans-serif";
+        ctx.fillText("(You won't.)", 0, h - 2);
+        ctx.restore();
+      }
+      function drawPlayer(x, y, ghost) {
+        ctx.save();
+        ctx.translate(x, y);
+        if (ghost) { ctx.globalAlpha = 0.55; ctx.setLineDash([6, 5]); }
+        // robe
+        ctx.beginPath();
+        ctx.moveTo(0, -26);
+        ctx.quadraticCurveTo(20, -6, 24, 22);
+        ctx.lineTo(-24, 22);
+        ctx.quadraticCurveTo(-20, -6, 0, -26);
+        ctx.closePath();
+        if (ghost) { ctx.strokeStyle = "#6ee7ff"; ctx.lineWidth = 2.5; ctx.stroke(); }
+        else { ctx.fillStyle = "#b04dff"; ctx.fill(); ctx.strokeStyle = "#6ee7ff"; ctx.lineWidth = 2; ctx.stroke(); }
+        // head
+        ctx.beginPath(); ctx.arc(0, -30, 15, 0, Math.PI * 2);
+        if (ghost) { ctx.strokeStyle = "#6ee7ff"; ctx.lineWidth = 2.5; ctx.stroke(); }
+        else { ctx.fillStyle = "#ffd9c2"; ctx.fill(); ctx.strokeStyle = "#6ee7ff"; ctx.lineWidth = 2; ctx.stroke(); }
+        // third eye
+        ctx.beginPath(); ctx.arc(0, -34, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = ghost ? "#6ee7ff" : "#00e5ff"; ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -34, 1.8, 0, Math.PI * 2);
+        ctx.fillStyle = "#0b1220"; ctx.fill();
+        // eyes
+        ctx.fillStyle = ghost ? "#6ee7ff" : "#14082b";
+        ctx.beginPath(); ctx.arc(-6, -28, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(6, -28, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      function drawHazardShape(h, x, y, ghost, danger) {
+        var s = h.size;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(h.rot + h.rotV * (runT - h.spawnT));
+        if (ghost) {
+          ctx.setLineDash([7, 6]);
+          ctx.strokeStyle = danger ? "#ff2f5e" : "#6ee7ff";
+          ctx.lineWidth = 2.5;
+          ctx.globalAlpha = danger ? 0.95 : 0.6;
+        }
+        if (h.type === "anvil") {
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.42, -s * 0.3);
+          ctx.lineTo(s * 0.42, -s * 0.3);
+          ctx.lineTo(s * 0.30, -s * 0.08);
+          ctx.lineTo(s * 0.16, -s * 0.08);
+          ctx.lineTo(s * 0.10, s * 0.18);
+          ctx.lineTo(s * 0.34, s * 0.34);
+          ctx.lineTo(-s * 0.34, s * 0.34);
+          ctx.lineTo(-s * 0.10, s * 0.18);
+          ctx.lineTo(-s * 0.16, -s * 0.08);
+          ctx.lineTo(-s * 0.30, -s * 0.08);
+          ctx.closePath();
+          if (ghost) ctx.stroke(); else { ctx.fillStyle = "#5a6470"; ctx.fill(); ctx.strokeStyle = "#2c333c"; ctx.lineWidth = 2; ctx.stroke(); }
+        } else if (h.type === "piano") {
+          if (ghost) { ctx.strokeRect(-s * 0.45, -s * 0.3, s * 0.9, s * 0.55); }
+          else {
+            ctx.fillStyle = "#14141c"; ctx.fillRect(-s * 0.45, -s * 0.3, s * 0.9, s * 0.42);
+            ctx.fillStyle = "#f2ecff"; ctx.fillRect(-s * 0.45, s * 0.12, s * 0.9, s * 0.13);
+            ctx.fillStyle = "#14141c";
+            for (var i = 0; i < 7; i++) ctx.fillRect(-s * 0.45 + (i + 0.55) * (s * 0.9 / 7), s * 0.12, s * 0.03, s * 0.13);
+            ctx.fillRect(-s * 0.38, s * 0.25, s * 0.06, s * 0.22);
+            ctx.fillRect(s * 0.32, s * 0.25, s * 0.06, s * 0.22);
+          }
+        } else if (h.type === "safe") {
+          if (ghost) { rr(-s * 0.4, -s * 0.4, s * 0.8, s * 0.8, 6); ctx.stroke(); }
+          else {
+            ctx.fillStyle = "#3d5a45"; rr(-s * 0.4, -s * 0.4, s * 0.8, s * 0.8, 6); ctx.fill();
+            ctx.fillStyle = "#2c4232"; rr(-s * 0.32, -s * 0.32, s * 0.64, s * 0.64, 4); ctx.fill();
+            ctx.beginPath(); ctx.arc(0, 0, s * 0.13, 0, Math.PI * 2);
+            ctx.fillStyle = "#c8b06a"; ctx.fill();
+            ctx.beginPath(); ctx.arc(s * 0.2, -s * 0.2, s * 0.05, 0, Math.PI * 2);
+            ctx.fillStyle = "#c8b06a"; ctx.fill();
+          }
+        } else { // meteor
+          if (ghost) { ctx.beginPath(); ctx.arc(0, 0, s * 0.36, 0, Math.PI * 2); ctx.stroke(); }
+          else {
+            ctx.beginPath();
+            ctx.moveTo(0, -s * 0.75);
+            ctx.quadraticCurveTo(s * 0.22, -s * 0.2, s * 0.1, s * 0.1);
+            ctx.quadraticCurveTo(0, s * 0.3, -s * 0.1, s * 0.1);
+            ctx.quadraticCurveTo(-s * 0.22, -s * 0.2, 0, -s * 0.75);
+            ctx.fillStyle = "rgba(255,140,40,0.85)"; ctx.fill();
+            ctx.beginPath(); ctx.arc(0, 0, s * 0.34, 0, Math.PI * 2);
+            ctx.fillStyle = "#6b5a4a"; ctx.fill();
+            ctx.beginPath(); ctx.arc(-s * 0.1, -s * 0.08, s * 0.07, 0, Math.PI * 2);
+            ctx.fillStyle = "#4a3f36"; ctx.fill();
+            ctx.beginPath(); ctx.arc(s * 0.12, s * 0.1, s * 0.05, 0, Math.PI * 2);
+            ctx.fillStyle = "#4a3f36"; ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      /* ---------------- run control ---------------- */
+      function updateScore() {
+        score = Math.floor(runT) + nearMisses * 5;
+        scoreEl.textContent = score;
+        bestEl.textContent = "BEST " + Math.max(best, score);
+      }
+      function resetRun() {
+        runT = 0;
+        spawnQueue = [];
+        nextSpawnT = 0.6;
+        px = W / 2; targetPx = W / 2;
+        nearMisses = 0;
+        score = 0;
+        floaters = [];
+        milestoneIdx = 0;
+        visionOn = false; visionHeld = false; visionUsed = 0; visionCdLeft = 0;
+        scheduleSpawns(6);
+        updateScore();
+      }
+      function begin() {
+        ensureAudio();
+        state = "dispensing";
+        dispenseT = 0;
+        startOverlay.classList.add("gone");
+        hud.hidden = false;
+        powerChip.hidden = false;
+        visionBtn.hidden = false;
+        visionHint.hidden = false;
+        sfxClunk();
+        setTimeout(function () { sfxWhir(); }, 120);
+        setTimeout(function () { sfxDing(); }, 1000);
+      }
+      function startRun() {
+        resetRun();
+        state = "playing";
+      }
+      function die() {
+        state = "dead";
+        deadT = 0;
+        flashA = 1;
+        if (score > best) {
+          best = score;
+          try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {}
+        }
+        sfxDeath();
+        showToast(DEATH_LINES[(Math.random() * DEATH_LINES.length) | 0], 1400, true);
+      }
+
+      /* ---------------- vision ---------------- */
+      function visionReady() { return visionCdLeft <= 0; }
+      function tryVisionOn() {
+        if (state !== "playing" || visionOn || !visionReady()) return;
+        visionOn = true;
+        visionUsed = 0;
+        visionBtn.classList.add("on");
+        visionBtn.textContent = "SEEING THE FUTURE…";
+        sfxWhoosh();
+      }
+      function visionOff() {
+        if (!visionOn) return;
+        visionOn = false;
+        visionBtn.classList.remove("on");
+        visionCdLeft = VISION_CD;
+        updateVisionBtn();
+      }
+      function updateVisionBtn() {
+        if (visionOn) return;
+        if (visionCdLeft > 0) {
+          visionBtn.classList.add("cool");
+          visionBtn.textContent = "THE FUTURE IS EXHAUSTING… " + Math.ceil(visionCdLeft) + "s";
+        } else {
+          visionBtn.classList.remove("cool");
+          visionBtn.textContent = "SEE 5 SECONDS AHEAD";
+        }
+      }
+
+      /* ---------------- input ---------------- */
+      var pointers = {};
+      function canvasPointer(e) {
+        var r = cv.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      }
+      cv.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        pointers[e.pointerId] = canvasPointer(e);
+        var count = Object.keys(pointers).length;
+        if (state === "playing") {
+          if (count >= 2) { tryVisionOn(); }
+          else { targetPx = pointers[e.pointerId].x; }
+        }
+      });
+      cv.addEventListener("pointermove", function (e) {
+        if (!(e.pointerId in pointers)) return;
+        e.preventDefault();
+        pointers[e.pointerId] = canvasPointer(e);
+        if (state === "playing" && Object.keys(pointers).length === 1) {
+          targetPx = pointers[e.pointerId].x;
+        }
+      });
+      function canvasPointerEnd(e) {
+        delete pointers[e.pointerId];
+        if (Object.keys(pointers).length < 2 && visionOn && !visionHeld) visionOff();
+      }
+      cv.addEventListener("pointerup", canvasPointerEnd);
+      cv.addEventListener("pointercancel", canvasPointerEnd);
+      visionBtn.addEventListener("pointerdown", function (e) {
+        e.preventDefault(); e.stopPropagation();
+        visionHeld = true;
+        tryVisionOn();
+      });
+      function visionBtnUp(e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        visionHeld = false;
+        if (visionOn) visionOff();
+      }
+      visionBtn.addEventListener("pointerup", visionBtnUp);
+      visionBtn.addEventListener("pointercancel", visionBtnUp);
+      visionBtn.addEventListener("pointerleave", visionBtnUp);
+      window.addEventListener("keydown", function (e) {
+        if (e.code === "Space" && !e.repeat) { e.preventDefault(); visionHeld = true; tryVisionOn(); }
+      });
+      window.addEventListener("keyup", function (e) {
+        if (e.code === "Space") { visionHeld = false; if (visionOn) visionOff(); }
+      });
+      startBtn.addEventListener("click", function () {
+        if (state === "start") begin();
+      });
+      document.addEventListener("visibilitychange", function () { lastTs = 0; });
+
+      /* ---------------- update ---------------- */
+      function update(dt) {
+        timeBase += dt;
+        if (flashA > 0) {
+          flashA = Math.max(0, flashA - dt * 1.6);
+          flashEl.style.opacity = flashA.toFixed(2);
+        }
+        if (state === "dispensing") {
+          dispenseT += dt;
+          if (dispenseT >= 1.4) startRun();
+          return;
+        }
+        if (state === "dead") {
+          deadT += dt;
+          if (deadT >= 0.9) startRun();
+          return;
+        }
+        if (state !== "playing") return;
+
+        runT += dt;
+        scheduleSpawns(runT + 6);
+
+        // player eases toward target
+        var dx = targetPx - px;
+        px += dx * Math.min(1, dt * 14);
+        px = Math.max(30, Math.min(W - 30, px));
+
+        // vision timers
+        if (visionOn) {
+          visionUsed += dt;
+          if (visionUsed >= VISION_LEN && !thumbMode) visionOff();
+        } else if (visionCdLeft > 0) {
+          visionCdLeft = Math.max(0, visionCdLeft - dt);
+          updateVisionBtn();
+        }
+
+        // milestones
+        if (milestoneIdx < MILESTONES.length && runT >= MILESTONES[milestoneIdx][0]) {
+          showToast(MILESTONES[milestoneIdx][1], 2200, false);
+          milestoneIdx++;
+        }
+
+        // hazards: near-miss + collision
+        for (var i = 0; i < spawnQueue.length; i++) {
+          var h = spawnQueue[i];
+          var y = hazardY(h, runT);
+          if (y > H + 140) continue;
+          if (y < -90) continue;
+          var r = h.size * 0.42;
+          if (!h.passed && y > playerY + 55) {
+            h.passed = true;
+            if (Math.abs(h.x - px) < 95) {
+              nearMisses++;
+              floaters.push({ x: px, y: playerY - 50, text: "CLOSE ONE! +5", t: 0 });
+              sfxBlip();
+            }
+          }
+          var ddx = h.x - px, ddy = y - playerY;
+          if (ddx * ddx + ddy * ddy < (r + 20) * (r + 20)) { die(); return; }
+        }
+        // prune old hazards
+        spawnQueue = spawnQueue.filter(function (h) { return hazardY(h, runT) < H + 140; });
+
+        // floaters
+        for (var j = floaters.length - 1; j >= 0; j--) {
+          floaters[j].t += dt;
+          floaters[j].y -= dt * 40;
+          if (floaters[j].t > 1.1) floaters.splice(j, 1);
+        }
+        updateScore();
+      }
+
+      /* ---------------- render ---------------- */
+      function render() {
+        drawStars();
+        if (state === "start") {
+          drawMachine(W / 2, H * 0.44, Math.min(W * 0.86, 360), 330, false);
+          ctx.fillStyle = "#b3a6cc";
+          ctx.font = "800 13px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("IT DISPENSES SUPERPOWERS.", W / 2, H * 0.44 + 200);
+          ctx.fillStyle = "#6ee7ff";
+          ctx.font = "900 15px system-ui, sans-serif";
+          ctx.fillText("TODAY'S POWER IS…", W / 2, H * 0.44 + 224);
+          return;
+        }
+        if (state === "dispensing") {
+          var shake = dispenseT < 0.45;
+          var slot = drawMachine(W / 2, H * 0.44, Math.min(W * 0.86, 360), 330, shake);
+          var p = Math.min(1, dispenseT / 1.1);
+          var cardY = slot.slotY - 96 + p * 150;
+          drawPowerCard(slot.slotX, cardY, 210, 108, p < 0.15 ? p / 0.15 : 1);
+          return;
+        }
+
+        // hazards (solid)
+        for (var i = 0; i < spawnQueue.length; i++) {
+          var h = spawnQueue[i];
+          var y = hazardY(h, runT);
+          if (y < -90 || y > H + 120) continue;
+          drawHazardShape(h, h.x, y, false, false);
+        }
+
+        // vision ghosts: everything as it will be in exactly 5 seconds
+        if (visionOn) {
+          ctx.save();
+          ctx.fillStyle = "rgba(110, 231, 255, 0.05)";
+          ctx.fillRect(0, 0, W, H);
+          var ft = runT + 5;
+          for (var g = 0; g < spawnQueue.length; g++) {
+            var gh = spawnQueue[g];
+            var gy = hazardY(gh, ft);
+            if (gy < -80 || gy > H + 120) continue;
+            var gr = gh.size * 0.42;
+            var danger = Math.abs(gh.x - px) < gr + 20 && Math.abs(gy - playerY) < gr + 20;
+            drawHazardShape(gh, gh.x, gy, true, danger);
+            if (danger) {
+              ctx.save();
+              ctx.fillStyle = "#ff2f5e";
+              ctx.font = "900 22px system-ui, sans-serif";
+              ctx.textAlign = "center";
+              ctx.fillText("!", gh.x, gy - gh.size * 0.55);
+              ctx.restore();
+            }
+          }
+          drawPlayer(px, playerY, true);
+          ctx.fillStyle = "rgba(110, 231, 255, 0.9)";
+          ctx.font = "900 13px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("— 5 SECONDS FROM NOW —", W / 2, 96);
+          ctx.restore();
+        }
+
+        // player
+        var bob = Math.sin(timeBase * 3) * 2;
+        drawPlayer(px, playerY + bob, false);
+
+        // floaters
+        ctx.textAlign = "center";
+        for (var f = 0; f < floaters.length; f++) {
+          var fl = floaters[f];
+          ctx.globalAlpha = Math.max(0, 1 - fl.t / 1.1);
+          ctx.fillStyle = "#ffd23f";
+          ctx.font = "900 18px system-ui, sans-serif";
+          ctx.fillText(fl.text, fl.x, fl.y);
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      /* ---------------- main loop ---------------- */
+      function loop(ts) {
+        if (!lastTs) lastTs = ts;
+        var dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      /* ---------------- init ---------------- */
+      resize();
+      px = W / 2; targetPx = W / 2;
+      playerY = H - 175;
+      bestEl.textContent = "BEST " + best;
+      updateVisionBtn();
+      requestAnimationFrame(loop);
+
+      if (thumbMode) {
+        // Screenshot mode: jump straight into a mid-run moment with the
+        // future vision on, so the thumbnail shows the game in action.
+        try { startOverlay.classList.add("gone"); } catch (e) {}
+        hud.hidden = false; powerChip.hidden = false;
+        visionBtn.hidden = false; visionHint.hidden = false;
+        state = "playing";
+        runT = 8;
+        px = W * 0.42; targetPx = px;
+        scheduleSpawns(14);
+        visionOn = true;
+        visionBtn.classList.add("on");
+        visionBtn.textContent = "SEEING THE FUTURE…";
+        updateScore();
+      }
+    })();
+    </script>
+  </body>
+</html>
