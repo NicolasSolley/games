@@ -220,6 +220,14 @@
   }
   #expandRecord:active { background: #232330; color: #d9d7e2; }
   #recordList { display: flex; flex-direction: column; gap: 5px; height: 106px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 3px; }
+  /* In the COLLAPSED list every entry is exactly one line tall: long text
+     truncates with an ellipsis instead of wrapping, so a long entry can
+     never eat the space of 3 rows and slice the last row in half. The
+     full text stays readable in the expanded overlay (see .overlayList
+     below), which keeps wrapping. Row math stays exact: 4 x 22px +
+     3 x 5px gap + 3px pad = 106px. */
+  #recordList .recEntry { height: 22px; flex: 0 0 auto; align-items: center; overflow: hidden; }
+  #recordList .recText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 14px; line-height: 1.45; }
   .recDigit {
     flex: 0 0 auto; width: 22px; height: 22px; border-radius: 5px;
@@ -297,6 +305,11 @@
   }
   #chips .chip span { display: block; }
   .chip:active { background: #232330; }
+  /* A tapped example chip shows a clear selected state — the one that
+     filled the request box — until the batch rotates, More reshuffles,
+     or the user edits the request. Scoped to #chips so the More button
+     (also .chip, in #moreRow) is untouched. */
+  #chips .chip.selected { background: #2e2e42; border-color: #8a8aae; color: #f0eef5; box-shadow: 0 0 0 1px #8a8aae; }
   #sheetActions { display: flex; gap: 10px; margin-top: 16px; }
   #submitBtn {
     flex: 1; height: 76px; padding: 0; border-radius: 14px; border: none; cursor: pointer;
@@ -1379,6 +1392,12 @@
   /* ---------- rotating example chips (More reshuffles in place) ---------- */
   // 4 chips at a time (a tidy 2x2 grid), reshuffled every few seconds while the sheet is open.
   var chipTimer = null;
+  // Marks the chip that filled the request box; cleared on rotation /
+  // reshuffle (showChips rebuilds the chips from scratch), on any edit
+  // of the request, and on submit.
+  function clearChipSelection() {
+    Array.prototype.forEach.call(chipsEl.querySelectorAll('.chip.selected'), function (c) { c.classList.remove('selected'); });
+  }
   function showChips() {
     chipsEl.innerHTML = '';
     // Never recommend an example the user already asked: filter the
@@ -1401,6 +1420,7 @@
       b.addEventListener('click', function () {
         if (findDuplicate(s)) { showDupNote(); return; }
         hideDupNote(); reqInput.value = s;
+        clearChipSelection(); b.classList.add('selected');
       });
       chipsEl.appendChild(b);
     });
@@ -1472,6 +1492,7 @@
         }
         if (fin) finalText += fin;
         reqInput.value = (finalText + interim).trim();
+        clearChipSelection();
       };
       rec.onend = function () {
         // Recognition ends on its own after a pause — keep going until STOP.
@@ -1594,7 +1615,7 @@
     reqInput.classList.remove('dupShake'); void reqInput.offsetWidth; reqInput.classList.add('dupShake');
   }
   function hideDupNote() { dupNote.classList.remove('show'); }
-  reqInput.addEventListener('input', hideDupNote);
+  reqInput.addEventListener('input', function () { hideDupNote(); clearChipSelection(); });
 
   submitBtn.addEventListener('click', function () {
     var text = reqInput.value.trim();
@@ -1605,6 +1626,7 @@
     }
     if (findDuplicate(text)) { showDupNote(); return; }
     hideDupNote();
+    clearChipSelection();
     currentRequest = text;
     reqInput.value = '';
     submitTick();
