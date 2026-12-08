@@ -132,6 +132,15 @@
     opacity: 0; transition: opacity 0.6s ease;
   }
   #verdictNote.show { opacity: 1; }
+  /* share button: appears only after a verdict lands, under the note.
+     Small pill so digit + note + button still fit the card. */
+  #shareBtn {
+    margin-top: 12px; padding: 8px 18px; border-radius: 999px; cursor: pointer;
+    background: transparent; color: #d9d7e2; border: 1px solid #3a3a48;
+    font-size: 12px; letter-spacing: 0.18em; text-indent: 0.18em; font-weight: 700;
+    font-family: inherit;
+  }
+  #shareBtn:active { background: #232330; color: #f0eef5; }
   /* verdict is vertically centered in the monolith card, digit + note
      together (the note rides directly under the digit) */
   #stateVerdict { justify-content: center; padding-top: 0; }
@@ -401,6 +410,7 @@
             <div id="verdictDigit">1</div>
           </div>
           <div id="verdictNote">THE VERDICT IS FINAL</div>
+          <button id="shareBtn" type="button" class="hidden">SHARE VERDICT</button>
         </div>
       </div>
     </div>
@@ -463,6 +473,7 @@
   /* ---------- state ---------- */
   var state = 'idle'; // idle | asking | deliberating | verdict
   var currentRequest = '';
+  var lastVerdict = null; // verdict digit of the latest ruling, for sharing
   var log = [];
   try { log = JSON.parse(localStorage.getItem('mothership-log') || '[]') || []; } catch (e) { log = []; }
   var $ = function (id) { return document.getElementById(id); };
@@ -474,6 +485,7 @@
       chipsEl = $('chips'), dupNote = $('dupNote'),
       stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
       digitEl = $('verdictDigit'), noteEl = $('verdictNote'),
+      shareBtn = $('shareBtn'),
       decidingOn = $('decidingOn'), decidingOnText = $('decidingOnText'),
       recordOverlay = $('recordOverlay'), recordFull = $('recordFull'),
       clearRecordBtn = $('clearRecord');
@@ -486,88 +498,88 @@
     'Make daylight saving time permanent',
     'Ban meetings before 10am',
     'Declare pizza a vegetable',
-    'Outlaw the 5am commute',
-    'Outlaw loud chewing',
+    'Start all commutes after 8am',
+    'Fine loud chewers',
     'Should Congress get a pay raise?',
     'Ban Congress from trading stocks',
     'Make election day a holiday',
-    'Outlaw robocalls forever',
-    'Make yawning a valid excuse',
-    'Make the DMV fun',
+    'Fine robocallers $1,000 per call',
+    'Let yawning count as an excuse',
+    'Turn the DMV into an arcade',
     'Ban Mondays',
-    'Make tacos the national food',
+    'Declare tacos the national food',
     'Should dogs be allowed in Congress?',
-    'Outlaw pineapple on pizza',
+    'Declare pineapple pizza legal forever',
     'Make Wi-Fi a human right',
     'Ban airplane seat reclining',
-    'Ban the cat that knocks things off tables',
-    'Make 4-day work weeks the law',
-    'Outlaw reply-all emails',
+    'Give cats a shelf of their own',
+    'Require a 4-day work week',
+    'Remove the reply-all button',
     'Ban the office fridge thief',
     'Ban small talk in elevators',
-    'Make parking free everywhere',
+    'Give everyone free parking',
     'Outlaw the snooze button',
-    'Make naps mandatory at work',
+    'Require a nap break at work',
     'Ban cargo shorts',
     'Should aliens get a seat in Congress?',
-    'Make breakfast food legal all day',
-    'Outlaw group projects',
-    'Make the weekend three days long',
+    'Let breakfast be served all day',
+    'Replace group projects with solo work',
+    'Give everyone a 3-day weekend',
     'Ban loud phone calls in public',
-    'Outlaw decaf coffee',
-    'Outlaw autocorrect',
-    'Make it illegal to leave dishes in the sink',
+    'Give decaf its own name',
+    'Let autocorrect ask before it fixes',
+    'Fine anyone who leaves dishes in the sink',
     'Ban spoilers on social media',
-    'Make rush hour illegal',
-    'Outlaw matching couple outfits',
-    'Make bedtime 9pm for adults too',
+    'Stagger rush hour by neighborhood',
+    'Give couples a matching-outfit permit',
+    'Give adults a 9pm bedtime',
     'Ban homework forever',
-    'Outlaw the $15 taco',
-    'Outlaw the phrase "per my last email"',
-    'Make karaoke mandatory at parties',
-    'Outlaw glitter in every public place',
-    'Make every day casual Friday',
-    'Make gyms silent zones',
-    'Make the national anthem shorter',
-    'Make every meeting 15 minutes max',
-    'Outlaw clicky keyboards in offices',
-    'Make Halloween a paid holiday',
+    'Bring back the $2 taco',
+    'Retire \"per my last email\" forever',
+    'Require karaoke at every party',
+    'Confine glitter to craft rooms',
+    'Declare every day casual Friday',
+    'Turn gyms into silent zones',
+    'Cut the national anthem to 30 seconds',
+    'Cap meetings at 15 minutes',
+    'Require silent keyboards at work',
+    'Declare Halloween a paid holiday',
     'Ban winter',
     'Make naps tax-deductible',
-    'Outlaw slow walkers on sidewalks',
-    'Make the printer always work',
+    'Give sidewalks a fast lane',
+    'Give printers a lifetime warranty',
     'Ban the word "synergy"',
-    'Make all vending machines free',
-    'Outlaw the 5-second rule',
+    'Let vending machines be free',
+    'Give dropped food a 0-second rule',
     'Ban the humblebrag',
     'Should we double the price of gas?',
-    'Make paid family leave the law',
-    'Make all prices whole numbers, no $9.99',
-    'Make Congress ride the bus to work',
-    'Make school lunches free for every kid',
+    'Require paid family leave',
+    'Round every price to a whole number',
+    'Put Congress on the bus to work',
+    'Give every kid a free school lunch',
     'Should we expand public transit?',
     'Should we outlaw pants?',
-    'Make politicians wear sponsor logos',
+    'Require politicians to wear sponsor logos',
     'Make clean drinking water a right',
     'Should we fund more public libraries?',
     'Tax people who clap when the plane lands',
     'Should the national bird be a goose?',
-    'Make voting easier, not harder',
+    'Give everyone a polling place nearby',
     'Should we protect national parks forever?',
     'Launch all billionaires into space',
-    'Ban politicians from saying folks',
-    'Make childcare affordable for everyone',
+    'Cap politicians at 10 folks a day',
+    'Cap childcare at 10% of income',
     'Should we invest in renewable energy?',
-    'Ban restaurants from closing at 9pm',
+    'Require restaurants to stay open till 11pm',
     'Make Congress work from a bouncy castle',
     'Make healthcare not tied to your job',
     'Should we raise the minimum wage?',
     'Give the White House a suggestion box',
-    'Make jury duty pay a living wage',
+    'Pay jury duty a living wage',
     'All laws must fit on one page',
     'Should we declare war on squirrels?',
-    'Make a golden retriever mayor of everywhere',
-    'Make mental health care free for kids',
+    'Give every town a golden retriever mayor',
+    'Give every kid free mental health care',
     'Should we cap insulin prices?',
     'Tax people who say "circle back"',
     'Replace all meetings with an email',
@@ -577,142 +589,142 @@
     'Replace the Senate with a group chat',
     'Delete the internet',
     'Let the robots take over',
-    'Ban the clock in every meeting room',
+    'Remove clocks from meeting rooms',
     'Fine anyone who filibusters past bedtime',
-    'Ban the full moon',
-    'Ban the hotel pool that is always closed',
+    'Dim the full moon on weeknights',
+    'Require hotels to open their pools',
     'Declare the moon a state',
     'Let AI run the whole planet',
     'Bosses must answer emails within an hour',
     'Make elevators play only hold music',
     'Kids menus for adults at every restaurant',
     'Make every password the word password',
-    'Outlaw the phrase "it is what it is"',
+    'Retire \"it is what it is\" for good',
     'Make all meetings standing-only',
     'Require a crying room in every office',
-    'Make every public restroom free to use',
-    'Ban tip jars',
-    'Make all movie trailers under one minute',
+    'Give everyone free public restrooms',
+    'Replace tip jars with fair wages',
+    'Cap movie trailers at one minute',
     'A free water fountain on every block',
     'Make hotel checkout noon everywhere',
-    'Ban ads before online videos',
-    'Make every school start at 10am',
-    'Outlaw fireworks after midnight',
-    'Make all public pools free in summer',
+    'Cap video ads at one per video',
+    'Start every school at 10am',
+    'Move fireworks to 9pm sharp',
+    'Give everyone free pools in summer',
     'Bring back the headphone jack',
-    'Make crosswalk buttons actually work',
+    'Require crosswalk buttons to actually work',
     'Ban loud leaf blowers on Sunday mornings',
     'Require a 15-minute recess for all adults',
-    'Outlaw the office birthday song',
-    'Outlaw the hotel resort fee',
-    'Make airline seats bigger by law',
+    'Swap the office birthday song for a card',
+    'Fold the resort fee into the room price',
+    'Give airline seats 3 more inches',
     'Ban surge pricing on rainy days',
     'Make government websites work normally',
     'Let dogs run for office',
     'Replace all traffic lights with roundabouts',
-    'Make the national animal a raccoon',
-    'Ban the color beige',
-    'Ban landlords from painting everything gray',
-    'Make weekends chore-free by law',
-    'Outlaw the number 13 in hotels',
-    'Ban the anthem at sporting events',
+    'Declare the raccoon the national animal',
+    'Retire the color beige',
+    'Require landlords to pick a real color',
+    'Let weekends be chore-free',
+    'Bring back floor 13',
+    'Replace the anthem with a coin toss',
     'Make the IRS accept exposure as payment',
-    'Make the moon landing site a national park',
-    'Outlaw eye contact on public transit',
+    'Declare the moon landing site a park',
+    'Declare transit a no-eye-contact zone',
     'Replace car horns with a polite cough',
-    'Ban statues of people nobody remembers',
-    'Make libraries open 24 hours',
-    'Outlaw the 47-email thread',
-    'Make dogs legal in every restaurant',
-    'Ban parking meters that only take coins',
+    'Replace forgotten statues with playgrounds',
+    'Keep libraries open 24 hours',
+    'Cap email threads at 10 replies',
+    'Let dogs into every restaurant',
+    'Require parking meters to take cards',
     'Live lie detector tests for politicians',
-    'Make Congress work a fast food shift',
-    'Make lobbying illegal on Tuesdays',
+    'Send Congress to work a fast food shift',
+    'Limit lobbying to one day a week',
     'Give every citizen a monthly transit pass',
     'Tax billionaires like teachers',
-    'Ban stock buybacks',
+    'Tax stock buybacks like income',
     'Move Election Day to a Saturday',
-    'Make hold music illegal',
+    'Replace hold music with silence',
     'Ban wet socks forever',
-    'Make all socks match by law',
-    'Outlaw squeaky shopping carts',
+    'Require matching socks',
+    'Require silent shopping carts',
     'Ban the 9-to-5 entirely',
-    'Ban homework on weekends',
+    'Give weekends back to kids',
     'Give every office a scream room',
-    'Make lunch breaks two hours long',
-    'Outlaw the Sunday scaries',
-    'Outlaw sand in shoes',
-    'Make umbrellas free on rainy days',
-    'Ban pop quizzes',
+    'Give everyone a 2-hour lunch break',
+    'Give Sunday evenings a happy hour',
+    'Require sand to stay on the beach',
+    'Give away umbrellas on rainy days',
+    'Require 24 hours notice before any quiz',
     'Make every day a snow day',
-    'Make vending machines refund your dollar',
+    'Require vending machine refunds',
     'Ban fitted sheets',
     'Give Mondays a warning label',
-    'Ban meetings that end at 5pm',
+    'End every meeting by 4pm',
     'Outlaw lukewarm coffee',
-    'Ban the office radio',
-    'Ban chairs that hurt your back',
+    'Let offices vote on the radio station',
+    'Require chairs that fit your back',
     'Ban alarm clocks',
     'Ban the salad that costs $18',
-    'Outlaw itchy sweaters',
-    'Ban meetings during lunch',
-    'Outlaw the "quick sync"',
+    'Give itchy sweaters a warning label',
+    'Protect lunch from meetings',
+    'Replace the \"quick sync\" with an email',
     'Ban the $8 cookie',
-    'Ban pizza that costs more than $20',
-    'Make every month have a holiday',
+    'Bring back the $5 pizza',
+    'Give every month a holiday',
     'Ban the word "moist"',
     'Give ducks the right of way',
-    'Ban printers from jamming on purpose',
-    'Outlaw tangled earbuds',
+    'Require printers to work the first time',
+    'Give every earbud a case that works',
     'Make walking the official sport',
-    'Ban squeaky floorboards',
+    'Silence every squeaky floorboard',
     'Make every parking spot the good one',
     'Make sweatpants acceptable everywhere',
     'Make brunch a legal meal',
     'Ban waiting in line',
     'Ban the school dress code',
-    'Ban homework over spring break',
+    'Protect spring break from homework',
     'Make the night sky darker by law',
     'Ban the phrase "we need to talk"',
     'Ban sunburns',
-    'Ban the beach that charges for parking',
+    'Give beaches free parking',
     'Make time travel illegal before it exists',
-    'Outlaw Tuesdays',
-    'Outlaw "hump day"',
-    'Ban the weatherman from being wrong',
-    'Ban rent from being due on the 1st',
-    'Ban billionaires from buying Mars',
+    'Give Tuesdays a better name',
+    'Retire the phrase \"hump day\"',
+    'Require the weatherman to be right, once',
+    'Move rent day to the 15th',
+    'Give Mars to everyone, equally',
     'Make Sundays last 48 hours',
-    'Ban the fitting room mirror',
-    'Ban rain on wedding days',
+    'Give fitting rooms flattering light',
+    'Reserve sunshine for wedding days',
     'Ban the 5am bird',
-    'Ban unlucky numbers entirely',
+    'Retire unlucky numbers for good',
     'Make shade a public utility',
     'Make summer last six months',
     'Declare the beach a public right',
-    'Ban the sun from your eyes while driving',
-    'Ban light pollution',
+    'Give every windshield a perfect sunshade',
+    'Dim every city light after midnight',
     'Make Wednesday a half-day',
     'Replace the president with a retriever',
     'Make the moon landing a holiday',
     'Make Friday emails illegal',
-    'Ban the word "actually"',
+    'Tax the word actually',
     'Turn the moon into a billboard',
-    'Ban the mystery fridge container',
-    'Ban the "we missed you" slip',
+    'Label every fridge container, by law',
+    'Require a second delivery attempt',
     'Make speed limits a suggestion',
     'Make cats pay rent',
-    'Ban the tree that drops sap on your car',
-    'Ban the gray sky in February',
-    'Outlaw the Sunday night email',
-    'Ban the wave that steals your flip-flop',
-    'Ban the 6am alarm',
+    'Give sap-dropping trees a trim, by law',
+    'Move February somewhere sunny',
+    'Silence work email on Sundays',
+    'Fine the ocean for stolen flip-flops',
+    'Move all alarms to 8am',
     'Make Congress take a math test',
-    'Ban lobbyists from the cafeteria',
+    'Give lobbyists their own lunchroom',
     'Make politicians fact-check themselves',
     'Give Congress a bedtime',
-    'Ban bills named after people',
-    'Ban campaign ads after 9pm',
+    'Name bills after what they do',
+    'Silence campaign ads after 9pm',
     'Make the president do their own laundry',
     'Require politicians to wear name tags',
     'Make voting a national sport',
@@ -727,11 +739,11 @@
     'Give the Supreme Court a group chat',
     'Make lobbyists wear clown shoes',
     'Require Congress to answer emails in a day',
-    'Ban political ads during dinner',
+    'Protect dinner from political ads',
     'Turn Election Day into a festival',
     'Give every citizen a veto, once a year',
     'Make all campaign promises legally binding',
-    'Ban the phrase "thoughts and prayers"',
+    'Require action, not thoughts and prayers',
     'Require debates to include a fact-checker',
     'Politicians must live on minimum wage',
     'Give the people a direct vote on everything',
@@ -772,16 +784,16 @@
     'Make solar panels free for homeowners',
     'Ban discrimination in hiring',
     'Make voting by mail available to all',
-    'Outlaw the apocalypse',
+    'Give the apocalypse a permit process',
     'Make doomsday preppers pay for the bunker',
     'Make doomsday a public holiday',
     'Tax the asteroid before it lands',
     'Declare heat waves a paid holiday',
     'Make the robots ask permission first',
-    'Ban all doomsday predictions',
+    'Fine doomsday predictors per prediction',
     'Turn the meteor into a tourist attraction',
     'Make the AI overlords pay taxes',
-    'Outlaw the zombie apocalypse'
+    'Require zombies to walk, not run',
   ];
 
   /* ---------- the verdict: generated on the spot, never hardcoded ---------- */
@@ -871,6 +883,81 @@
     partial(1174.66, 0.22, 1.4);
     partial(3241, 0.06, 0.9);
   }
+  function crowdSound(isYes) {
+    // Crowd noise tied to the verdict reaction, alongside the ding —
+    // never instead of it. Synthesized with Web Audio in the same
+    // style as the other sounds, and kept modest so the ding still leads.
+    var c = audio(); if (!c) return;
+    var t = c.currentTime;
+    if (isYes) {
+      // cheer: a swell of crowd noise through a bandpass, plus a few
+      // rising "whoop" voices staggered on top.
+      var len = c.sampleRate, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      var src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+      var bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1000; bp.Q.value = 0.6;
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      src.connect(bp); bp.connect(g); g.connect(c.destination);
+      src.start(t); src.stop(t + 1.5);
+      [520, 640, 760].forEach(function (f, k) {
+        var o = c.createOscillator(), og = c.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(f, t + 0.05 + k * 0.09);
+        o.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.35 + k * 0.09);
+        og.gain.setValueAtTime(0.0001, t + 0.05 + k * 0.09);
+        og.gain.exponentialRampToValueAtTime(0.07, t + 0.12 + k * 0.09);
+        og.gain.exponentialRampToValueAtTime(0.0001, t + 0.6 + k * 0.09);
+        o.connect(og); og.connect(c.destination);
+        o.start(t + 0.05 + k * 0.09); o.stop(t + 0.7 + k * 0.09);
+      });
+    } else {
+      // groan: a low collective "awww" — detuned voices gliding down
+      // through a lowpass, plus nothing else. A disappointed sigh.
+      [196, 207, 220].forEach(function (f, k) {
+        var o = c.createOscillator(), og = c.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(f, t + k * 0.04);
+        o.frequency.exponentialRampToValueAtTime(f * 0.82, t + 1.2);
+        var lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+        og.gain.setValueAtTime(0.0001, t + k * 0.04);
+        og.gain.exponentialRampToValueAtTime(0.05, t + 0.15 + k * 0.04);
+        og.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+        o.connect(lp); lp.connect(og); og.connect(c.destination);
+        o.start(t + k * 0.04); o.stop(t + 1.5);
+      });
+    }
+  }
+  /* ---------- share verdict ---------- */
+  function shareVerdict() {
+    var text = 'The Mothership said ' + lastVerdict + ': ' + currentRequest;
+    if (navigator.share) {
+      navigator.share({ text: text }).catch(function () { /* dismissed — nothing to do */ });
+      return;
+    }
+    copyText(text);
+  }
+  function copyText(text) {
+    function copied() {
+      shareBtn.textContent = 'COPIED ✓';
+      setTimeout(function () { shareBtn.textContent = 'SHARE VERDICT'; }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(copied, function () { legacyCopy(text, copied); });
+    } else {
+      legacyCopy(text, copied);
+    }
+  }
+  function legacyCopy(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta); done();
+  }
+  shareBtn.addEventListener('click', shareVerdict);
   /* ---------- processing sounds: retro computer chatter ---------- */
   var procStop = null, statusTimer = null;
   var STATUS_LINES = ['DIALING UP…', 'CONSULTING MAINFRAME…', 'SPINNING FLOPPY…', 'BEEP BOOP…', 'HUMMING LOUDLY…', 'ASKING THE MODEM…', 'WAKING THE HAMSTER…', 'POLISHING THE 1…', 'DUSTING OFF THE 0…', 'PHONING THE FUTURE…', 'COUNTING ON FINGERS…', 'GOOGLING IT SLOWLY…', 'BLOWING INTO THE CARTRIDGE…', 'ASKING A MAGIC 8-BALL…', 'REBOOTING THE UNIVERSE…', 'WARMING UP THE TUBES…', 'FEEDING THE PIGEONS…', 'SHAKING THE ETCH A SKETCH…'];
@@ -1360,7 +1447,21 @@
         }
         headDrop = headR * 0.5 * groanE;
       }
-      var py = ay - walkLift - reactJump + headR * 0.85 * groanE;
+      // lean-in during deliberation: whole figure shifts slightly
+      // forward/down, head tips a little further, idle bob damps out.
+      // Subtle — a lean, not a lunge. Staggered per figure like the
+      // reaction, ramps in over ~0.8s, fades out over 0.4s once the
+      // verdict lands and the reaction takes over.
+      var leanE = 0, leanDrop = 0, leanHead = 0;
+      if (leanStart !== null) {
+        var lt = (now - leanStart) / 1000 - p.reactDelay;
+        leanE = Math.min(Math.max(lt / 0.8, 0), 1);
+        if (leanEnd !== null) leanE *= Math.max(1 - (now - leanEnd) / 400, 0);
+        bob *= (1 - 0.3 * leanE);
+        leanDrop = headR * 0.30 * leanE;
+        leanHead = headR * 0.14 * leanE;
+      }
+      var py = ay - walkLift - reactJump + headR * 0.85 * groanE + leanDrop;
       var sh = p.shade;
       // shoulders (droop flatter on a groan)
       cx.fillStyle = 'rgb(' + Math.round(30 * sh) + ',' + Math.round(30 * sh) + ',' + Math.round(38 * sh) + ')';
@@ -1382,10 +1483,10 @@
       }
       // head (bows down on a groan)
       cx.fillStyle = 'rgb(' + Math.round(38 * sh) + ',' + Math.round(38 * sh) + ',' + Math.round(48 * sh) + ')';
-      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop, headR, 0, Math.PI * 2); cx.fill();
+      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop + leanHead, headR, 0, Math.PI * 2); cx.fill();
       // rim light on head
       cx.strokeStyle = 'rgba(190,190,220,0.20)'; cx.lineWidth = 1.2;
-      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop, headR - 0.6, -2.5, -0.6); cx.stroke();
+      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop + leanHead, headR - 0.6, -2.5, -0.6); cx.stroke();
     }
     // reaction over for the whole crowd — back to plain idle bob
     if (reaction && (now - reaction.start) / 1000 > REACT_DUR + 0.5) reaction = null;
@@ -1414,6 +1515,10 @@
     // up with the `now` drawChamber receives.
     reaction = { kind: isYes ? 'cheer' : 'groan', start: performance.now() };
   }
+  // Lean-in: while the Mothership deliberates, the audience shifts
+  // forward in their seats, anticipating. Set by startDeliberation(),
+  // faded out by revealVerdict(); drawChamber reads both every frame.
+  var leanStart = null, leanEnd = null; // performance.now() timestamps
   var animStart = null; // first frame timestamp: the walk-in plays once, from load
   function loop(now) {
     if (animStart === null) animStart = now || 0;
@@ -1705,6 +1810,10 @@
     state = 'deliberating';
     showState('delib');
     setChamberButtons('none');
+    shareBtn.classList.add('hidden');
+    // the audience leans in while the Mothership thinks (drawChamber
+    // reads leanStart every frame; faded out when the verdict lands)
+    leanStart = performance.now(); leanEnd = null;
     decidingOnText.textContent = currentRequest;
     decidingOn.classList.add('show');
     procStop = startProcessingSounds();
@@ -1733,6 +1842,10 @@
       digitEl.style.clipPath = 'inset(0 0 0% 0)';
       digitEl.style.transform = '';
       ding();
+      crowdSound(isYes); // cheer on 1, groan on 0 — alongside the ding
+      lastVerdict = verdict;
+      shareBtn.classList.remove('hidden');
+      leanEnd = performance.now(); // lean-in fades out as the reaction takes over
       triggerReaction(isYes); // audience reacts with the ding, not before
       // The record updates in the SAME moment as the digit + ding — it
       // used to trail ~350ms behind (addToLog lived in the timeout below),
