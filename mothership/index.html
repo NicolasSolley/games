@@ -159,10 +159,10 @@
   #verdictNote.show { opacity: 1; }
   /* share button: one pill that follows the visible monolith state —
      under THE VERDICT IS FINAL after a verdict, under AWAITING REQUEST
-     on standby, under the dots while deliberating (JS moves it in
-     showState). It always shares the latest record (log[0]), so it
-     stays reachable on reload and mid-deliberation too, not only from
-     inside the record overlay. */
+     on standby (JS moves it in showState). Hidden entirely while
+     deliberating — the pill under the dots read as the verdict landing
+     early. It always shares the latest record (log[0]), so it stays
+     reachable on reload, not only from inside the record overlay. */
   #shareBtn {
     margin: 2px 0 0; padding: 6px 14px; border-radius: 999px; cursor: pointer;
     background: transparent; color: #d9d7e2; border: 1px solid #3a3a48;
@@ -1646,11 +1646,14 @@
     stVerdict.classList.toggle('hidden', which !== 'verdict');
     // The SHARE VERDICT pill follows the visible monolith state — under
     // THE VERDICT IS FINAL after a verdict, under AWAITING REQUEST on
-    // standby, under the dots while deliberating — so the latest record
-    // stays shareable at all times (reload, new deliberation), not only
-    // from inside the record overlay.
+    // standby — but NEVER while deliberating: the pill sitting under
+    // the dots read as the verdict landing before it had (Nick, Dec 8).
+    // It still always shares the latest record (log[0]); it is only
+    // hidden while a new verdict is pending, not only from inside the
+    // record overlay.
     var host = which === 'standby' ? stStandby : which === 'delib' ? stDelib : stVerdict;
     if (shareBtn.parentNode !== host) host.appendChild(shareBtn);
+    shareBtn.classList.toggle('hidden', which === 'delib' || (which === 'standby' && !log.length));
   }
   function setChamberButtons(mode) {
     // mode: 'red' | 'none' — the red button is the only way to ask again;
@@ -2013,9 +2016,8 @@
     // the glow fades out in revealVerdict when the digit lands
     monolith.classList.add('thinking');
     setChamberButtons('none');
-    // The monolith SHARE VERDICT pill follows the visible state (see
-    // showState): during deliberation it sits under the dots, sharing
-    // the previous latest record until the new verdict lands.
+    // The monolith SHARE VERDICT pill is hidden during deliberation
+    // (see showState) — it only returns once the verdict lands.
     // the audience leans in while the Mothership thinks (drawChamber
     // reads leanStart every frame; faded out when the verdict lands)
     leanStart = performance.now(); leanEnd = null;
@@ -2057,8 +2059,11 @@
       // used to trail ~350ms behind (addToLog lived in the timeout below),
       // so the collapsed box kept showing the previous entry after a
       // verdict landed. The note + button fade can still wait 350ms.
-      addToLog(verdict, currentRequest);
+      // state must flip to 'verdict' BEFORE addToLog: renderLog hides
+      // the pill while state is 'deliberating', and the verdict is
+      // already on screen by now.
       state = 'verdict';
+      addToLog(verdict, currentRequest);
       setTimeout(function () {
         noteEl.classList.add('show');
         setChamberButtons('red');
@@ -2097,8 +2102,9 @@
     // top-left button, and the full overlay renders it on open. The
     // only thing renderLog still owns is the monolith SHARE VERDICT
     // pill — it stays tied to the latest record, hidden when the log
-    // is empty (e.g. after Clear).
-    shareBtn.classList.toggle('hidden', !log.length);
+    // is empty (e.g. after Clear), and never shown mid-deliberation
+    // even when the log is non-empty (see showState).
+    shareBtn.classList.toggle('hidden', !log.length || state === 'deliberating');
   }
 
   /* ---------- full record (top-left record button, mirroring info) ---------- */
