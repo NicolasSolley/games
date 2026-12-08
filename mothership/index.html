@@ -1370,7 +1370,7 @@
   // not-allowed, the mic is fine; Safari's speech-recognition permission
   // for this site was denied before and has to be re-allowed in the
   // site's Website Settings.
-  var SR_DENIED_NOTE = 'Speech recognition was denied for this site in Safari before \u2014 tap the aA button \u2192 Website Settings and allow it, or type it instead.';
+  var SR_DENIED_NOTE = 'Speech recognition was denied for this site in Safari before \u2014 allow it in Settings \u2192 Privacy & Security \u2192 Speech Recognition, or type it instead.';
   // In-app browsers (WKWebView) have neither SpeechRecognition nor a mic
   // API, so no permission prompt can ever appear there — the Safari
   // permission doesn't carry over. That case gets its own note; real
@@ -1684,12 +1684,14 @@
   var infoOverlay = $('infoOverlay');
   var infoAgree = $('infoAgree'), infoTermsNote = $('infoTermsNote');
   // The Mothership's terms: the panel only closes once you've agreed.
-  // A close attempt without the box checked shakes the panel and shows
-  // the terms note instead of closing.
+  // A close attempt without the box checked shakes the panel, shows
+  // the terms note, and smoothly scrolls down to the checkbox so the
+  // user can see what they need to do.
   function tryCloseInfo() {
     if (infoAgree && !infoAgree.checked) {
       infoOverlay.classList.remove('shake'); void infoOverlay.offsetWidth; infoOverlay.classList.add('shake');
       infoTermsNote.classList.add('show');
+      if (infoAgree) infoAgree.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     infoOverlay.classList.remove('open');
