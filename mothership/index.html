@@ -190,8 +190,10 @@
        absolutely centered inside a chamber card) — the breathe/press
        keyframes scale only, no centering translate. It sits high, just
        under the screen, with clear air between it and the crowd below,
-       so it reads as the one thing the whole hall is facing. */
-    position: relative; z-index: 1; margin: 8px auto 0; flex: 0 0 auto;
+       so it reads as the one thing the whole hall is facing. The top
+       margin is 20px so the button's edge and pulse ring never crowd
+       the caption text above it. */
+    position: relative; z-index: 1; margin: 20px auto 0; flex: 0 0 auto;
     width: 108px; height: 108px; border-radius: 50%;
     border: none; cursor: pointer; padding: 0;
     background:
