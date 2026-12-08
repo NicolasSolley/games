@@ -116,16 +116,14 @@
     font-size: min(190px, 64cqh);
     color: #f4f4ef;
     clip-path: inset(0 0 100% 0);
-    text-shadow: 0 0 34px rgba(255,255,255,0.14);
     transform: translateZ(0);
   }
-  /* verdict digit is neutral white/cream — no red/green. The yes/no
-     classes are still toggled by JS but only carry a white glow now;
+  /* verdict digit is flat — no glow at all (the old white glow is gone).
+     The yes/no classes are still toggled by JS but carry no styling now;
      the records badges (.recDigit.yes/.no) keep their colors. */
-  #verdictDigit.yes, #verdictDigit.no { text-shadow: 0 0 40px rgba(255,255,255,0.22), 0 0 12px rgba(255,255,255,0.14); }
   #digitBox { position: relative; display: inline-block; line-height: 1; }
   #verdictNote {
-    margin-top: 8px; font-size: 10px; letter-spacing: 0.28em; text-indent: 0.28em; color: #5d5d6b;
+    margin-top: 10px; font-size: 13px; letter-spacing: 0.22em; text-indent: 0.22em; color: #d9d7e2;
     opacity: 0; transition: opacity 0.6s ease;
   }
   #verdictNote.show { opacity: 1; }
@@ -200,13 +198,13 @@
   #btnCaption.dimmed { opacity: 0.35; }
   /* ---------- RECORD (session log) ---------- */
   #record {
-    flex: 0 0 auto; margin: 10px 14px 14px; min-height: 74px;
+    flex: 0 0 auto; margin: 10px 14px 14px; min-height: 108px;
     border: 1px solid #1b1b22; border-radius: 10px; background: #08080b;
     padding: 10px 12px 11px;
   }
   #recordHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
   #record h2 {
-    font-size: 10px; letter-spacing: 0.4em; color: #5d5d6b; font-weight: 700; margin-bottom: 0;
+    font-size: 13px; letter-spacing: 0.22em; color: #a9a9b8; font-weight: 700; margin-bottom: 0;
   }
   #expandRecord {
     flex: 0 0 auto; width: 26px; height: 26px; border-radius: 7px; cursor: pointer;
@@ -215,18 +213,18 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
   #expandRecord:active { background: #232330; color: #d9d7e2; }
-  #recordList { display: flex; flex-direction: column; gap: 5px; max-height: 112px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-  .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 12.5px; line-height: 1.3; }
+  #recordList { display: flex; flex-direction: column; gap: 5px; max-height: 196px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 14px; line-height: 1.45; }
   .recDigit {
-    flex: 0 0 auto; width: 19px; height: 19px; border-radius: 5px;
+    flex: 0 0 auto; width: 22px; height: 22px; border-radius: 5px;
     display: inline-flex; align-items: center; justify-content: center;
-    font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; font-size: 12px;
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; font-size: 13px;
     transform: translateY(3px);
   }
   .recDigit.yes { background: rgba(120,255,150,0.13); color: #8dff9e; border: 1px solid rgba(120,255,150,0.25); }
   .recDigit.no  { background: rgba(255,110,110,0.12); color: #ff8d8d; border: 1px solid rgba(255,110,110,0.25); }
-  .recText { color: #b9b7c4; white-space: normal; overflow-wrap: break-word; }
-  .recEmpty { color: #55555f; font-size: 12px; }
+  .recText { color: #d9d7e2; white-space: normal; overflow-wrap: break-word; }
+  .recEmpty { color: #8a8a98; font-size: 13px; }
 
   /* ---------- ASK SHEET ---------- */
   #sheetBackdrop {
@@ -1215,13 +1213,7 @@
           row: r, t: (i + 0.5) / n,
           phase: Math.random() * Math.PI * 2,
           speed: 0.5 + Math.random() * 0.7,
-          shade: 0.85 + Math.random() * 0.3,
-          // walk-in entrance (plays once on page load): back rows first,
-          // staggered across the row; left half enters from the left edge,
-          // right half from the right edge
-          enterDelay: r * 0.10 + i * 0.045,
-          enterDur: 0.85,
-          enterFromLeft: (i + 0.5) / n < 0.5
+          shade: 0.85 + Math.random() * 0.3
         });
       }
     }
@@ -1240,6 +1232,10 @@
   function drawChamber(now) {
     var W = chamber.clientWidth, H = chamber.clientHeight;
     if (!W || !H) return;
+    // A taller records box shrinks the flexed chamber without a window
+    // resize event, so re-size the buffer whenever it no longer matches.
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (cv.width !== Math.max(1, Math.round(W * dpr)) || cv.height !== Math.max(1, Math.round(H * dpr))) sizeCanvas();
     cx.clearRect(0, 0, W, H);
     // floor
     var fg = cx.createRadialGradient(W / 2, H * 0.15, 10, W / 2, H * 0.55, Math.max(W, H) * 0.75);
@@ -1283,29 +1279,12 @@
       var ay = (1 - p.t) * (1 - p.t) * y0 + 2 * (1 - p.t) * p.t * yc + p.t * p.t * y1;
       var bob = Math.sin(now / 1000 * p.speed + p.phase) * 1.4;
       var headR = H * (0.017 + p.row * 0.0032);
-      // walk-in entrance: glide in from the side edge along the row,
-      // standing a little taller with a walking bounce, then sink into
-      // the seat. Once e hits 1 this is exactly the old seated pose —
-      // front-facing silhouettes, so they end up facing forward.
-      var x = seatX, walkLift = 0;
-      if (animStart !== null) {
-        var e = (now - animStart - p.enterDelay * 1000) / (p.enterDur * 1000);
-        if (e < 1) {
-          // Not this figure's turn yet: don't draw it at all. The old code
-          // parked it standing at the entrance (fromX) while it waited, and
-          // the parked figure's edge peeked into view at the panel's right
-          // edge as a permanent ~2px bar, one per row.
-          if (e < 0) continue;
-          e = 1 - Math.pow(1 - e, 3); // easeOutCubic
-          // Start well outside the panel (the bitmap ends at W): the old
-          // headR*3 start left the figure's edge close enough to the
-          // clipping boundary to peek through.
-          var fromX = p.enterFromLeft ? -headR * 8 : W + headR * 8;
-          x = fromX + (seatX - fromX) * e;
-          walkLift = (1 - e) * headR * 2.0 + Math.abs(Math.sin(e * Math.PI * 7)) * headR * 0.18;
-        }
-      }
-      var py = ay - walkLift;
+      // No entrance figures: the audience is seated from the first frame.
+      // (The old walk-in parked a standing figure at each row's entrance
+      // while it waited its turn, and its edge leaked into view at the
+      // panel's right edge as a ~2px bar. Removed entirely per Nick.)
+      var x = seatX;
+      var py = ay;
       var sh = p.shade;
       // shoulders
       cx.fillStyle = 'rgb(' + Math.round(30 * sh) + ',' + Math.round(30 * sh) + ',' + Math.round(38 * sh) + ')';
@@ -1324,9 +1303,7 @@
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.5)');
     cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
   }
-  var animStart = null; // first frame timestamp: the walk-in plays once, from load
   function loop(now) {
-    if (animStart === null) animStart = now || 0;
     drawChamber(now || 0);
     requestAnimationFrame(loop);
   }
@@ -1593,6 +1570,7 @@
     if (findDuplicate(text)) { showDupNote(); return; }
     hideDupNote();
     currentRequest = text;
+    reqInput.value = '';
     submitTick();
     submitBtn.disabled = true;
     stopListening();
