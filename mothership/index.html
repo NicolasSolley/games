@@ -38,7 +38,7 @@
 
   /* ---------- THE MOTHERSHIP SCREEN (monolith) ---------- */
   #monolith {
-    flex: 0 0 42%;
+    flex: 0 0 38%;
     width: calc(100% - 28px);
     margin: 14px 0 0;
     position: relative; z-index: 1;
@@ -113,12 +113,13 @@
        must read as a normal 0. San Francisco's zero is a plain oval. */
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     font-weight: 800;
-    /* Sized against the monolith's own height (90% of #monoBody), NOT the
-       viewport: the digit dominates the panel now — the old 190px cap
-       left it small against the tall panel. The vh line below is only a
-       fallback for browsers without container-query units. */
-    font-size: clamp(140px, 34vh, 260px);
-    font-size: min(320px, 90cqh);
+    /* Sized against the monolith's own height (58% of #monoBody), NOT the
+       viewport: still the dominant thing in the panel, but scaled back
+       from the old 90cqh — at 320px it filled the whole card and crowded
+       the note. The vh line below is only a fallback for browsers
+       without container-query units. */
+    font-size: clamp(110px, 22vh, 190px);
+    font-size: min(200px, 58cqh);
     color: #f4f4ef;
     clip-path: inset(0 0 100% 0);
     /* digit sits a touch higher than the note now (Dec 8: +6px on top of
@@ -162,8 +163,8 @@
     /* In-flow now, sitting in the scene under the caption (no longer
        absolutely centered inside a chamber card) — the breathe/press
        keyframes scale only, no centering translate. */
-    position: relative; z-index: 1; margin: 16px auto 0; flex: 0 0 auto;
-    width: 132px; height: 132px; border-radius: 50%;
+    position: relative; z-index: 1; margin: 12px auto 0; flex: 0 0 auto;
+    width: 108px; height: 108px; border-radius: 50%;
     border: none; cursor: pointer; padding: 0;
     background:
       radial-gradient(circle at 35% 28%, #ff7a6e 0%, #ff2d2d 34%, #d50000 62%, #7d0000 100%);
@@ -213,7 +214,7 @@
   }
   #btnCaption {
     /* In-flow above the button (was absolutely positioned below it). */
-    position: relative; z-index: 1; margin-top: 20px; text-align: center;
+    position: relative; z-index: 1; margin-top: 14px; text-align: center;
     font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #a9a9b8; font-weight: 600;
     text-shadow: 0 1px 6px #000;
     transition: opacity 0.5s ease;
@@ -222,17 +223,18 @@
   /* ---------- RECORD (translucent strip overlaid at the scene's bottom) ---------- */
   /* Collapsed record box shows exactly ONE row: the single most recent
      record, nothing else. Everything older lives behind the expand button
-     only. The strip is exactly 81px tall, empty or full, and floats over
-     the chamber canvas at the very bottom of the scene. */
+     only. The strip is exactly 68px tall, empty or full — a slim bar
+     pinned flush to the very bottom edge of the scene, full width, over
+     the chamber canvas. */
   #record {
-    position: absolute; left: 14px; right: 14px; bottom: 14px; z-index: 2;
-    height: 81px; margin: 0;
-    border: 1px solid #1b1b22; border-radius: 10px;
-    background: rgba(8,8,11,0.78);
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+    height: 68px; margin: 0;
+    border: 1px solid #1b1b22; border-left: none; border-right: none; border-bottom: none; border-radius: 12px 12px 0 0;
+    background: rgba(8,8,11,0.82);
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
-    padding: 9px 12px 14px;
+    padding: 7px 14px 8px;
   }
-  #recordHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  #recordHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
   #record h2 {
     font-size: 13px; letter-spacing: 0.22em; color: #a9a9b8; font-weight: 700; margin-bottom: 0;
   }
@@ -254,7 +256,8 @@
      is shown (see the :not(:first-child) rule above); the full text of
      every entry stays readable in the expanded overlay (see .overlayList
      below), which keeps wrapping. */
-  #recordList .recEntry { height: 22px; flex: 0 0 auto; align-items: center; overflow: hidden; }
+  #recordList .recEntry { height: 22px; flex: 0 0 auto; align-items: center; overflow: hidden; animation: recIn 0.3s ease; }
+  @keyframes recIn { from { opacity: 0; } to { opacity: 1; } }
   #recordList .recText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 14px; line-height: 1.45; }
   .recDigit {
@@ -408,20 +411,6 @@
     font-size: 15px; font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1;
   }
   #infoBtn:active { background: #232330; color: #d9d7e2; }
-  /* Ambient sound toggle, top-right next to the info button. Default
-     OFF (dimmed speaker + x); ON shows the speaker with waves, bright. */
-  #soundBtn {
-    position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 48px; z-index: 5;
-    width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
-    background: rgba(23,23,30,0.85); color: #55555f; border: 1px solid #2a2a34;
-    font-family: inherit; line-height: 1; padding: 0;
-    display: inline-flex; align-items: center; justify-content: center;
-  }
-  #soundBtn:active { background: #232330; }
-  #soundBtn.on { color: #d9d7e2; border-color: #565664; }
-  #soundBtn .icOn { display: none; }
-  #soundBtn.on .icOn { display: block; }
-  #soundBtn.on .icOff { display: none; }
 </style>
 </head>
 <body>
@@ -462,7 +451,6 @@
     <div id="recordHead"><h2>RECORD</h2><button id="shareBtn" type="button" class="hidden">SHARE VERDICT</button><button id="expandRecord" type="button" aria-label="Expand full record">⤢</button></div>
     <div id="recordList"><div class="recEmpty">No requests yet. The Mothership waits.</div></div>
   </div>
-  <button id="soundBtn" type="button" aria-label="Ambient sound" aria-pressed="false"><svg class="icOff" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" stroke="none"/><line x1="16" y1="9" x2="22" y2="15"/><line x1="22" y1="9" x2="16" y2="15"/></svg><svg class="icOn" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
   <button id="infoBtn" type="button" aria-label="About the Mothership">i</button>
 </div>
 
@@ -1016,68 +1004,6 @@
     document.body.removeChild(ta); done();
   }
   shareBtn.addEventListener('click', shareVerdict);
-  /* ---------- ambient sound (toggle, default OFF) ---------- */
-  // Subtle room life while the toggle is on: a low ~55Hz hum plus a very
-  // quiet crowd murmur (looped noise through a bandpass, slowly
-  // breathing). No audio files, all WebAudio. It ducks to silence for
-  // the whole deliberation so it never overlaps the thinking sounds,
-  // and comes back once the verdict lands; the ding / submit tick are
-  // short one-shots that play over the whisper-quiet bed. The muted
-  // cheer/groan (CROWD_SOUNDS_ON) stays muted — this is separate.
-  var AMBIENT_LEVEL = 0.06;
-  var soundOn = false, ambient = null; // ambient: { ctx, gain, nodes[] }
-  function startAmbient() {
-    var c = audio(); if (!c || ambient) return;
-    var g = c.createGain(); g.gain.value = 0; g.connect(c.destination);
-    var hum = c.createOscillator(); hum.type = 'sine'; hum.frequency.value = 55;
-    var humG = c.createGain(); humG.gain.value = 0.5;
-    hum.connect(humG); humG.connect(g); hum.start();
-    var len = c.sampleRate, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
-    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    var src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-    var bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 500; bp.Q.value = 0.4;
-    var murG = c.createGain(); murG.gain.value = 0.05;
-    var lfo = c.createOscillator(); lfo.frequency.value = 0.07;
-    var lfoG = c.createGain(); lfoG.gain.value = 0.03;
-    lfo.connect(lfoG); lfoG.connect(murG.gain);
-    src.connect(bp); bp.connect(murG); murG.connect(g);
-    src.start(); lfo.start();
-    // If toggled on mid-deliberation, start silent — revealVerdict
-    // raises it back once the verdict lands.
-    g.gain.linearRampToValueAtTime(state === 'deliberating' ? 0 : AMBIENT_LEVEL, c.currentTime + 1.2);
-    ambient = { ctx: c, gain: g, nodes: [hum, src, lfo] };
-  }
-  function setAmbientLevel(level, rampSec) {
-    if (!ambient) return;
-    try {
-      var t = ambient.ctx.currentTime;
-      ambient.gain.gain.cancelScheduledValues(t);
-      ambient.gain.gain.setValueAtTime(ambient.gain.gain.value, t);
-      ambient.gain.gain.linearRampToValueAtTime(level, t + (rampSec || 0.5));
-    } catch (e) {}
-  }
-  function stopAmbient() {
-    if (!ambient) return;
-    var a = ambient; ambient = null;
-    try {
-      var t = a.ctx.currentTime;
-      a.gain.gain.cancelScheduledValues(t);
-      a.gain.gain.setValueAtTime(a.gain.gain.value, t);
-      a.gain.gain.linearRampToValueAtTime(0, t + 0.4);
-      setTimeout(function () {
-        a.nodes.forEach(function (n) { try { n.stop(); } catch (e) {} });
-        try { a.gain.disconnect(); } catch (e) {}
-      }, 500);
-    } catch (e) {}
-  }
-  $('soundBtn').addEventListener('click', function () {
-    audio(); // unlock on the gesture
-    soundOn = !soundOn;
-    this.classList.toggle('on', soundOn);
-    this.setAttribute('aria-pressed', String(soundOn));
-    if (soundOn) startAmbient();
-    else stopAmbient();
-  });
   /* ---------- processing sounds: retro computer chatter ---------- */
   var procStop = null, statusTimer = null;
   var STATUS_LINES = ['DIALING UP…', 'CONSULTING MAINFRAME…', 'SPINNING FLOPPY…', 'BEEP BOOP…', 'HUMMING LOUDLY…', 'ASKING THE MODEM…', 'WAKING THE HAMSTER…', 'POLISHING THE 1…', 'DUSTING OFF THE 0…', 'PHONING THE FUTURE…', 'COUNTING ON FINGERS…', 'GOOGLING IT SLOWLY…', 'BLOWING INTO THE CARTRIDGE…', 'ASKING A MAGIC 8-BALL…', 'REBOOTING THE UNIVERSE…', 'WARMING UP THE TUBES…', 'FEEDING THE PIGEONS…', 'SHAKING THE ETCH A SKETCH…'];
@@ -1477,7 +1403,7 @@
     cv.height = Math.max(1, Math.round(chamber.clientHeight * dpr));
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var btnBottom = redBtn.offsetTop + redBtn.offsetHeight;
-    var stripTop = chamber.clientHeight - 96; // record strip (81px) + bottom margin
+    var stripTop = chamber.clientHeight - 76; // record strip (68px) + 8px gap
     if (btnBottom > 0 && stripTop > btnBottom + 60) {
       rowsTop = btnBottom + 12;
       rowsBottom = stripTop;
@@ -2043,7 +1969,6 @@
     leanStart = performance.now(); leanEnd = null;
     decidingOnText.textContent = currentRequest;
     decidingOn.classList.add('show');
-    if (ambient) setAmbientLevel(0, 0.4); // ambient ducks under the thinking sounds
     procStop = startProcessingSounds();
     startStatusCycle();
     var wait = 7000 + Math.random() * 2000;
@@ -2071,8 +1996,6 @@
       digitEl.style.transform = '';
       ding();
       crowdSound(isYes); // cheer on 1, groan on 0 — alongside the ding
-      // ambient comes back once the verdict lands (it ducked for deliberation)
-      if (soundOn) { if (ambient) setAmbientLevel(AMBIENT_LEVEL, 1.0); else startAmbient(); }
       lastVerdict = verdict;
       shareBtn.classList.remove('hidden');
       leanEnd = performance.now(); // lean-in fades out as the reaction takes over
