@@ -1245,7 +1245,11 @@
           // right half from the right edge
           enterDelay: r * 0.10 + i * 0.045,
           enterDur: 0.85,
-          enterFromLeft: (i + 0.5) / n < 0.5
+          enterFromLeft: (i + 0.5) / n < 0.5,
+          // verdict reaction: each figure starts its cheer/slump a
+          // fraction of a second apart, so the reaction ripples
+          // through the crowd instead of snapping in unison
+          reactDelay: Math.random() * 0.35
         });
       }
     }
@@ -1338,25 +1342,77 @@
           walkLift = (1 - e) * headR * 2.0 + Math.abs(Math.sin(e * Math.PI * 7)) * headR * 0.18;
         }
       }
-      var py = ay - walkLift;
+      // verdict reaction: cheer on 1 (jump + arms up + faster bounce),
+      // groan on 0 (sink into the seat, head bowed, shoulders drooped).
+      // Envelope rises fast, holds, then releases back to the idle bob.
+      var reactE = 0, reactJump = 0, groanE = 0, cheerE = 0, headDrop = 0;
+      if (reaction) {
+        var rt = (now - reaction.start) / 1000 - p.reactDelay;
+        reactE = reactionEnv(rt);
+        if (reaction.kind === 'cheer') {
+          cheerE = reactE;
+          var jt = Math.min(Math.max(rt, 0), 1.6) / 1.6;
+          reactJump = Math.sin(jt * Math.PI) * headR * 1.15;
+          bob += Math.sin(now / 1000 * p.speed * 3 + p.phase) * 1.6 * reactE;
+        } else {
+          groanE = reactE;
+          bob *= (1 - 0.7 * reactE);
+        }
+        headDrop = headR * 0.5 * groanE;
+      }
+      var py = ay - walkLift - reactJump + headR * 0.85 * groanE;
       var sh = p.shade;
-      // shoulders
+      // shoulders (droop flatter on a groan)
       cx.fillStyle = 'rgb(' + Math.round(30 * sh) + ',' + Math.round(30 * sh) + ',' + Math.round(38 * sh) + ')';
       cx.beginPath();
-      cx.ellipse(x, py - headR * 0.4 + bob, headR * 1.7, headR * 1.05, 0, Math.PI, 0);
+      cx.ellipse(x, py - headR * 0.4 + bob, headR * 1.7, headR * 1.05 * (1 - 0.25 * groanE), 0, Math.PI, 0);
       cx.fill();
-      // head
+      // arms up on a cheer — thrown up from the shoulders, rising with
+      // the envelope; same dark silhouette color, round caps
+      if (cheerE > 0.02) {
+        cx.strokeStyle = 'rgb(' + Math.round(30 * sh) + ',' + Math.round(30 * sh) + ',' + Math.round(38 * sh) + ')';
+        cx.lineWidth = headR * 0.5; cx.lineCap = 'round';
+        var armLen = headR * 1.6 * cheerE;
+        cx.beginPath();
+        cx.moveTo(x - headR * 1.15, py - headR * 0.45 + bob);
+        cx.lineTo(x - headR * 1.15 - armLen * 0.55, py - headR * 0.45 + bob - armLen);
+        cx.moveTo(x + headR * 1.15, py - headR * 0.45 + bob);
+        cx.lineTo(x + headR * 1.15 + armLen * 0.55, py - headR * 0.45 + bob - armLen);
+        cx.stroke();
+      }
+      // head (bows down on a groan)
       cx.fillStyle = 'rgb(' + Math.round(38 * sh) + ',' + Math.round(38 * sh) + ',' + Math.round(48 * sh) + ')';
-      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob, headR, 0, Math.PI * 2); cx.fill();
+      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop, headR, 0, Math.PI * 2); cx.fill();
       // rim light on head
       cx.strokeStyle = 'rgba(190,190,220,0.20)'; cx.lineWidth = 1.2;
-      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob, headR - 0.6, -2.5, -0.6); cx.stroke();
+      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop, headR - 0.6, -2.5, -0.6); cx.stroke();
     }
+    // reaction over for the whole crowd — back to plain idle bob
+    if (reaction && (now - reaction.start) / 1000 > REACT_DUR + 0.5) reaction = null;
     // vignette
     var vg = cx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.72);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.5)');
     cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
     cx.restore();
+  }
+  // Verdict reaction: when a verdict lands, the audience reacts once —
+  // a cheer on 1, a collective slump on 0 — starting exactly when the
+  // digit pops in with the ding, then settling back to the idle bob.
+  // Set by revealVerdict(); drawChamber reads it every frame.
+  var reaction = null; // { kind: 'cheer' | 'groan', start: <rAF timestamp> }
+  var REACT_DUR = 2.4; // seconds of reaction per figure (plus its stagger)
+  function reactionEnv(t) {
+    // t: seconds since this figure's reaction started. Rises fast,
+    // holds, then eases back to 0 so the crowd settles into idle.
+    if (t < 0 || t > REACT_DUR) return 0;
+    var a = Math.min(t / 0.25, 1);
+    var r = t > 1.6 ? 1 - (t - 1.6) / (REACT_DUR - 1.6) : 1;
+    return a * r;
+  }
+  function triggerReaction(isYes) {
+    // rAF timestamps share performance.now()'s clock, so this lines
+    // up with the `now` drawChamber receives.
+    reaction = { kind: isYes ? 'cheer' : 'groan', start: performance.now() };
   }
   var animStart = null; // first frame timestamp: the walk-in plays once, from load
   function loop(now) {
@@ -1677,6 +1733,7 @@
       digitEl.style.clipPath = 'inset(0 0 0% 0)';
       digitEl.style.transform = '';
       ding();
+      triggerReaction(isYes); // audience reacts with the ding, not before
       state = 'verdict';
       setTimeout(function () {
         noteEl.classList.add('show');
