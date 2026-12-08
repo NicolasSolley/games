@@ -116,7 +116,9 @@
     font-size: min(190px, 64cqh);
     color: #f4f4ef;
     clip-path: inset(0 0 100% 0);
-    transform: translateZ(0);
+    /* digit sits a touch higher than the note now (Dec 8: +6px on top of
+       the wrap's -14px); the note itself stays where it was */
+    transform: translateZ(0) translateY(-6px);
   }
   /* verdict digit is flat — no glow at all (the old white glow is gone).
      The yes/no classes are still toggled by JS but carry no styling now;
