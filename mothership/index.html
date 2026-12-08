@@ -213,17 +213,16 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
   #expandRecord:active { background: #232330; color: #d9d7e2; }
-  #recordList { display: flex; flex-direction: column; gap: 5px; max-height: 196px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #recordList { display: flex; flex-direction: column; gap: 5px; max-height: 196px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 3px; }
   .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 14px; line-height: 1.45; }
   .recDigit {
     flex: 0 0 auto; width: 22px; height: 22px; border-radius: 5px;
     display: inline-flex; align-items: center; justify-content: center;
     font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; font-size: 13px;
-    transform: translateY(3px);
   }
   .recDigit.yes { background: rgba(120,255,150,0.13); color: #8dff9e; border: 1px solid rgba(120,255,150,0.25); }
   .recDigit.no  { background: rgba(255,110,110,0.12); color: #ff8d8d; border: 1px solid rgba(255,110,110,0.25); }
-  .recText { color: #d9d7e2; white-space: normal; overflow-wrap: break-word; }
+  .recText { color: #d9d7e2; white-space: normal; overflow-wrap: break-word; min-width: 0; }
   .recEmpty { color: #8a8a98; font-size: 13px; }
 
   /* ---------- ASK SHEET ---------- */
@@ -1213,7 +1212,13 @@
           row: r, t: (i + 0.5) / n,
           phase: Math.random() * Math.PI * 2,
           speed: 0.5 + Math.random() * 0.7,
-          shade: 0.85 + Math.random() * 0.3
+          shade: 0.85 + Math.random() * 0.3,
+          // walk-in entrance (plays once on page load): back rows first,
+          // staggered across the row; left half enters from the left edge,
+          // right half from the right edge
+          enterDelay: r * 0.10 + i * 0.045,
+          enterDur: 0.85,
+          enterFromLeft: (i + 0.5) / n < 0.5
         });
       }
     }
@@ -1237,6 +1242,11 @@
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (cv.width !== Math.max(1, Math.round(W * dpr)) || cv.height !== Math.max(1, Math.round(H * dpr))) sizeCanvas();
     cx.clearRect(0, 0, W, H);
+    // Hard clip to the panel rect: nothing may paint past the edges, no
+    // matter what any figure's coordinates say (this is what guarantees
+    // the old right-edge bars can never come back).
+    cx.save();
+    cx.beginPath(); cx.rect(0, 0, W, H); cx.clip();
     // floor
     var fg = cx.createRadialGradient(W / 2, H * 0.15, 10, W / 2, H * 0.55, Math.max(W, H) * 0.75);
     fg.addColorStop(0, '#111116'); fg.addColorStop(1, '#070709');
@@ -1279,12 +1289,29 @@
       var ay = (1 - p.t) * (1 - p.t) * y0 + 2 * (1 - p.t) * p.t * yc + p.t * p.t * y1;
       var bob = Math.sin(now / 1000 * p.speed + p.phase) * 1.4;
       var headR = H * (0.017 + p.row * 0.0032);
-      // No entrance figures: the audience is seated from the first frame.
-      // (The old walk-in parked a standing figure at each row's entrance
-      // while it waited its turn, and its edge leaked into view at the
-      // panel's right edge as a ~2px bar. Removed entirely per Nick.)
-      var x = seatX;
-      var py = ay;
+      // walk-in entrance: glide in from the side edge along the row,
+      // standing a little taller with a walking bounce, then sink into
+      // the seat. Once e hits 1 this is exactly the old seated pose —
+      // front-facing silhouettes, so they end up facing forward.
+      // HARDENED vs the old version (which parked a standing figure at
+      // each row's entrance while it waited, and its edge leaked into
+      // view at the panel's right edge as a ~2px bar): a figure is NOT
+      // drawn at all until its delay elapses (nothing parked), it starts
+      // far off-panel (8 head-radii out, so even the widest shoulder is
+      // well clear), and the whole chamber is clipped to the panel rect.
+      var x = seatX, walkLift = 0;
+      if (animStart !== null) {
+        var rawE = (now - animStart - p.enterDelay * 1000) / (p.enterDur * 1000);
+        if (rawE < 0) continue; // not its turn yet — don't draw, don't park
+        var e = Math.min(rawE, 1);
+        if (e < 1) {
+          e = 1 - Math.pow(1 - e, 3); // easeOutCubic
+          var fromX = p.enterFromLeft ? -headR * 8 : W + headR * 8;
+          x = fromX + (seatX - fromX) * e;
+          walkLift = (1 - e) * headR * 2.0 + Math.abs(Math.sin(e * Math.PI * 7)) * headR * 0.18;
+        }
+      }
+      var py = ay - walkLift;
       var sh = p.shade;
       // shoulders
       cx.fillStyle = 'rgb(' + Math.round(30 * sh) + ',' + Math.round(30 * sh) + ',' + Math.round(38 * sh) + ')';
@@ -1302,8 +1329,11 @@
     var vg = cx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.72);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.5)');
     cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
+    cx.restore();
   }
+  var animStart = null; // first frame timestamp: the walk-in plays once, from load
   function loop(now) {
+    if (animStart === null) animStart = now || 0;
     drawChamber(now || 0);
     requestAnimationFrame(loop);
   }
