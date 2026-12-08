@@ -202,13 +202,11 @@
   }
   #btnCaption.dimmed { opacity: 0.35; }
   /* ---------- RECORD (session log) ---------- */
-  /* Collapsed record box sizes to its content with a hard cap (160px,
-     exactly 4 rows + 3px pad) and the list scrolls inside it — it never
-     grows past the cap as records pile up, and it never sits as a big
-     empty box when there are few or no records. The expand button is
-     the only way to see the full list. */
+  /* Collapsed record box shows exactly ONE row: the single most recent
+     record, nothing else. Everything older lives behind the expand button
+     only. The box never grows past that one row, empty or full. */
   #record {
-    flex: 0 0 auto; margin: 10px 14px 14px; height: auto; max-height: 160px;
+    flex: 0 0 auto; margin: 10px 14px 14px; height: auto;
     border: 1px solid #1b1b22; border-radius: 10px; background: #08080b;
     padding: 10px 12px 11px;
   }
@@ -223,13 +221,17 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
   #expandRecord:active { background: #232330; color: #d9d7e2; }
-  #recordList { display: flex; flex-direction: column; gap: 5px; height: auto; max-height: 106px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 3px; }
+  #recordList { display: flex; flex-direction: column; gap: 5px; height: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 3px; }
+  /* Only the newest entry (the first row) shows in the collapsed list —
+     every older row is hidden, not scrolled. The expand button is the
+     only way to see them (the expanded overlay's .overlayList is
+     untouched by this rule). */
+  #recordList .recEntry:not(:first-child) { display: none; }
   /* In the COLLAPSED list every entry is exactly one line tall: long text
-     truncates with an ellipsis instead of wrapping, so a long entry can
-     never eat the space of 3 rows and slice the last row in half. The
-     full text stays readable in the expanded overlay (see .overlayList
-     below), which keeps wrapping. Row math stays exact: 4 x 22px +
-     3 x 5px gap + 3px pad = 106px. */
+     truncates with an ellipsis instead of wrapping. Only the newest row
+     is shown (see the :not(:first-child) rule above); the full text of
+     every entry stays readable in the expanded overlay (see .overlayList
+     below), which keeps wrapping. */
   #recordList .recEntry { height: 22px; flex: 0 0 auto; align-items: center; overflow: hidden; }
   #recordList .recText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 14px; line-height: 1.45; }
