@@ -107,8 +107,10 @@
   .pill.armed { color: #ffb3b3; border-color: #7a3a3a; }
   .overlayClose { color: #d9d7e2; cursor: pointer; background: #1b1b24; border: 1px solid #34343f; border-radius: 50%; width: 32px; height: 32px; font-size: 16px; font-family: inherit; }
   .recordList { -webkit-overflow-scrolling: touch; width: 100%; max-width: 640px; margin: 0 auto; padding: 0; list-style: none; overflow-y: auto; }
-  .recordRow { border-bottom: 1px solid #18181f; align-items: baseline; gap: 14px; padding: 12px 2px; display: flex; }
-  .recordDigit { color: #ececf4; flex: none; width: 18px; font: 800 22px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .recordRow { border-bottom: 1px solid #18181f; align-items: center; gap: 14px; padding: 12px 2px; display: flex; }
+  .recordDigit { color: #fff; flex: none; width: 26px; height: 26px; border-radius: 7px; align-items: center; justify-content: center; display: inline-flex; font: 800 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .recordDigit.v1 { background: #1d7a33; border: 1px solid #2fae4e; }
+  .recordDigit.v0 { background: #b01e1e; border: 1px solid #e04a4a; }
   .recordText { color: #b9b7c4; overflow-wrap: anywhere; flex: 1; min-width: 0; font-size: 15px; line-height: 1.45; }
   .recordDate { color: #55555f; letter-spacing: .08em; flex: none; font-size: 11px; }
   .rowShare { color: #8a8a98; letter-spacing: .25em; text-indent: .25em; white-space: nowrap; cursor: pointer; background: 0 0; border: 1px solid #2c2c37; border-radius: 6px; flex: none; align-self: center; padding: 6px 9px; font: 600 9px/1 system-ui, sans-serif; }
@@ -808,7 +810,7 @@
     var count = small ? 3 : 4;
     for (var a = 0; a < count; a++) {
       var n = a / (count - 1), sc = .55 + .45 * n;
-      rows.push({ y: top + (bottom - top) * Math.pow(n, 1.1), half: w * (.3 + .18 * n), bow: .035 * h * sc, scale: sc * (small ? .8 : 1) * 2 });
+      rows.push({ y: top + (bottom - top) * Math.pow(n, 1.1), half: Math.min(w * .47, w * (.34 + .13 * n)), bow: .035 * h * sc, scale: sc * (small ? .8 : 1) * 2 });
     }
     return { w: w, h: h, cx: cx, small: small, monolith: monolith, ask: ask, rows: rows };
   }
@@ -831,7 +833,7 @@
     var speedBase = Math.max(90, .2 * layout.w);
     var figs = [];
     layout.rows.forEach(function (row, ri) {
-      var o = 23 * row.scale;
+      var o = 19 * row.scale;
       var count = Math.max(2, Math.floor((row.half - .6 * o) / o));
       var startBase = .6 + .55 * ri;
       [-1, 1].forEach(function (side) {
@@ -1027,7 +1029,7 @@
     }
     var bob = (st.seated > 0 && !reduced) ? .9 * Math.sin(hallState.t * (.5 + (fig.stepRate - 1.7) * .5) + fig.phase) * o * st.seated : 0;
     var lift = (st.seated - jump) * 7 * o + bob;
-    var torsoW = 18 * o * fig.build, torsoH = 22 * o * fig.tall;
+    var torsoW = 16.5 * o * fig.build, torsoH = 22 * o * fig.tall;
     var benchY = st.y + 2 * o, top = benchY - torsoH + lift;
     var headR = 6.2 * o, headY = top - .9 * headR + 2.5 * slump * o;
     ctx.save();
@@ -1666,7 +1668,7 @@
       var row = document.createElement('li');
       row.className = 'recordRow';
       var d = document.createElement('span');
-      d.className = 'recordDigit';
+      d.className = 'recordDigit ' + (String(entry.v) === '1' ? 'v1' : 'v0');
       d.textContent = entry.v;
       var t = document.createElement('span');
       t.className = 'recordText';
