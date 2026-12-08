@@ -1186,7 +1186,8 @@
   });
   /* ---------- return voice: nag while the tab is hidden ----------
      If the user leaves while sound is playing, say "Return to
-     Mothership" on a loop until they come back AND tap the screen.
+     Mothership" on a loop until the tab is visible again — it stops
+     by itself the moment the user comes back, no tap needed.
      Speech synthesis can't speak from a hidden tab on iOS Safari,
      and a looping media element's play() from a hidden handler can
      be blocked or suspended too — so the voice runs as a buffer
@@ -1241,11 +1242,7 @@
   }
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) startReturnVoice();
-  });
-  // The voice keeps going after the tab comes back — it stops on the
-  // first tap on the screen, so a stray return doesn't silence it.
-  window.addEventListener('pointerdown', function () {
-    if (returnVoiceOn && !document.hidden) stopReturnVoice();
+    else stopReturnVoice(); // stops by itself the moment the tab is visible again
   });
   window.addEventListener('pagehide', function () { stopListening(); });
   // The reload button only shows after two silent sessions in a row.
