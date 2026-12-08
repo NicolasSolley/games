@@ -157,12 +157,12 @@
     opacity: 0; transition: opacity 0.6s ease;
   }
   #verdictNote.show { opacity: 1; }
-  /* share button: one pill that follows the visible monolith state —
-     under THE VERDICT IS FINAL after a verdict, under AWAITING REQUEST
-     on standby (JS moves it in showState). Hidden entirely while
-     deliberating — the pill under the dots read as the verdict landing
-     early. It always shares the latest record (log[0]), so it stays
-     reachable on reload, not only from inside the record overlay. */
+  /* share button: one pill that only ever appears under THE VERDICT
+     IS FINAL, once a verdict has actually landed — hidden on standby
+     (even with records) and hidden entirely while deliberating.
+     Showing it under AWAITING REQUEST read as a verdict before there
+     was one. It always shares the latest record (log[0]); older
+     records share per-row from the record overlay. (Nick, Dec 8.) */
   #shareBtn {
     margin: 2px 0 0; padding: 6px 14px; border-radius: 999px; cursor: pointer;
     background: transparent; color: #d9d7e2; border: 1px solid #3a3a48;
@@ -1644,16 +1644,15 @@
     stStandby.classList.toggle('hidden', which !== 'standby');
     stDelib.classList.toggle('hidden', which !== 'delib');
     stVerdict.classList.toggle('hidden', which !== 'verdict');
-    // The SHARE VERDICT pill follows the visible monolith state — under
-    // THE VERDICT IS FINAL after a verdict, under AWAITING REQUEST on
-    // standby — but NEVER while deliberating: the pill sitting under
-    // the dots read as the verdict landing before it had (Nick, Dec 8).
-    // It still always shares the latest record (log[0]); it is only
-    // hidden while a new verdict is pending, not only from inside the
-    // record overlay.
+    // The SHARE VERDICT pill only ever appears under THE VERDICT IS
+    // FINAL, once a verdict has actually landed — never on standby
+    // (even with records) and never while deliberating. Showing it
+    // under AWAITING REQUEST read as a verdict before there was one
+    // (Nick, Dec 8). It still always shares the latest record (log[0]);
+    // older records share per-row from the record overlay.
     var host = which === 'standby' ? stStandby : which === 'delib' ? stDelib : stVerdict;
     if (shareBtn.parentNode !== host) host.appendChild(shareBtn);
-    shareBtn.classList.toggle('hidden', which === 'delib' || (which === 'standby' && !log.length));
+    shareBtn.classList.toggle('hidden', which !== 'verdict' || !log.length);
   }
   function setChamberButtons(mode) {
     // mode: 'red' | 'none' — the red button is the only way to ask again;
@@ -2059,8 +2058,8 @@
       // used to trail ~350ms behind (addToLog lived in the timeout below),
       // so the collapsed box kept showing the previous entry after a
       // verdict landed. The note + button fade can still wait 350ms.
-      // state must flip to 'verdict' BEFORE addToLog: renderLog hides
-      // the pill while state is 'deliberating', and the verdict is
+      // state must flip to 'verdict' BEFORE addToLog: renderLog only
+      // shows the pill while state is 'verdict', and the verdict is
       // already on screen by now.
       state = 'verdict';
       addToLog(verdict, currentRequest);
@@ -2101,10 +2100,11 @@
     // No collapsed record strip anymore: the record lives behind the
     // top-left button, and the full overlay renders it on open. The
     // only thing renderLog still owns is the monolith SHARE VERDICT
-    // pill — it stays tied to the latest record, hidden when the log
-    // is empty (e.g. after Clear), and never shown mid-deliberation
-    // even when the log is non-empty (see showState).
-    shareBtn.classList.toggle('hidden', !log.length || state === 'deliberating');
+    // pill — it stays tied to the latest record and is shown ONLY
+    // once a verdict is on screen (state === 'verdict'): hidden on
+    // standby even with records, hidden mid-deliberation, hidden
+    // when the log is empty (e.g. after Clear). (Nick, Dec 8.)
+    shareBtn.classList.toggle('hidden', !log.length || state !== 'verdict');
   }
 
   /* ---------- full record (top-left record button, mirroring info) ---------- */
