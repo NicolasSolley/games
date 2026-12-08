@@ -937,12 +937,20 @@
   /* ---------- share verdict ---------- */
   var GAME_URL = 'https://nicolassolley.github.io/games/mothership/';
   function shareVerdict() {
-    var text = 'The Mothership said ' + lastVerdict + ': ' + currentRequest;
+    // Always shares the CURRENT latest record — not a verdict from this
+    // session — so the button still works after a reload, and stays
+    // usable during a new deliberation (sharing the previous latest
+    // until the new verdict lands and replaces it).
+    var latest = log[0];
+    if (!latest) return;
+    var text = 'The Mothership said ' + latest.v + ': "' + latest.t + '"\n\nClick the link and go bother the Mothership yourself\n\n' + GAME_URL;
     if (navigator.share) {
-      navigator.share({ text: text, url: GAME_URL }).catch(function () { /* dismissed — nothing to do */ });
+      // Single text block, no separate url field: iOS Messages drops the
+      // text when a url is passed separately and shares just the link.
+      navigator.share({ text: text }).catch(function () { /* dismissed — nothing to do */ });
       return;
     }
-    copyText(text + '\n' + GAME_URL);
+    copyText(text);
   }
   function copyText(text) {
     function copied() {
@@ -1815,7 +1823,8 @@
     state = 'deliberating';
     showState('delib');
     setChamberButtons('none');
-    shareBtn.classList.add('hidden');
+    // share button stays: it shares the previous latest record until the
+    // new verdict lands and replaces it
     // the audience leans in while the Mothership thinks (drawChamber
     // reads leanStart every frame; faded out when the verdict lands)
     leanStart = performance.now(); leanEnd = null;
@@ -1900,6 +1909,7 @@
     } else {
       log.forEach(function (entry) { recordList.appendChild(makeRow(entry)); });
     }
+    shareBtn.classList.toggle('hidden', !log.length); // tied to the latest record, not this session
     repaintList(recordList);
   }
 
