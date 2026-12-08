@@ -1268,7 +1268,10 @@
     askOpen = true;
     askBox.classList.remove('gone');
     repositionBox();
-    setTimeout(function () { reqInput.focus({ preventScroll: true }); }, 60);
+    // Focus synchronously, inside the tap's gesture handler: iOS Safari
+    // only opens the keyboard from focus() called during a user gesture.
+    // The old 60ms setTimeout focus ran after the gesture ended, so no keyboard.
+    reqInput.focus({ preventScroll: true });
   }
   function closeBox() {
     if (!askOpen) return;
