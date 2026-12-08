@@ -1227,10 +1227,14 @@
     }
   }
   function sizeCanvas() {
-    var r = chamber.getBoundingClientRect();
+    // Size the buffer from the content box (clientWidth/Height), NOT the
+    // border box: the old getBoundingClientRect() made the buffer 2px wider
+    // than the visible panel, so drawing just past the right edge (u > W)
+    // got squeezed into view as a sliver. Now the bitmap ends exactly at
+    // the panel edge and anything past W is off-bitmap.
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.max(1, Math.round(r.width * dpr));
-    cv.height = Math.max(1, Math.round(r.height * dpr));
+    cv.width = Math.max(1, Math.round(chamber.clientWidth * dpr));
+    cv.height = Math.max(1, Math.round(chamber.clientHeight * dpr));
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   function drawChamber(now) {
@@ -1287,9 +1291,16 @@
       if (animStart !== null) {
         var e = (now - animStart - p.enterDelay * 1000) / (p.enterDur * 1000);
         if (e < 1) {
-          if (e < 0) e = 0;
+          // Not this figure's turn yet: don't draw it at all. The old code
+          // parked it standing at the entrance (fromX) while it waited, and
+          // the parked figure's edge peeked into view at the panel's right
+          // edge as a permanent ~2px bar, one per row.
+          if (e < 0) continue;
           e = 1 - Math.pow(1 - e, 3); // easeOutCubic
-          var fromX = p.enterFromLeft ? -headR * 3 : W + headR * 3;
+          // Start well outside the panel (the bitmap ends at W): the old
+          // headR*3 start left the figure's edge close enough to the
+          // clipping boundary to peek through.
+          var fromX = p.enterFromLeft ? -headR * 8 : W + headR * 8;
           x = fromX + (seatX - fromX) * e;
           walkLift = (1 - e) * headR * 2.0 + Math.abs(Math.sin(e * Math.PI * 7)) * headR * 0.18;
         }
