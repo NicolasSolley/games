@@ -105,7 +105,10 @@
     transform: translateY(-14px);
   }
   #verdictDigit {
-    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    /* Plain system sans, NOT monospace: SF Mono and Menlo engrave a slashed
+       zero right in the glyph (no OpenType feature can remove it), and the 0
+       must read as a normal 0. San Francisco's zero is a plain oval. */
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     font-weight: 800;
     /* Sized against the monolith's own height (64% of #monoBody), NOT the
        viewport: the old 34vh digit (up to 210px) plus the note needed more
@@ -233,7 +236,9 @@
   .recDigit {
     flex: 0 0 auto; width: 22px; height: 22px; border-radius: 5px;
     display: inline-flex; align-items: center; justify-content: center;
-    font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 800; font-size: 13px;
+    /* Same plain-zero rule as the verdict digit: no monospace here, or the
+       0 badge renders slashed (SF Mono / Menlo engrave the slash). */
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-weight: 800; font-size: 13px;
   }
   .recDigit.yes { background: rgba(120,255,150,0.13); color: #8dff9e; border: 1px solid rgba(120,255,150,0.25); }
   .recDigit.no  { background: rgba(255,110,110,0.12); color: #ff8d8d; border: 1px solid rgba(255,110,110,0.25); }
