@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
 <title>Mothership</title>
@@ -19,506 +19,192 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
-  body {
-    background: #050506;
-    color: #eceaf2;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    overflow: hidden;
-    touch-action: manipulation;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  #stage {
-    position: fixed; inset: 0;
-    display: flex; flex-direction: column; align-items: center;
-    max-width: 560px; margin: 0 auto;
-    background: #050506;
-    overflow: hidden;
-  }
+  body { background: #000; overflow: hidden; }
+  /* The hall is the whole viewport — one full-bleed scene, no cards,
+     no max-width: the canvas paints the monolith, the button and the
+     audience across the full stage. */
+  #hall { color: #e8e6ef; touch-action: manipulation; -webkit-tap-highlight-color: transparent; background: #000; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  #canvas { display: block; position: absolute; inset: 0; }
+  .hidden { clip: rect(0 0 0 0); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden; }
 
-  /* ---------- THE MOTHERSHIP SCREEN (monolith) ---------- */
-  #monolith {
-    flex: 0 0 36%;
-    width: calc(100% - 28px);
-    margin: 14px 0 0;
-    position: relative; z-index: 1;
-    background: linear-gradient(180deg, #0d0d12 0%, #08080b 55%, #0a0a0e 100%);
-    border: 1px solid #33333e;
-    border-radius: 10px;
-    /* a big cinema screen, not a panel: a dark bezel ring around the
-       glass, a faint sheen across it, and the deliberation glow below
-       (see .thinking) lights only the screen's edges */
-    box-shadow: 0 0 0 4px #0e0e12, 0 0 0 5px #26262f, 0 0 44px rgba(120, 140, 255, 0.06), inset 0 0 60px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05);
-    display: flex; flex-direction: column;
-    overflow: hidden;
-    transition: box-shadow 0.6s ease;
-  }
-  /* glass sheen: a faint diagonal light across the screen so it reads
-     as a lit surface facing the hall, not a flat card */
-  #monolith::before {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(115deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.015) 28%, transparent 45%);
-  }
-  /* deliberation glow, copied from the chadlab.io build (read off its
-     live bundle: mood color [150,160,255], power 0.45 + 0.25*sin(7t)^2,
-     shadowBlur 60 around the monolith): while the Mothership thinks,
-     the SCREEN edges glow soft periwinkle, pulsing gently ~2x a
-     second. It fades out when the verdict lands (the 0.6s transition
-     above). The glow is on the screen only — the verdict digit itself
-     stays flat, no glow, plain 0, as before. */
-  #monolith.thinking { animation: monoGlowPulse 0.45s ease-in-out infinite alternate; }
-  @keyframes monoGlowPulse {
-    from { box-shadow: 0 0 0 4px #0e0e12, 0 0 0 5px #26262f, 0 0 30px rgba(150,160,255,0.20), 0 0 70px rgba(150,160,255,0.11), inset 0 0 60px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05); }
-    to { box-shadow: 0 0 0 4px #0e0e12, 0 0 0 5px #26262f, 0 0 42px rgba(150,160,255,0.34), 0 0 95px rgba(150,160,255,0.18), inset 0 0 60px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05); }
-  }
-  #monolith::after { /* faint scanlines */
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: repeating-linear-gradient(180deg, rgba(255,255,255,0.018) 0 1px, transparent 1px 3px);
-  }
-  #monoLabel {
-    padding: 9px 0 0; text-align: center;
-    font-size: 11px; letter-spacing: 0.55em; text-indent: 0.55em;
-    color: #6f6f7d; font-weight: 600;
-  }
-  #monoBody {
-    flex: 1; position: relative;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    min-height: 0;
-    /* size container: the verdict digit sizes itself against this box
-       (see #verdictDigit) so digit + word + note always fit the card */
-    container-type: size;
-  }
-  .monoState { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
-  .hidden { display: none !important; }
+  /* ---------- gate: ENTER THE CHAMBER ---------- */
+  #gate { z-index: 30; background: #000; place-items: center; transition: opacity .6s; display: grid; position: absolute; inset: 0; }
+  #gate.gone { opacity: 0; pointer-events: none; }
+  #gateBtn { color: #b9b9c9; letter-spacing: .45em; text-indent: .45em; cursor: pointer; background: 0 0; border: 1px solid #2a2a34; border-radius: 8px; padding: 18px 26px; font: 700 12px/1 system-ui, sans-serif; transition: color .2s, border-color .2s; animation: 3s ease-in-out infinite gateGlow; }
+  #gateBtn:hover, #gateBtn:focus-visible { color: #fff; border-color: #5a5a6e; outline: none; }
+  @keyframes gateGlow { 0%, to { opacity: .55; } 50% { opacity: 1; } }
 
-  /* standby */
-  #standbyDot {
-    width: 10px; height: 10px; border-radius: 50%;
-    background: #8f8fa3; box-shadow: 0 0 14px rgba(160,160,200,0.7);
-    animation: standbyPulse 2.6s ease-in-out infinite;
-  }
-  @keyframes standbyPulse { 0%,100% { opacity: 0.35; transform: scale(0.85);} 50% { opacity: 1; transform: scale(1.15);} }
-  .monoSmall { font-size: 12px; letter-spacing: 0.32em; text-indent: 0.32em; color: #7a7a88; font-weight: 600; }
+  /* ---------- ask: caption + red button ---------- */
+  #ask { left: 50%; top: var(--ask-top, 50%); height: var(--ask-h, 132px); opacity: 0; pointer-events: none; flex-direction: column; justify-content: flex-start; align-items: center; gap: 16px; transition: opacity .8s, transform .8s; display: flex; position: absolute; transform: translate(-50%, 8px); }
+  #ask.show { opacity: 1; pointer-events: auto; transform: translate(-50%); }
+  #pop { display: grid; transform: scale(0); }
+  #ask.show #pop { animation: .45s cubic-bezier(.2, 1.4, .4, 1) both popOut; }
+  @keyframes popOut { 0% { transform: scale(0); } to { transform: scale(1); } }
+  #redBtn { width: calc(var(--ask-h, 180px) - 46px); height: calc(var(--ask-h, 180px) - 46px); cursor: pointer; background: radial-gradient(circle at 35% 28%, #ff7a6e 0%, #ff2d2d 34%, #d50000 62%, #7d0000 100%); border: none; border-radius: 50%; padding: 0; transition: transform 80ms, opacity .5s, filter .5s; animation: 3.2s ease-in-out infinite breathe; position: relative; box-shadow: 0 10px 26px #000000a6, 0 0 0 6px #1c0505, 0 0 0 8px #3a0a0a, 0 0 14px #ff1e1e38, inset 0 -8px 16px #00000059, inset 0 6px 12px #ffffff47; }
+  #redBtn:active:not(:disabled) { animation: none; transform: scale(.92); box-shadow: 0 6px 18px #000000a6, 0 0 0 6px #1c0505, 0 0 0 8px #3a0a0a, 0 0 26px #ff282880, inset 0 -4px 10px #0006, inset 0 4px 10px #ffffff4d; }
+  #redBtn:focus-visible { outline-offset: 12px; outline: 2px solid #ffb3b3; }
+  #redBtn.dimmed { opacity: .42; filter: grayscale(.92) brightness(.55); cursor: default; animation: none; }
+  @keyframes breathe { 0%, to { transform: scale(1); box-shadow: 0 10px 26px #000000a6, 0 0 0 6px #1c0505, 0 0 0 8px #3a0a0a, 0 0 14px #ff1e1e38, inset 0 -8px 16px #00000059, inset 0 6px 12px #ffffff47; } 50% { transform: scale(1.015); box-shadow: 0 10px 26px #000000a6, 0 0 0 6px #1c0505, 0 0 0 8px #3a0a0a, 0 0 22px #ff1e1e61, inset 0 -8px 16px #00000059, inset 0 6px 12px #ffffff47; } }
+  #caption { color: #8a8a98; letter-spacing: .32em; text-indent: .32em; white-space: nowrap; text-shadow: 0 0 8px #000; order: -1; font: 700 10px/1 system-ui, sans-serif; transition: opacity .5s; }
+  #caption.dimmed { opacity: .35; }
 
-  /* deliberating */
-  #delibDots { display: flex; gap: 10px; }
-  #delibDots span {
-    width: 9px; height: 9px; border-radius: 50%; background: #b9b9c9;
-    animation: delibPulse 1.1s ease-in-out infinite;
-  }
-  #delibDots span:nth-child(2) { animation-delay: 0.18s; }
-  #delibDots span:nth-child(3) { animation-delay: 0.36s; }
-  @keyframes delibPulse { 0%,100% { opacity: 0.25; transform: translateY(0);} 50% { opacity: 1; transform: translateY(-5px);} }
+  /* ---------- share verdict pill (on the monolith, near its base) ---------- */
+  #shareBtn { left: 50%; top: var(--share-top, 40%); color: #d9d7e2; letter-spacing: .25em; text-indent: .25em; white-space: nowrap; cursor: pointer; background: #08080bb3; border: 1px solid #3a3a48; border-radius: 6px; padding: 6px 9px; font: 600 9px/1 system-ui, sans-serif; animation: .5s .6s both shareIn; position: absolute; transform: translate(-50%, -50%); z-index: 3; }
+  @keyframes shareIn { 0% { opacity: 0; } }
+  #shareBtn:hover, #shareBtn:focus-visible { color: #fff; border-color: #6a6a8a; outline: none; }
+  #shareBtn.gone { display: none; }
 
-  /* docket plaque: what the Mothership is deciding on */
-  #decidingOn { display: none; padding: 12px 16px 0; text-align: center; }
-  #decidingOn.show { display: block; }
-  #decidingOn .docketLabel { font-size: 10px; letter-spacing: 0.3em; text-indent: 0.3em; color: #6a6a78; font-weight: 700; }
-  #decidingOn .docketText {
-    display: block; margin-top: 5px; font-size: 15px; line-height: 1.35;
-    color: #e8e6ef; font-weight: 600; font-style: italic;
-    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  }
-
-  /* verdict — the printed digit */
-  #verdictWrap {
-    position: relative; display: flex; flex-direction: column; align-items: center;
-    line-height: 1;
-    /* nudged slightly up from dead center, per Nick — still centered,
-       just not sitting quite so low in the card */
-    transform: translateY(-14px);
-  }
-  #verdictDigit {
-    /* Plain system sans, NOT monospace: SF Mono and Menlo engrave a slashed
-       zero right in the glyph (no OpenType feature can remove it), and the 0
-       must read as a normal 0. San Francisco's zero is a plain oval. */
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    font-weight: 800;
-    /* Sized against the monolith's own height (58% of #monoBody), NOT the
-       viewport: still the dominant thing in the panel, but scaled back
-       from the old 90cqh — at 320px it filled the whole card and crowded
-       the note. The vh line below is only a fallback for browsers
-       without container-query units. */
-    font-size: clamp(110px, 22vh, 190px);
-    font-size: min(200px, 58cqh);
-    color: #f4f4ef;
-    clip-path: inset(0 0 100% 0);
-    /* digit sits a touch higher than the note now (Dec 8: +6px on top of
-       the wrap's -14px); the note itself stays where it was */
-    transform: translateZ(0) translateY(-6px);
-  }
-  /* verdict digit is flat — no glow at all (the old white glow is gone).
-     The yes/no classes are still toggled by JS but carry no styling now;
-     the records badges (.recDigit.yes/.no) keep their colors. */
-  #digitBox { position: relative; display: inline-block; line-height: 1; }
-  #verdictNote {
-    margin-top: 10px; font-size: 13px; letter-spacing: 0.22em; text-indent: 0.22em; color: #d9d7e2;
-    opacity: 0; transition: opacity 0.6s ease;
-  }
-  #verdictNote.show { opacity: 1; }
-  /* share button: one pill that only ever appears under THE VERDICT
-     IS FINAL, once a verdict has actually landed — hidden on standby
-     (even with records) and hidden entirely while deliberating.
-     Showing it under AWAITING REQUEST read as a verdict before there
-     was one. It always shares the latest record (log[0]); older
-     records share per-row from the record overlay. (Nick, Dec 8.) */
-  #shareBtn {
-    margin: 2px 0 0; padding: 6px 14px; border-radius: 999px; cursor: pointer;
-    background: transparent; color: #d9d7e2; border: 1px solid #3a3a48;
-    font-size: 11px; letter-spacing: 0.18em; text-indent: 0.18em; font-weight: 700;
-    font-family: inherit; flex: 0 0 auto;
-  }
-  #shareBtn:active { background: #232330; color: #f0eef5; }
-  /* verdict is vertically centered in the monolith card, digit + note
-     together (the note rides directly under the digit) */
-  #stateVerdict { justify-content: center; padding-top: 0; }
-
-  /* ---------- CHAMBER (full-stage backdrop) ---------- */
-  /* The chamber is no longer a card: it IS the stage. The canvas paints
-     the whole scene behind everything — monolith panel at top, red
-     button in the middle, audience rows + floor lines across the lower
-     scene. No border, no radius, no bottom bar: the seating runs down
-     to near the bottom edge. */
-  #chamber {
-    position: absolute; inset: 0; z-index: 0; overflow: hidden;
-    background: #050506;
-  }
-  #chamberCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  #redBtn {
-    /* In-flow now, sitting in the scene under the caption (no longer
-       absolutely centered inside a chamber card) — the breathe/press
-       keyframes scale only, no centering translate. It sits high, just
-       under the screen, with clear air between it and the crowd below,
-       so it reads as the one thing the whole hall is facing. The top
-       margin is 20px so the button's edge and pulse ring never crowd
-       the caption text above it. */
-    position: relative; z-index: 1; margin: 20px auto 0; flex: 0 0 auto;
-    width: 108px; height: 108px; border-radius: 50%;
-    border: none; cursor: pointer; padding: 0;
-    background:
-      radial-gradient(circle at 35% 28%, #ff7a6e 0%, #ff2d2d 34%, #d50000 62%, #7d0000 100%);
-    box-shadow:
-      0 10px 26px rgba(0,0,0,0.65),
-      0 0 0 7px #1c0505,
-      0 0 0 9px #3a0a0a,
-      0 0 46px rgba(255, 30, 30, 0.35),
-      inset 0 -8px 16px rgba(0,0,0,0.35),
-      inset 0 6px 12px rgba(255,255,255,0.28);
-    animation: btnBreathe 3.2s ease-in-out infinite;
-    transition: transform 0.08s ease, opacity 0.5s ease, filter 0.5s ease, box-shadow 0.15s ease;
-  }
-  /* Dimmed while Mothership is deciding: the button NEVER disappears —
-     it just grays out in place and fades back to red when the verdict
-     lands, so it never pops back in. */
-  #redBtn.dimmed {
-    opacity: 0.42;
-    filter: grayscale(0.92) brightness(0.55);
-    animation: none;
-    cursor: default;
-  }
-  #redBtn.dimmed::after { animation: none; }
-  #redBtn::after {
-    content: ""; position: absolute; inset: 0; border-radius: 50%;
-    box-shadow: 0 0 0 0 rgba(255, 45, 45, 0.45);
-    animation: btnRing 3.2s ease-out infinite;
-  }
-  /* Idle invite: the button gently breathes — glow swells and it
-     grows a touch — so the eye lands on it, the centerpiece. The
-     scale is inside the keyframes (with the centering translate)
-     so it never fights the base transform. */
-  @keyframes btnBreathe { 0%,100% { transform: scale(1); box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 30px rgba(255,30,30,0.28), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} 50% { transform: scale(1.025); box-shadow: 0 10px 26px rgba(0,0,0,0.65), 0 0 0 7px #1c0505, 0 0 0 9px #3a0a0a, 0 0 72px rgba(255,30,30,0.55), inset 0 -8px 16px rgba(0,0,0,0.35), inset 0 6px 12px rgba(255,255,255,0.28);} }
-  @keyframes btnRing { 0% { box-shadow: 0 0 0 0 rgba(255,45,45,0.45);} 70% { box-shadow: 0 0 0 26px rgba(255,45,45,0);} 100% { box-shadow: 0 0 0 26px rgba(255,45,45,0);} }
-  /* Press: sinks in AND flares — a bright glow answers the tap
-     (animation is off while pressed, so the full stack is restated
-     here with the glow turned up). */
-  #redBtn:active {
-    transform: scale(0.92); animation: none;
-    box-shadow:
-      0 6px 18px rgba(0,0,0,0.65),
-      0 0 0 7px #1c0505,
-      0 0 0 9px #3a0a0a,
-      0 0 80px rgba(255,45,45,0.6),
-      inset 0 -8px 16px rgba(0,0,0,0.35),
-      inset 0 6px 12px rgba(255,255,255,0.35);
-  }
-  #btnCaption {
-    /* In-flow above the button (was absolutely positioned below it),
-       tight under the screen so button + caption read as one focal
-       point the crowd faces. */
-    position: relative; z-index: 1; margin-top: 8px; text-align: center;
-    font-size: 11px; letter-spacing: 0.3em; text-indent: 0.3em; color: #a9a9b8; font-weight: 600;
-    text-shadow: 0 1px 6px #000;
-    transition: opacity 0.5s ease;
-  }
-  #btnCaption.dimmed { opacity: 0.35; }
-  /* ---------- RECORD ---------- */
-  /* No bottom strip anymore: the record lives behind a top-left button
-     (see #recordBtn, mirroring the info button top-right), and the
-     seating runs down to near the bottom edge so the red button has
-     room. The row styles below are shared with the full-record overlay. */
-  .recEntry { display: flex; align-items: baseline; gap: 9px; font-size: 14px; line-height: 1.45; }
-  .recDigit {
-    flex: 0 0 auto; width: 22px; height: 22px; border-radius: 5px;
-    display: inline-flex; align-items: center; justify-content: center;
-    /* Same plain-zero rule as the verdict digit: no monospace here, or the
-       0 badge renders slashed (SF Mono / Menlo engrave the slash). */
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-weight: 800; font-size: 13px;
-  }
-  .recDigit.yes { background: rgba(120,255,150,0.13); color: #8dff9e; border: 1px solid rgba(120,255,150,0.25); }
-  .recDigit.no  { background: rgba(255,110,110,0.12); color: #ff8d8d; border: 1px solid rgba(255,110,110,0.25); }
-  .recText { color: #d9d7e2; white-space: normal; overflow-wrap: break-word; min-width: 0; }
-  .recEmpty { color: #8a8a98; font-size: 13px; }
-
-  /* ---------- ASK SHEET ---------- */
-  #sheetBackdrop {
-    position: fixed; inset: 0; background: rgba(0,0,0,0.62);
-    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
-    opacity: 0; pointer-events: none; transition: opacity 0.25s ease; z-index: 10;
-  }
-  #sheetBackdrop.open { opacity: 1; pointer-events: auto; }
-  #sheet {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 11;
-    max-width: 560px; margin: 0 auto;
-    background: #101014; border: 1px solid #2a2a34; border-bottom: none;
-    border-radius: 18px 18px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
-    transform: translateY(105%); transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
-  }
-  #sheet.open { transform: translateY(0); }
-  #sheet h2 { font-size: 11px; letter-spacing: 0.4em; color: #8a8a98; font-weight: 700; text-align: center; margin-bottom: 14px; }
-  #reqInput {
-    width: 100%; min-height: 74px; resize: none;
-    background: #08080b; color: #f0eef5; border: 1px solid #2c2c37; border-radius: 10px;
-    padding: 13px 14px; font-size: 17px; line-height: 1.45; font-family: inherit;
-    outline: none;
-  }
-  #reqInput:focus { border-color: #565664; }
+  /* ---------- ask box: compact bar under the button + example chips ---------- */
+  #askBox { left: 50%; top: calc(var(--ask-top, 50%) + var(--ask-h, 132px) + 2px); z-index: 5; width: min(520px, 100vw - 28px); max-height: calc(100dvh - (var(--ask-top, 50%) + var(--ask-h, 132px)) - 14px); overflow-y: auto; animation: .25s boxIn; position: absolute; transform: translate(-50%); }
+  #askBox.gone { display: none; }
+  @keyframes boxIn { 0% { opacity: 0; transform: translate(-50%, -8px); } }
+  #box { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); background: #08080be6; border: 1px solid #2c2c37; border-radius: 10px; gap: 6px; padding: 6px; display: flex; box-shadow: 0 0 0 1px #000, 0 10px 30px #0009; }
+  #box.dupShake { animation: inputShake .45s ease; }
+  @keyframes inputShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+  #reqInput { color: #e8e6ef; background: 0 0; border: 0; outline: none; flex: 1; min-width: 0; height: 42px; padding: 0 10px; font: 400 16px/1.2 system-ui, sans-serif; }
   #reqInput::placeholder { color: #55555f; }
-  #micRow { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
-  #micBtn {
-    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px;
-    padding: 10px 16px; border-radius: 999px; cursor: pointer;
-    background: #20202a; color: #e6e4ee; border: 1px solid #3a3a46;
-    font-size: 13px; font-weight: 700; letter-spacing: 0.08em; font-family: inherit;
-    transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
-  }
-  #micBtn svg { display: block; flex: 0 0 auto; }
-  #micBtn:active { transform: scale(0.97); background: #2a2a35; }
-  #micBtn.listening { background: #4a1010; border-color: #ff5a5a; color: #ffd2d2; animation: micPulse 1s ease-in-out infinite; }
-  #micBtn.unsupported { opacity: 0.55; border-style: dashed; cursor: default; }
-  #micBtn.unsupported:active { transform: none; background: #20202a; }
-  @keyframes micPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,60,60,0.35);} 50% { box-shadow: 0 0 0 9px rgba(255,60,60,0);} }
-  #micHint { font-size: 12px; color: #6a6a78; }
-  #micReload { flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; cursor: pointer; background: #2a2a35; color: #e6e4ee; border: 1px solid #3a3a46; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; font-family: inherit; }
-  /* The chips area is exactly 2 rows tall (2 x 68px + 1 x 7px gap =
-     143px) so the More button below it never shifts, and 4 big
-     chips fill it with no dead space. */
+  #micBtn { color: #8a8a98; cursor: pointer; background: 0 0; border: 1px solid #0000; border-radius: 8px; flex: none; place-items: center; width: 42px; height: 42px; display: grid; padding: 0; }
+  #micBtn:hover, #micBtn:focus-visible { color: #e8e6ef; background: #15151c; outline: none; }
+  #micBtn.listening { color: #ffd2d2; background: #4a1010; border-color: #ff5a5a; animation: 1s ease-in-out infinite micPulse; }
+  #micBtn.unsupported { opacity: .55; border-style: dashed; }
+  @keyframes micPulse { 0%, to { box-shadow: 0 0 #ff3c3c59; } 50% { box-shadow: 0 0 0 7px #ff3c3c00; } }
+  #enterBtn { color: #b9b9c9; letter-spacing: .3em; text-indent: .3em; cursor: pointer; background: #121218; border: 1px solid #3a3a48; border-radius: 8px; flex: none; height: 42px; padding: 0 14px; font: 700 11px/1 system-ui, sans-serif; }
+  #enterBtn:not(:disabled):hover, #enterBtn:not(:disabled):focus-visible { color: #fff; background: #1b1b24; border-color: #6a6a8a; outline: none; }
+  #enterBtn:disabled { opacity: .45; cursor: default; }
+  #boxNote { text-align: center; color: #ffb3b3; text-shadow: 0 0 6px #000, 0 0 12px #000; margin: 8px 4px 0; font-size: 12px; font-style: italic; line-height: 1.4; min-height: 0; }
+  #boxNote:empty { display: none; }
+  #boxNote.dup { color: #9fd8a8; }
+  #micReload { display: block; margin: 8px auto 0; padding: 6px 12px; border-radius: 999px; cursor: pointer; background: #2a2a35; color: #e6e4ee; border: 1px solid #3a3a46; font-size: 11px; font-weight: 700; letter-spacing: .05em; font-family: inherit; }
+  #micReload.gone { display: none; }
+  /* Example chips: 4 at a time in a 2x2 grid, 68px tall, 14.5px text.
+     Same settled design as before — tap fills the request, no auto-submit. */
   #chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; height: 143px; overflow: hidden; }
   #moreRow { display: flex; justify-content: flex-end; margin-top: 10px; }
-  .chip {
-    padding: 8px 12px; border-radius: 999px; cursor: pointer;
-    background: #17171e; color: #b9b7c4; border: 1px solid #2a2a34;
-    font-size: 12.5px; font-family: inherit;
-  }
-  /* Example chips are locked to one fixed big size — two per row,
-     same width and height no matter how long the text is — so a chip
-     alone on a row can never stretch wide/tall and look massive.
-     14.5px text, 68px tall: the box holds up to 3 lines
-     (3 x 14.5 x 1.25 = 54.4px in a 56px content box), and every one
-     of the 300 examples fits in at most 3 lines at 375px and 430px
-     viewports, so there is no ellipsis cut anywhere; the full
-     proposal still fills the input on tap. Scoped to #chips so the
-     More button (also .chip, in #moreRow) is untouched. */
-  #chips .chip {
-    flex: 0 0 calc(50% - 3.5px); height: 68px; box-sizing: border-box;
-    padding: 5px 10px; font-size: 14.5px;
-    display: flex; align-items: center; justify-content: center;
-    text-align: center; overflow: hidden; line-height: 1.25;
-  }
+  .chip { padding: 8px 12px; border-radius: 999px; cursor: pointer; background: #17171e; color: #b9b7c4; border: 1px solid #2a2a34; font-size: 12.5px; font-family: inherit; }
+  #chips .chip { flex: 0 0 calc(50% - 3.5px); height: 68px; box-sizing: border-box; padding: 5px 10px; font-size: 14.5px; display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; line-height: 1.25; }
   #chips .chip span { display: block; }
   .chip:active { background: #232330; }
-  /* A tapped example chip shows a clear selected state — the one that
-     filled the request box — until the batch rotates, More reshuffles,
-     or the user edits the request. Scoped to #chips so the More button
-     (also .chip, in #moreRow) is untouched. */
   #chips .chip.selected { background: #2e2e42; border-color: #8a8aae; color: #f0eef5; box-shadow: 0 0 0 1px #8a8aae; }
-  #sheetActions { display: flex; gap: 10px; margin-top: 16px; }
-  #submitBtn {
-    flex: 1; height: 76px; padding: 0; border-radius: 14px; border: none; cursor: pointer;
-    background: #f2f0f7; color: #0a0a0d; font-size: 17px; font-weight: 800; letter-spacing: 0.08em;
-    font-family: inherit;
-  }
-  #submitBtn:active { background: #cfccd8; }
-  #submitBtn:disabled { opacity: 0.45; }
-  #sheet.shake { animation: shake 0.35s ease; }
-  @keyframes shake { 0%,100% { transform: translateY(0);} 25% { transform: translateY(0) translateX(-6px);} 75% { transform: translateY(0) translateX(6px);} }
-  /* duplicate-question note, in the Mothership's voice. It always reserves
-     its line (visibility, not display) so showing it can't push the
-     buttons below it around. */
-  #dupNote { min-height: 19px; visibility: hidden; margin: 10px 2px 0; font-size: 13px; line-height: 1.45; color: #9fd8a8; font-style: italic; }
-  #dupNote.show { visibility: visible; }
-  #reqInput.dupShake { animation: inputShake 0.45s ease; }
-  @keyframes inputShake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
 
-  /* ---------- FULL-SCREEN OVERLAYS (full record / all examples) ---------- */
-  .overlay {
-    position: fixed; inset: 0; z-index: 20; background: #0a0a0d;
-    display: none; flex-direction: column;
-    padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
-  }
+  /* ---------- corner buttons: record left, info right ---------- */
+  #recordBtn { top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); color: #8a8a98; cursor: pointer; background: #08080bb3; border: 1px solid #26262f; border-radius: 50%; place-items: center; width: 30px; height: 30px; padding: 0; display: grid; position: absolute; z-index: 4; }
+  #recordBtn:hover, #recordBtn:focus-visible { color: #b9b9c9; border-color: #3a3a48; outline: none; }
+  #infoBtn { top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); color: #8a8a98; cursor: pointer; background: #08080bb3; border: 1px solid #26262f; border-radius: 50%; width: 30px; height: 30px; font: italic 700 15px/1 Georgia, serif; position: absolute; z-index: 4; }
+  #infoBtn:hover, #infoBtn:focus-visible { color: #d9d7e2; border-color: #3a3a48; outline: none; }
+
+  /* ---------- full-screen overlays (record / about) ---------- */
+  .overlay { z-index: 20; padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); background: #0a0a0d; flex-direction: column; display: none; position: fixed; inset: 0; }
   .overlay.open { display: flex; }
-  .overlayHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-  .overlayHead h2 { font-size: 11px; letter-spacing: 0.4em; color: #8a8a98; font-weight: 700; }
-  .overlayHead .headActions { display: flex; gap: 8px; align-items: center; }
-  .overlayClear {
-    padding: 7px 12px; border-radius: 999px; cursor: pointer;
-    background: #1b1b24; color: #8a8a98; border: 1px solid #34343f;
-    font-size: 12px; font-weight: 600; font-family: inherit;
+  .overlay.shakeA, .overlay.shakeB { animation: .35s shake; }
+  .overlay.shakeB { animation-name: shake2; }
+  @keyframes shake { 25% { transform: translate(-6px); } 75% { transform: translate(6px); } }
+  @keyframes shake2 { 25% { transform: translate(-6px); } 75% { transform: translate(6px); } }
+  .overlayHead { justify-content: space-between; align-items: center; width: 100%; max-width: 640px; margin: 0 auto 14px; display: flex; }
+  .overlayHead h2 { letter-spacing: .4em; color: #8a8a98; margin: 0; font-size: 11px; font-weight: 700; }
+  .headActions { align-items: center; gap: 8px; display: flex; }
+  .pill { color: #b9b9c9; letter-spacing: .25em; text-indent: .25em; cursor: pointer; background: #121218; border: 1px solid #34343f; border-radius: 16px; height: 32px; padding: 0 12px; font: 700 10px/1 system-ui, sans-serif; }
+  .pill:hover, .pill:focus-visible { color: #fff; border-color: #6a6a8a; outline: none; }
+  .pill.armed { color: #ffb3b3; border-color: #7a3a3a; }
+  .overlayClose { color: #d9d7e2; cursor: pointer; background: #1b1b24; border: 1px solid #34343f; border-radius: 50%; width: 32px; height: 32px; font-size: 16px; font-family: inherit; }
+  .recordList { -webkit-overflow-scrolling: touch; width: 100%; max-width: 640px; margin: 0 auto; padding: 0; list-style: none; overflow-y: auto; }
+  .recordRow { border-bottom: 1px solid #18181f; align-items: baseline; gap: 14px; padding: 12px 2px; display: flex; }
+  .recordDigit { color: #ececf4; flex: none; width: 18px; font: 800 22px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .recordText { color: #b9b7c4; overflow-wrap: anywhere; flex: 1; min-width: 0; font-size: 15px; line-height: 1.45; }
+  .recordDate { color: #55555f; letter-spacing: .08em; flex: none; font-size: 11px; }
+  .rowShare { color: #8a8a98; letter-spacing: .25em; text-indent: .25em; white-space: nowrap; cursor: pointer; background: 0 0; border: 1px solid #2c2c37; border-radius: 6px; flex: none; align-self: center; padding: 6px 9px; font: 600 9px/1 system-ui, sans-serif; }
+  .rowShare:hover, .rowShare:focus-visible { color: #fff; border-color: #5a5a6e; outline: none; }
+  .recordEmpty { color: #6f6f7d; padding: 28px 2px; font-size: 14px; }
+  .infoBody { -webkit-overflow-scrolling: touch; color: #b9b7c4; width: 100%; max-width: 640px; margin: 0 auto; font-size: 15px; line-height: 1.65; overflow-y: auto; }
+  .infoBody p { margin: 0 0 14px; }
+  .agree { color: #d9d7e2; cursor: pointer; align-items: center; gap: 10px; margin-top: 6px; font-size: 14px; display: flex; }
+  .agree input { accent-color: #ff2d2d; cursor: pointer; flex: none; width: 18px; height: 18px; }
+  .terms { visibility: hidden; color: #ffb3b3; min-height: 19px; margin: 8px 2px 0; font-size: 13px; font-style: italic; line-height: 1.45; }
+  .terms.show { visibility: visible; }
+
+  @media (prefers-reduced-motion: reduce) {
+    #ask { transition: opacity .2s; transform: translate(-50%); }
+    #redBtn, #gateBtn, #shareBtn, #ask.show #pop, #micBtn.listening, #askBox { animation: none; }
+    #pop { transform: none; }
   }
-  .overlayClear.armed { background: #3a0d0d; border-color: #ff3b3b; color: #ffb3b3; }
-  .overlayClose {
-    width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
-    background: #1b1b24; color: #d9d7e2; border: 1px solid #34343f; font-size: 16px; font-family: inherit;
-  }
-  .overlayList { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 6px; }
-  .overlayList .recEntry { font-size: 14px; }
-  .overlayList .recText { white-space: normal; }
-  .recDate { color: #55555f; font-size: 11px; white-space: nowrap; }
-  /* Per-row SHARE pill in the full record — shares that row's own
-     verdict + question, same settled share text as SHARE VERDICT. */
-  .recShare {
-    flex: 0 0 auto; padding: 5px 11px; border-radius: 999px; cursor: pointer;
-    background: transparent; color: #d9d7e2; border: 1px solid #3a3a48;
-    font-size: 10px; letter-spacing: 0.14em; font-weight: 700; font-family: inherit;
-  }
-  .recShare:active { background: #232330; color: #f0eef5; }
-  .overlayList .recEntry { align-items: center; }
-  .overlayList .recText { flex: 1; min-width: 0; }
-  .infoBody { color: #b9b7c4; font-size: 15px; line-height: 1.65; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-  .infoBody p { margin-bottom: 14px; }
-  .infoBody strong { color: #f0eef5; }
-  #infoOverlay.shake { animation: shake 0.35s ease; }
-  .infoAgree { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 14px; color: #d9d7e2; cursor: pointer; }
-  .infoAgree input { width: 18px; height: 18px; accent-color: #ff2d2d; cursor: pointer; flex: 0 0 auto; }
-  #infoTermsNote { min-height: 19px; visibility: hidden; margin: 8px 2px 0; font-size: 13px; line-height: 1.45; color: #ffb3b3; font-style: italic; }
-  #infoTermsNote.show { visibility: visible; }
-  /* Top corner buttons: info (i) top-right, record top-left — same
-     size, same style, symmetric and parallel to each other. The record
-     button opens the full record overlay (the old bottom strip is gone). */
-  #recordBtn {
-    position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 12px; z-index: 5;
-    width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
-    background: rgba(23,23,30,0.85); color: #8a8a98; border: 1px solid #2a2a34;
-    font-size: 15px; font-weight: 700; font-family: inherit; line-height: 1;
-  }
-  #recordBtn:active { background: #232330; color: #d9d7e2; }
-  #infoBtn {
-    position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 5;
-    width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
-    background: rgba(23,23,30,0.85); color: #8a8a98; border: 1px solid #2a2a34;
-    font-size: 15px; font-weight: 700; font-style: italic; font-family: Georgia, serif; line-height: 1;
-  }
-  #infoBtn:active { background: #232330; color: #d9d7e2; }
 </style>
 </head>
 <body>
-<div id="stage">
-  <!-- full-stage chamber backdrop: the canvas paints the whole scene -->
-  <div id="chamber"><canvas id="chamberCanvas"></canvas></div>
-
-  <!-- THE MOTHERSHIP SCREEN -->
-  <div id="monolith">
-    <div id="monoLabel">MOTHERSHIP</div>
-    <div id="decidingOn"><span class="docketLabel">DECIDING ON</span><span class="docketText" id="decidingOnText"></span></div>
-    <div id="monoBody">
-      <div class="monoState" id="stateStandby">
-        <div id="standbyDot"></div>
-        <div class="monoSmall">AWAITING REQUEST</div>
-      </div>
-      <div class="monoState hidden" id="stateDelib">
-        <div id="delibDots"><span></span><span></span><span></span></div>
-      </div>
-      <div class="monoState hidden" id="stateVerdict">
-        <div id="verdictWrap">
-          <div id="digitBox">
-            <div id="verdictDigit">1</div>
-          </div>
-          <div id="verdictNote">THE VERDICT IS FINAL</div>
-          <button id="shareBtn" type="button" class="hidden">SHARE VERDICT</button>
-        </div>
-      </div>
+<main id="hall">
+  <canvas id="canvas" aria-hidden="true"></canvas>
+  <div id="gate"><button id="gateBtn" type="button" autofocus>ENTER THE CHAMBER</button></div>
+  <h1 class="hidden">Mothership</h1>
+  <p class="hidden" aria-live="polite" id="liveStatus"></p>
+  <button id="infoBtn" type="button" aria-label="About the Mothership">i</button>
+  <button id="recordBtn" type="button" aria-label="Record" title="Record"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5"/></svg></button>
+  <div id="ask">
+    <span id="pop"><button id="redBtn" type="button" data-red-button aria-label="Address the Mothership"></button></span>
+    <span id="caption">ADDRESS THE MOTHERSHIP</span>
+  </div>
+  <button id="shareBtn" type="button" class="gone">SHARE VERDICT</button>
+  <div id="askBox" class="gone">
+    <form id="box">
+      <label for="reqInput" class="hidden">Your request</label>
+      <input id="reqInput" maxlength="140" placeholder="Your request…" autocomplete="off" enterkeyhint="send" />
+      <button id="micBtn" type="button" aria-label="Speak your request" title="Speak"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></button>
+      <button id="enterBtn" type="submit" aria-label="Ask">ENTER</button>
+    </form>
+    <p id="boxNote" aria-live="polite"></p>
+    <div id="chips"></div>
+    <div id="moreRow"><button id="moreBtn" type="button" class="chip">More examples…</button></div>
+    <button id="micReload" type="button" class="gone">Reload page</button>
+  </div>
+  <div id="recordOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="recordTitle">
+    <div class="overlayHead"><h2 id="recordTitle">RECORD</h2><div class="headActions"><button id="clearRecord" class="pill" type="button">CLEAR</button><button id="closeRecord" class="overlayClose" type="button" aria-label="Close">✕</button></div></div>
+    <ol id="recordList" class="recordList"></ol>
+  </div>
+  <div id="infoOverlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <div class="overlayHead"><h2 id="aboutTitle">THE MOTHERSHIP</h2><button id="closeInfo" class="overlayClose" type="button" aria-label="Close">✕</button></div>
+    <div class="infoBody">
+      <p>Right now, the final word on how people live belongs to a human. In the US, Congress votes and the President signs — you elect the people who decide, you don't decide yourself. Some countries vote directly. In others, one party decides for everyone, and citizens live with whatever that group chooses — sometimes well, sometimes terribly. The system changes. The decider doesn't. It's always a person.</p>
+      <p>Then there's the strangest part: we've divided one planet into countries, each with its own land, its own beliefs, its own version of what's right. We split apart instead of coming together — so the same question gets a different answer depending on which side of a border you were born on.</p>
+      <p>People carry things into every decision: loyalties, debts, ambitions, fear. And a human deciding for other humans will pretty much always end up deciding a little bit for themselves too. That's not an accusation — it's just how people work. History has plenty who did the right thing, and plenty who looked after themselves first. The problem is, there's no way to know which one you're getting.</p>
+      <p>This is where the idea of the Mothership began: all of humanity submits its combined proposal to an entity that decides, and it isn't human. No emotions, no ego, no agenda — it answers 1 for yes, 0 for no. No debate, no argument back. Just the answer, from the ultimate decider. Don't question its decisions — they come from beyond human understanding. We will never understand why it decides what it does, but we must learn to respect its decisions.</p>
+      <label class="agree"><input id="infoAgree" type="checkbox" /> I agree with all of this.</label>
+      <p id="infoTermsNote" class="terms">You must accept the terms of the Mothership.</p>
     </div>
   </div>
-
-  <div id="btnCaption">PRESS TO ADDRESS THE MOTHERSHIP</div>
-  <button id="redBtn" aria-label="Address the Mothership"></button>
-
-  <button id="recordBtn" type="button" aria-label="Open record">≡</button>
-  <button id="infoBtn" type="button" aria-label="About the Mothership">i</button>
-</div>
-
-<!-- ASK SHEET -->
-<div id="sheetBackdrop"></div>
-<div id="sheet" role="dialog" aria-label="Address the Mothership">
-  <h2>ADDRESS THE MOTHERSHIP</h2>
-  <textarea id="reqInput" rows="3" maxlength="140" placeholder="Type your request… a law, a decision, anything."></textarea>
-  <div id="micRow">
-    <button id="micBtn" type="button"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>SPEAK</button>
-    <span id="micHint">Tap SPEAK once, then talk — tap STOP when done.</span>
-    <button id="micReload" type="button" class="hidden">Reload page</button>
-  </div>
-  <div id="chips"></div>
-  <div id="moreRow"><button id="moreBtn" type="button" class="chip">More examples…</button></div>
-  <div id="dupNote"></div>
-  <div id="sheetActions">
-    <button id="submitBtn" type="button">SUBMIT TO MOTHERSHIP</button>
-  </div>
-</div>
-
-<!-- FULL RECORD -->
-<div id="recordOverlay" class="overlay">
-  <div class="overlayHead"><h2>FULL RECORD</h2><div class="headActions"><button id="clearRecord" class="overlayClear" type="button">Clear</button><button id="closeRecord" class="overlayClose" type="button" aria-label="Close">✕</button></div></div>
-  <div id="recordFull" class="overlayList"></div>
-</div>
-
-<!-- ABOUT THE MOTHERSHIP -->
-<div id="infoOverlay" class="overlay">
-  <div class="overlayHead"><h2>THE MOTHERSHIP</h2><button id="closeInfo" class="overlayClose" type="button" aria-label="Close">✕</button></div>
-  <div class="infoBody">
-    <p>Right now, the final word on how people live belongs to a human. In the US, Congress votes and the President signs — you elect the people who decide, you don't decide yourself. Some countries vote directly. In others, one party decides for everyone, and citizens live with whatever that group chooses — sometimes well, sometimes terribly. The system changes. The decider doesn't. It's always a person.</p>
-    <p>Then there's the strangest part: we've divided one planet into countries, each with its own land, its own beliefs, its own version of what's right. We split apart instead of coming together — so the same question gets a different answer depending on which side of a border you were born on.</p>
-    <p>People carry things into every decision: loyalties, debts, ambitions, fear. And a human deciding for other humans will pretty much always end up deciding a little bit for themselves too. That's not an accusation — it's just how people work. History has plenty who did the right thing, and plenty who looked after themselves first. The problem is, there's no way to know which one you're getting.</p>
-    <p>This is where the idea of the Mothership began: all of humanity submits its combined proposal to an entity that decides, and it isn't human. No emotions, no ego, no agenda — it answers 1 for yes, 0 for no. No debate, no argument back. Just the answer, from the ultimate decider. Don't question its decisions — they come from beyond human understanding. We will never understand why it decides what it does, but we must learn to respect its decisions.</p>
-    <label class="infoAgree"><input id="infoAgree" type="checkbox"> I agree with all of this.</label>
-    <div id="infoTermsNote">You must accept the terms of the Mothership.</div>
-  </div>
-</div>
-
+</main>
 <script>
 (function () {
   'use strict';
 
-  /* ---------- state ---------- */
-  var state = 'idle'; // idle | asking | deliberating | verdict
-  var currentRequest = '';
-  var lastVerdict = null; // verdict digit of the latest ruling, for sharing
-  var log = [];
-  try { log = JSON.parse(localStorage.getItem('mothership-log') || '[]') || []; } catch (e) { log = []; }
+  /* ---------- helpers ---------- */
   var $ = function (id) { return document.getElementById(id); };
-  var monolith = $('monolith'), chamber = $('chamber'),
-      redBtn = $('redBtn'), btnCaption = $('btnCaption'),
-      sheet = $('sheet'), backdrop = $('sheetBackdrop'), reqInput = $('reqInput'),
-      micBtn = $('micBtn'), micHint = $('micHint'), micReload = $('micReload'), submitBtn = $('submitBtn'),
-      chipsEl = $('chips'), dupNote = $('dupNote'),
-      stStandby = $('stateStandby'), stDelib = $('stateDelib'), stVerdict = $('stateVerdict'),
-      digitEl = $('verdictDigit'), noteEl = $('verdictNote'),
-      shareBtn = $('shareBtn'),
-      decidingOn = $('decidingOn'), decidingOnText = $('decidingOnText'),
-      recordOverlay = $('recordOverlay'), recordFull = $('recordFull'),
-      clearRecordBtn = $('clearRecord');
+  var GAME_URL = 'https://nicolassolley.github.io/games/mothership/';
+  var SANS = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
-  // Funny example requests — all humanity-scale proposals (laws, rules, bans
-  // for everyone), never personal questions. Only prompts — the verdict is
-  // still generated on the spot from whatever the user actually asks.
+  var hall = $('hall'), canvas = $('canvas'), ctx = canvas.getContext('2d');
+  var gate = $('gate'), gateBtn = $('gateBtn');
+  var askEl = $('ask'), redBtn = $('redBtn'), captionEl = $('caption');
+  var shareBtn = $('shareBtn');
+  var askBox = $('askBox'), boxForm = $('box'), reqInput = $('reqInput');
+  var micBtn = $('micBtn'), enterBtn = $('enterBtn'), boxNote = $('boxNote'), micReload = $('micReload');
+  var chipsEl = $('chips');
+  var recordBtn = $('recordBtn'), recordOverlay = $('recordOverlay'), recordList = $('recordList'), clearRecordBtn = $('clearRecord');
+  var infoBtn = $('infoBtn'), infoOverlay = $('infoOverlay'), infoAgree = $('infoAgree'), infoTermsNote = $('infoTermsNote');
+  var liveStatus = $('liveStatus');
+
+  /* ---------- state ---------- */
+  // phase: intro (gate up) | ready | thinking | answered
+  var phase = 'intro';
+  var mood = 'idle';           // idle | thinking | yes | no (drives the canvas)
+  var moodAt = 0;              // clock seconds when the mood last changed
+  var currentRequest = '';
+  var verdictShown = false;    // a verdict is on screen this session (drives the share pill)
+  var lastVerdict = null;
+  var log = [];
+  var enteredAt = null;        // performance.now() at ENTER THE CHAMBER, else null
+  var skipTo = 0;              // walk-in skip offset (seconds)
+  var seatedAt = 0;            // clock seconds when the walk-in finishes
+  var walkedIn = false;
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- examples (verbatim from our current file) ---------- */
   var EXAMPLES = [
     'Raise taxes on billionaires',
     'Make daylight saving time permanent',
@@ -822,9 +508,663 @@
     'Require zombies to walk, not run',
   ];
 
-  /* ---------- the verdict: generated on the spot, never hardcoded ---------- */
-  // No question -> answer table, no fixed rejections. The verdict is
-  // computed fresh from the request's own words, mixed with the mood of
+  /* ---------- sound engine (ported from the branch) ----------
+     Ambient room tone: low hum + crowd murmur + random coughs, all
+     synthesized except the coughs (tiny recordings, embedded below).
+     Thinking drone: 3 detuned sawtooths rising over the deliberation
+     with a heartbeat thump underneath. Answer: a soft 392Hz tone. */
+  var COUGH_DATA = {
+  'cough-1': 'data:audio/mpeg;base64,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',
+  'cough-2': 'data:audio/mpeg;base64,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',
+  'cough-3': 'data:audio/mpeg;base64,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jjaTxDjapnwnhiLmsITf8jFwSkXDMGptngI1Dhao+A3Bd9Six92hxa94vJyA1Dbr3aKFIKb2sRTf4SU70A2Gg//7UsRZAAo0l1GHpGthS5FpdPSM6DlvlRD8vJpksL0r04p2R63sijcZO/oCTjboQfMg3oe0PThdbgdcYSRQECKDCSwfAMk1ZRMiGkMWTEBkVYtw+d31W7vr+kBIzZoVFLSVcgE0vATGQpKgID2HBRSrQjOYx8PjMaFkSJDdCEtosuwiaQjUTTuzUiUunSTPqiC4fQVUzC04VFXkyQ5xh3p1Hng+hqynb3yu3EAlJuRxdzVAqVB0ekcUAyMkoncMgbNm6gcXW5pnJYduU0yLrMjV//tSxGSACkiPT4eEciFGkGo8ww3UtmrvVYRQRyWnFOwtRzJtk8vOpxBcWl/L+vijBoVEbSZIMHDgJsJrhqBkJpUNGc3pepgQ5RXQxKZUkgB+EEJrAFZEBYVlYPj8lGAmGaAPBlx09UAO8VfMLPYrSJKV45n5XlWZKOpZgSg0eI0Bp4ZaFmJaVArIiHkH4SX5EkKR1pM9rfT6agANAAC4BoT2AZSt6WJdZBpLORrCqhJDoOjYdXB+lklHzK5brK6Hmh4wkxYgU0fityHqMy6qAiX/+1LEcIAKyMlVhhhvMUwRaTz2DHSMlrBgIdxJEijxdMaJXGck5QGhxwiSh4tpr9YABBUgQEeMNUuSGkyJsT1Cgq5NChyW2qhURSRarCmYwonUKNQEtViqTN/z12q+oCJKgIlRKdDq3ZL7O78O/9VZ3O1bLFPfy1UhQUqAzISXIgoVQQkaA5yQGAi0gu1wp0Qp1I2SyStTfAfgA///KmiyhRZRZRZR5RRZRZlxbFFwxKIFpA1WKaaaaP////+ipUxBTUUzLjEwMFVVVVVVVVVVVf/7UsR5ggo8kS0sMGlBHRIjTPSNIFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//tSxIqDyNCCoMeE0kgAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU='
+};
+  function Sound() {
+    this.ctx = null; this.out = null; this.verb = null;
+    this.hum = null; this.murmur = null;
+    this.muted = false; this.coughs = []; this.lastCough = -1;
+    this.thinking = null;
+  }
+  Sound.prototype.ready = function () { return !!this.ctx && this.ctx.state === 'running'; };
+  Sound.prototype.unlock = function () {
+    if (!this.ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      var c = new AC();
+      this.ctx = c;
+      this.out = c.createGain();
+      this.out.gain.value = .9;
+      var comp = c.createDynamicsCompressor();
+      comp.threshold.value = -10; comp.ratio.value = 8;
+      this.out.connect(comp);
+      comp.connect(c.destination);
+      this.verb = c.createConvolver();
+      this.verb.buffer = this.impulse(3.2);
+      var vg = c.createGain();
+      vg.gain.value = .35;
+      this.verb.connect(vg);
+      vg.connect(this.out);
+      this.startHum();
+      this.startMurmur();
+      this.loadCoughs();
+    }
+    var sess = navigator.audioSession;
+    if (sess && sess.type !== 'playback') { try { sess.type = 'playback'; } catch (e) {} }
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(function () {});
+    try {
+      var prime = this.ctx.createBufferSource();
+      prime.buffer = this.ctx.createBuffer(1, 1, 22050);
+      prime.connect(this.ctx.destination);
+      prime.start(0);
+    } catch (e) {}
+  };
+  Sound.prototype.impulse = function (secs) {
+    var c = this.ctx, len = Math.round(c.sampleRate * secs);
+    var buf = c.createBuffer(2, len, c.sampleRate);
+    for (var ch = 0; ch < 2; ch++) {
+      var d = buf.getChannelData(ch);
+      for (var i = 0; i < len; i++) d[i] = (2 * Math.random() - 1) * Math.pow(1 - i / len, 3.2);
+    }
+    return buf;
+  };
+  Sound.prototype.noise = function (secs) {
+    var c = this.ctx, buf = c.createBuffer(1, Math.round(c.sampleRate * secs), c.sampleRate);
+    var d = buf.getChannelData(0), n = 0;
+    for (var i = 0; i < d.length; i++) { n = (n + .02 * (2 * Math.random() - 1)) / 1.02; d[i] = 3.5 * n; }
+    return buf;
+  };
+  Sound.prototype.loopNoise = function (secs) {
+    var c = this.ctx, rate = c.sampleRate, len = Math.round(rate * secs), half = Math.round(.5 * rate);
+    var tmp = new Float32Array(len + half), o = 0;
+    for (var i = 0; i < tmp.length; i++) { o = (o + .02 * (2 * Math.random() - 1)) / 1.02; tmp[i] = 3.5 * o; }
+    var buf = c.createBuffer(1, len, rate), d = buf.getChannelData(0);
+    for (var j = 0; j < len; j++) {
+      if (j < half) { var t = j / half; d[j] = tmp[j] * Math.sqrt(t) + tmp[len + j] * Math.sqrt(1 - t); }
+      else d[j] = tmp[j];
+    }
+    return buf;
+  };
+  Sound.prototype.route = function (node, send) {
+    send = (send === undefined) ? .5 : send;
+    node.connect(this.out);
+    if (send > 0) {
+      var g = this.ctx.createGain();
+      g.gain.value = send;
+      node.connect(g);
+      g.connect(this.verb);
+    }
+  };
+  Sound.prototype.startHum = function () {
+    var c = this.ctx;
+    this.hum = c.createGain();
+    this.hum.gain.value = 0;
+    this.hum.gain.setTargetAtTime(.07, c.currentTime, 2);
+    var lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 220;
+    var self = this;
+    [55, 55.35, 110.2].forEach(function (f) {
+      var osc = c.createOscillator();
+      osc.type = f > 100 ? 'triangle' : 'sine';
+      osc.frequency.value = f;
+      var g = c.createGain();
+      g.gain.value = f > 100 ? .25 : .6;
+      osc.connect(g); g.connect(lp);
+      osc.start();
+    });
+    lp.connect(this.hum);
+    this.route(this.hum, .2);
+  };
+  Sound.prototype.startMurmur = function () {
+    var c = this.ctx;
+    var src = c.createBufferSource();
+    src.buffer = this.loopNoise(8);
+    src.loop = true;
+    var bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = .9;
+    var lfo = c.createOscillator();
+    lfo.frequency.value = .37;
+    var lg = c.createGain();
+    lg.gain.value = .25;
+    this.murmur = c.createGain();
+    this.murmur.gain.value = 0;
+    var g = c.createGain();
+    g.gain.value = .75;
+    lfo.connect(lg); lg.connect(g.gain);
+    src.connect(bp); bp.connect(g); g.connect(this.murmur);
+    this.route(this.murmur, .6);
+    src.start(); lfo.start();
+  };
+  Sound.prototype.loadCoughs = function () {
+    var self = this;
+    Promise.all(Object.keys(COUGH_DATA).map(function (name) {
+      return fetch(COUGH_DATA[name]).then(function (r) { return r.arrayBuffer(); })
+        .then(function (ab) { return self.ctx.decodeAudioData(ab); })
+        .catch(function () { return null; });
+    })).then(function (bufs) {
+      self.coughs = bufs.filter(function (b) { return !!b; });
+      if (self.coughs.length) self.nextCough(5000 + 7000 * Math.random());
+    });
+  };
+  Sound.prototype.nextCough = function (ms) {
+    var self = this;
+    if (ms === undefined) ms = 14000 + 26000 * Math.random();
+    setTimeout(function () { self.cough(); self.nextCough(); }, ms);
+  };
+  Sound.prototype.cough = function () {
+    var c = this.ctx;
+    if (!c || this.muted || c.state !== 'running' || !this.coughs.length) return;
+    var i = Math.floor(Math.random() * this.coughs.length);
+    if (i === this.lastCough && this.coughs.length > 1) i = (i + 1) % this.coughs.length;
+    this.lastCough = i;
+    var src = c.createBufferSource();
+    src.buffer = this.coughs[i];
+    src.playbackRate.value = .9 + .2 * Math.random();
+    var lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 3200 + 1200 * Math.random();
+    var g = c.createGain();
+    g.gain.value = .06 + .02 * Math.random();
+    var tail = g;
+    if (c.createStereoPanner) {
+      var pan = c.createStereoPanner();
+      pan.pan.value = (2 * Math.random() - 1) * .3;
+      g.connect(pan); tail = pan;
+    }
+    src.connect(lp); lp.connect(g);
+    this.route(tail, .7);
+    src.start();
+  };
+  Sound.prototype.crowd = function (level) {
+    if (this.ctx && this.murmur) {
+      level = Math.max(0, Math.min(1, level));
+      this.murmur.gain.setTargetAtTime(.05 * level, this.ctx.currentTime, .6);
+    }
+  };
+  Sound.prototype.chime = function () {
+    if (!this.ready()) return;
+    var c = this.ctx, t = c.currentTime;
+    var lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1400, t);
+    lp.frequency.exponentialRampToValueAtTime(500, t + .35);
+    var g = c.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(.55, t + .015);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + .7);
+    [[1, 1], [2, .55], [3, .25]].forEach(function (pair) {
+      var osc = c.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(165 * pair[0], t);
+      osc.frequency.exponentialRampToValueAtTime(110 * pair[0], t + .22);
+      var og = c.createGain();
+      og.gain.value = pair[1];
+      osc.connect(og); og.connect(lp);
+      osc.start(t); osc.stop(t + .75);
+    });
+    lp.connect(g);
+    this.route(g, .3);
+  };
+  Sound.prototype.send = function () {
+    if (!this.ready()) return;
+    var c = this.ctx, t = c.currentTime;
+    var src = c.createBufferSource();
+    src.buffer = this.noise(1);
+    var bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 3;
+    bp.frequency.setValueAtTime(180, t);
+    bp.frequency.exponentialRampToValueAtTime(2400, t + .7);
+    var g = c.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(.4, t + .35);
+    g.gain.exponentialRampToValueAtTime(.001, t + .8);
+    src.connect(bp); bp.connect(g);
+    this.route(g, .7);
+    src.start(t); src.stop(t + 1);
+  };
+  Sound.prototype.think = function (durSecs) {
+    if (!this.ready()) return;
+    this.stopThinking();
+    var self = this;
+    var c = this.ctx, t = c.currentTime;
+    var g = c.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(.12, t + 1.2);
+    var lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(180, t);
+    lp.frequency.linearRampToValueAtTime(1800, t + durSecs);
+    var oscs = [55, 55.3, 82.4].map(function (f) {
+      var osc = c.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(2 * f, t + durSecs);
+      osc.connect(lp);
+      osc.start(t);
+      return osc;
+    });
+    lp.connect(g);
+    this.route(g, .6);
+    var alive = true;
+    var thump = function () {
+      if (!alive || !self.ctx) return;
+      var cc = self.ctx, tt = cc.currentTime;
+      var osc = cc.createOscillator();
+      osc.frequency.setValueAtTime(60, tt);
+      osc.frequency.exponentialRampToValueAtTime(38, tt + .25);
+      var og = cc.createGain();
+      og.gain.setValueAtTime(.4, tt);
+      og.gain.exponentialRampToValueAtTime(.001, tt + .3);
+      osc.connect(og);
+      self.route(og, .2);
+      osc.start(tt); osc.stop(tt + .32);
+    };
+    thump();
+    var iv = setInterval(thump, 700);
+    this.thinking = {
+      stop: function () {
+        alive = false; clearInterval(iv);
+        var tt = c.currentTime;
+        g.gain.cancelScheduledValues(tt);
+        g.gain.setValueAtTime(Math.max(1e-4, g.gain.value), tt);
+        g.gain.exponentialRampToValueAtTime(1e-4, tt + .15);
+        oscs.forEach(function (o) { o.stop(tt + .2); });
+      }
+    };
+  };
+  Sound.prototype.stopThinking = function () {
+    if (this.thinking) { this.thinking.stop(); this.thinking = null; }
+  };
+  Sound.prototype.answer = function () {
+    if (this.stopThinking(), !this.ready()) return;
+    var c = this.ctx, t = c.currentTime;
+    var osc = c.createOscillator();
+    osc.type = 'sine'; osc.frequency.value = 392;
+    var g = c.createGain();
+    g.gain.setValueAtTime(1e-4, t);
+    g.gain.exponentialRampToValueAtTime(.4, t + .005);
+    g.gain.setValueAtTime(.4, t + .16);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + .2);
+    osc.connect(g);
+    this.route(g, .3);
+    osc.start(t); osc.stop(t + .22);
+  };
+  var sound = new Sound();
+  function audio() { sound.unlock(); return sound.ctx; }
+
+  /* ---------- layout + canvas hall (ported from the branch) ---------- */
+  var MOOD_YES_NO = [236, 236, 244];
+  var MOOD_THINK = [150, 160, 255];
+  var DOT_FADE = 0.16; // seconds the expanding dot runs before the digit
+  function rgba(rgb, a) { return 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a + ')'; }
+
+  function layoutViewport(w, h) {
+    var small = w < 640;
+    var mw = Math.round(small ? Math.min(.66 * w, .36 * h, 340) : Math.min(.5 * w, .32 * h, 340));
+    var mh = Math.round(small ? Math.min(.4 * h, 1.15 * mw) : Math.min(.36 * h, 1.3 * mw));
+    var cx = Math.round(w / 2);
+    var monolith = { x: Math.round(cx - mw / 2), y: Math.round(small ? Math.max(.05 * h, 58) : .05 * h), w: mw, h: mh };
+    var ask = { y: Math.round(monolith.y + mh + (small ? 8 : Math.max(14, .02 * h))), h: small ? 150 : 180 };
+    var top = ask.y + ask.h + (small ? 22 : Math.max(24, .03 * h)) + 34 * .55 * (small ? .8 : 1) * 2;
+    var bottom = h * (small ? .94 : .93);
+    var rows = [];
+    var count = small ? 3 : 4;
+    for (var a = 0; a < count; a++) {
+      var n = a / (count - 1), sc = .55 + .45 * n;
+      rows.push({ y: top + (bottom - top) * Math.pow(n, 1.1), half: w * (.3 + .18 * n), bow: .035 * h * sc, scale: sc * (small ? .8 : 1) * 2 });
+    }
+    return { w: w, h: h, cx: cx, small: small, monolith: monolith, ask: ask, rows: rows };
+  }
+  function rowY(row, cx, x) {
+    var r = Math.max(-1, Math.min(1, (x - cx) / row.half));
+    return row.y - row.bow * r * r;
+  }
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      var e = a;
+      e = Math.imul(e ^ (e >>> 15), 1 | e);
+      e = (e ^ (e + Math.imul(e ^ (e >>> 7), 61 | e))) ^ (e >>> 14);
+      return (e >>> 0) / 0x100000000;
+    };
+  }
+  function buildFigures(layout) {
+    var rand = mulberry32(7);
+    var speedBase = Math.max(90, .2 * layout.w);
+    var figs = [];
+    layout.rows.forEach(function (row, ri) {
+      var o = 23 * row.scale;
+      var count = Math.max(2, Math.floor((row.half - .6 * o) / o));
+      var startBase = .6 + .55 * ri;
+      [-1, 1].forEach(function (side) {
+        var enterX = layout.cx + side * (layout.w / 2 + 40);
+        var u = speedBase * (.85 + .3 * rand());
+        var start = startBase + .35 * rand();
+        for (var n = 0; n < count; n++) {
+          var seatX = layout.cx + side * (.5 * o + n * o);
+          if (n > 0) start += o / u * (.75 + .7 * rand());
+          figs.push({
+            row: ri, seatX: seatX, side: side,
+            start: start, arrive: start + Math.abs(enterX - seatX) / u,
+            build: .9 + .22 * rand(), tall: .92 + .16 * rand(),
+            fromMiddle: n, stepRate: 1.7 + .9 * rand(),
+            bounce: 1.4 + 1.8 * rand(), sway: .5 + rand(),
+            phase: rand() * Math.PI * 2, settle: .05 + .45 * rand()
+          });
+        }
+      });
+    });
+    return figs;
+  }
+  function figureState(fig, layout, now) {
+    if (now < fig.start) return { x: 0, y: 0, seated: 0, visible: false, tilt: 0 };
+    var row = layout.rows[fig.row];
+    var enterX = layout.cx + fig.side * (layout.w / 2 + 40);
+    var sc = row.scale;
+    if (now < fig.arrive) {
+      var p = (now - fig.start) / (fig.arrive - fig.start);
+      var ease = p < .8 ? 1.05 * p : .84 + .16 * (1 - Math.pow(1 - (p - .8) / .2, 2));
+      var wob = (Math.sin(.9 * now + fig.phase) + .5 * Math.sin(2.3 * now + 1.7 * fig.phase)) * 4 * sc * (1 - p);
+      var x = enterX + (fig.seatX - enterX) * Math.min(1, ease) - fig.side * wob;
+      var u = (now - fig.start) * fig.stepRate + fig.phase;
+      var bounceH = Math.abs(Math.sin(Math.PI * u)) * (.75 + .25 * Math.sin(.61 * u + fig.phase)) * fig.bounce * sc * (p < .85 ? 1 : (1 - p) / .15 + .2);
+      var swayY = 1.6 * Math.sin(1.3 * now + 2.1 * fig.phase) * sc;
+      var tilt = .06 * Math.sin(Math.PI * u) * fig.sway;
+      return { x: x, y: rowY(row, layout.cx, x) - bounceH + swayY, seated: 0, visible: true, tilt: tilt };
+    }
+    var since = now - fig.arrive;
+    if (since < fig.settle) {
+      return { x: fig.seatX, y: rowY(row, layout.cx, fig.seatX), seated: 0, visible: true, tilt: .03 * Math.sin(since / fig.settle * Math.PI) * fig.sway };
+    }
+    var s = Math.min(1, (since - fig.settle) / .35);
+    return { x: fig.seatX, y: rowY(row, layout.cx, fig.seatX), seated: s * s * (3 - 2 * s), visible: true, tilt: 0 };
+  }
+  function moodGlow(st) {
+    if (st.mood === 'yes' || st.mood === 'no') {
+      return { color: MOOD_YES_NO, power: .45 + .45 * Math.min(1, Math.max(0, 1 - (st.since - DOT_FADE) / 1.6)) };
+    }
+    if (st.mood === 'thinking') return { color: MOOD_THINK, power: .45 + .25 * Math.pow(Math.sin(7 * st.since), 2) };
+    return { color: MOOD_THINK, power: .3 + .08 * Math.sin(1.4 * st.t) };
+  }
+  function drawDot(x, y, r, a) {
+    if (r <= .2) return;
+    ctx.fillStyle = 'rgba(170,170,210,' + a + ')';
+    ctx.shadowColor = 'rgba(160,160,200,0.8)';
+    ctx.shadowBlur = 10 + 2 * r;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+  function wrapLines(text, maxWidth, maxLines) {
+    var words = text.split(' ');
+    var lines = [], cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var next = cur ? cur + ' ' + words[i] : words[i];
+      if (ctx.measureText(next).width <= maxWidth || !cur) { cur = next; }
+      else { lines.push(cur); cur = words[i]; }
+      if (lines.length === maxLines) break;
+    }
+    if (lines.length < maxLines && cur) lines.push(cur);
+    if (lines.length === maxLines && words.join(' ') !== lines.join(' ')) {
+      lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…';
+    }
+    return lines;
+  }
+  function drawMonolith(layout, st) {
+    var m = layout.monolith, glow = moodGlow(st);
+    ctx.save();
+    ctx.shadowColor = rgba(glow.color, .25 * glow.power);
+    ctx.shadowBlur = 60;
+    var g = ctx.createLinearGradient(0, m.y, 0, m.y + m.h);
+    g.addColorStop(0, '#0e0e14'); g.addColorStop(.55, '#08080b'); g.addColorStop(1, '#0b0b10');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(m.x, m.y, m.w, m.h, 6);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#26262f'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(m.x + .5, m.y + .5, m.w - 1, m.h - 1, 6);
+    ctx.stroke();
+    ctx.fillStyle = rgba(glow.color, .35 * glow.power);
+    ctx.fillRect(m.x + .2 * m.w, m.y, .6 * m.w, 1);
+    ctx.fillStyle = 'rgba(255,255,255,0.018)';
+    for (var yy = m.y + 2; yy < m.y + m.h - 2; yy += 3) ctx.fillRect(m.x + 2, yy, m.w - 4, 1);
+    var ox = m.x + m.w / 2;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#6f6f7d';
+    ctx.font = '600 ' + Math.max(9, Math.round(.04 * m.w)) + 'px ' + SANS;
+    try { ctx.letterSpacing = '0.5em'; } catch (e) {}
+    ctx.fillText('MOTHERSHIP', ox + .02 * m.w, m.y + .07 * m.h);
+    try { ctx.letterSpacing = '0px'; } catch (e) {}
+    var midY = m.y + .5 * m.h;
+    if (st.mood === 'idle') {
+      var pulse = .35 + .65 * (.5 + .5 * Math.sin(2.4 * st.t));
+      ctx.fillStyle = 'rgba(160,160,200,' + pulse + ')';
+      ctx.shadowColor = 'rgba(160,160,200,0.7)';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(ox, midY, Math.max(3, .016 * m.w), 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      return;
+    }
+    // The question stays on the screen while it thinks AND once the
+    // verdict lands — never hidden, in our version.
+    if (currentRequest) {
+      try { ctx.letterSpacing = '0px'; } catch (e) {}
+      ctx.fillStyle = '#e8e6ef';
+      var qSize = Math.max(11, Math.round(.05 * m.w));
+      ctx.font = 'italic 600 ' + qSize + 'px ' + SANS;
+      var lines = wrapLines(currentRequest, .82 * m.w, 2);
+      lines.forEach(function (line, i) { ctx.fillText(line, ox, m.y + .17 * m.h + i * qSize * 1.3); });
+    }
+    var dotR = Math.max(3, .016 * m.w);
+    if (st.mood === 'thinking') {
+      var r = reduced ? 0 : Math.min(1, Math.max(0, st.since - .14) / 6.46);
+      var n = reduced ? 1 : Math.min(1, st.since / .14);
+      var grow = (st.since < .14 && !reduced) ? 1 - .7 * n * n : .3 + r * r * (3 - 2 * r) * 1.2;
+      var wander = reduced ? 0 : dotR * (.08 + .37 * r);
+      drawDot(
+        ox + wander * Math.sin(61 * st.t) * Math.cos(37 * st.t),
+        midY + wander * Math.sin(47 * st.t + 1.3) * Math.cos(29 * st.t),
+        dotR * grow, .75 + .25 * r
+      );
+      return;
+    }
+    // Verdict: a brief expanding dot, then the digit fades in.
+    if (!reduced && st.since < DOT_FADE) {
+      var shrink = 1 - st.since / DOT_FADE;
+      drawDot(ox, midY, 1.5 * dotR * shrink * shrink, 1);
+      return;
+    }
+    var fade = Math.min(1, (reduced ? 1 : st.since - DOT_FADE) / .25);
+    var size = Math.round(Math.min(.46 * m.h, .62 * m.w));
+    // Plain system sans, NOT monospace: SF Mono engraves a slashed zero
+    // into the glyph, and the 0 must read as a normal 0. No glow on the
+    // digit itself — it stays flat.
+    ctx.font = '800 ' + size + 'px ' + SANS;
+    ctx.fillStyle = 'rgba(244,244,239,' + fade + ')';
+    ctx.textBaseline = 'alphabetic';
+    var digit = st.mood === 'yes' ? '1' : '0';
+    var meas = ctx.measureText(digit);
+    ctx.fillText(digit, ox, midY + (meas.actualBoundingBoxAscent - meas.actualBoundingBoxDescent) / 2);
+    ctx.textBaseline = 'middle';
+    try { ctx.letterSpacing = '0px'; } catch (e) {}
+  }
+  function drawBench(row, layout, edgeColor) {
+    ctx.beginPath();
+    for (var r = 0; r <= 40; r++) {
+      var x = layout.cx - row.half + 2 * row.half * r / 40;
+      var y = rowY(row, layout.cx, x) + 3 * row.scale;
+      if (r === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    for (var b = 40; b >= 0; b--) {
+      var bx = layout.cx - row.half + 2 * row.half * b / 40;
+      ctx.lineTo(bx, rowY(row, layout.cx, bx) + 12 * row.scale);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#0c0c11';
+    ctx.fill();
+    ctx.strokeStyle = edgeColor;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (var s = 0; s <= 40; s++) {
+      var sx = layout.cx - row.half + 2 * row.half * s / 40;
+      var sy = rowY(row, layout.cx, sx) + 3 * row.scale;
+      if (s === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+  }
+  function drawFigure(fig, st, layout, moodColor, hallState) {
+    var row = layout.rows[fig.row];
+    var o = row.scale, jump = 0, slump = 0;
+    if (st.seated >= 1 && !reduced) {
+      if (mood === 'yes') {
+        var e = hallState.since - .05 * fig.fromMiddle - .04 * fig.row;
+        jump = (e > 0 && e < 1.8) ? Math.sin(Math.min(1, e / .25) * Math.PI * .5) * Math.min(1, (1.8 - e) / .4) : 0;
+      } else if (mood === 'no') slump = Math.min(1, hallState.since / .8);
+      else if (mood === 'thinking') slump = -.4 * Math.min(1, hallState.since / .6);
+    }
+    var bob = (st.seated > 0 && !reduced) ? .9 * Math.sin(hallState.t * (.5 + (fig.stepRate - 1.7) * .5) + fig.phase) * o * st.seated : 0;
+    var lift = (st.seated - jump) * 7 * o + bob;
+    var torsoW = 18 * o * fig.build, torsoH = 22 * o * fig.tall;
+    var benchY = st.y + 2 * o, top = benchY - torsoH + lift;
+    var headR = 6.2 * o, headY = top - .9 * headR + 2.5 * slump * o;
+    ctx.save();
+    if (st.tilt) { ctx.translate(st.x, benchY); ctx.rotate(st.tilt); ctx.translate(-st.x, -benchY); }
+    ctx.fillStyle = '#15151b';
+    ctx.beginPath();
+    ctx.roundRect(st.x - torsoW / 2, top, torsoW, benchY - top, [7 * o, 7 * o, 2 * o, 2 * o]);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(st.x, headY, headR, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = moodColor;
+    ctx.lineWidth = Math.max(.8, 1.1 * o);
+    ctx.beginPath();
+    ctx.arc(st.x, headY, headR, 1.15 * Math.PI, 1.85 * Math.PI);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(st.x - torsoW / 2 + 3 * o, top + 1);
+    ctx.quadraticCurveTo(st.x, top - 1.5 * o, st.x + torsoW / 2 - 3 * o, top + 1);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawHall(layout, figures, st) {
+    var w = layout.w, h = layout.h;
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(0, 0, w, h);
+    var glow = moodGlow(st);
+    var m = layout.monolith;
+    var bg = ctx.createRadialGradient(layout.cx, m.y + .5 * m.h, .2 * m.w, layout.cx, m.y + m.h, .9 * Math.max(w, h));
+    bg.addColorStop(0, rgba(glow.color, .1 * glow.power));
+    bg.addColorStop(.5, rgba(glow.color, .03 * glow.power));
+    bg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.025)';
+    ctx.lineWidth = 1;
+    var base = m.y + m.h;
+    for (var a = -8; a <= 8; a++) {
+      ctx.beginPath();
+      ctx.moveTo(layout.cx + a * m.w * .08, base);
+      ctx.lineTo(layout.cx + a * w * .18, h);
+      ctx.stroke();
+    }
+    drawMonolith(layout, st);
+    var edgeDim = rgba(glow.color, .18 + .32 * glow.power);
+    var edgeBright = rgba(glow.color, .06 + .1 * glow.power);
+    for (var r = 0; r < layout.rows.length; r++) {
+      drawBench(layout.rows[r], layout, edgeBright);
+      for (var i = 0; i < figures.length; i++) {
+        var fig = figures[i];
+        if (fig.row !== r) continue;
+        var fstate = reduced
+          ? { x: fig.seatX, y: rowY(layout.rows[r], layout.cx, fig.seatX), seated: 1, visible: true, tilt: 0 }
+          : figureState(fig, layout, st.t);
+        if (fstate.visible) drawFigure(fig, fstate, layout, edgeDim, st);
+      }
+    }
+    var vig = ctx.createRadialGradient(layout.cx, .45 * h, .3 * Math.min(w, h), layout.cx, .5 * h, .75 * Math.max(w, h));
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.7)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+    if (st.dark > 0) { ctx.fillStyle = 'rgba(0,0,0,' + st.dark + ')'; ctx.fillRect(0, 0, w, h); }
+  }
+
+  /* ---------- render loop + walk-in ---------- */
+  var layout = layoutViewport(1, 1);
+  var figures = [];
+  function clock() { return enteredAt === null ? 0 : (performance.now() - enteredAt) / 1000 + skipTo; }
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    layout = layoutViewport(w, h);
+    figures = buildFigures(layout);
+    hall.style.setProperty('--ask-top', layout.ask.y + 'px');
+    hall.style.setProperty('--ask-h', layout.ask.h + 'px');
+    hall.style.setProperty('--share-top', (layout.monolith.y + .87 * layout.monolith.h) + 'px');
+    seatedAt = reduced ? .9 : figures.reduce(function (mx, f) { return Math.max(mx, f.arrive + f.settle); }, 0) + .35;
+  }
+  function setMood(next) { mood = next; moodAt = clock(); }
+  var rafId = 0;
+  function loop() {
+    var now = clock();
+    var fade = Math.max(0, 1 - now / (reduced ? .8 : 1.4));
+    var seated = 0;
+    if (reduced) seated = figures.length;
+    else { for (var i = 0; i < figures.length; i++) { if (figureState(figures[i], layout, now).seated > 0) seated++; } }
+    if (mood === 'idle') sound.crowd(figures.length ? seated / figures.length : 0);
+    if (!walkedIn && now >= seatedAt + .3) {
+      walkedIn = true;
+      phase = 'ready';
+      sound.chime();
+      updateAskUI();
+    }
+    drawHall(layout, figures, { t: now, since: now - moodAt, mood: mood, dark: fade, reduced: reduced });
+    rafId = requestAnimationFrame(loop);
+  }
+
+  /* ---------- records store (same key + shape as the branch) ---------- */
+  function parseLog(raw) {
+    if (!raw) return [];
+    try {
+      var t = JSON.parse(raw);
+      if (!Array.isArray(t)) return [];
+      return t.filter(function (e) {
+        return !!e && typeof e.t === 'string' && (e.v === 0 || e.v === 1) && (typeof e.at === 'number' || e.at === undefined);
+      }).map(function (e) { return { t: e.t, v: e.v, at: typeof e.at === 'number' ? e.at : 0 }; }).slice(0, 200);
+    } catch (err) { return []; }
+  }
+  function loadLog() { try { return parseLog(localStorage.getItem('mothership-log')); } catch (e) { return []; } }
+  function saveLog() {
+    try {
+      if (log.length) localStorage.setItem('mothership-log', JSON.stringify(log));
+      else localStorage.removeItem('mothership-log');
+    } catch (e) {}
+  }
+  log = loadLog();
+  function addToLog(verdict, text) {
+    log.unshift({ t: text, v: verdict, at: Date.now() });
+    if (log.length > 200) log.length = 200;
+    saveLog();
+    renderLog();
+  }
+  function renderLog() { updateSharePill(); }
+
+  /* ---------- notes under the ask box ---------- */
+  function setNote(text, kind) {
+    boxNote.textContent = text || '';
+    boxNote.classList.toggle('dup', kind === 'dup');
+  }
+  function hideDupNote() { setNote(''); }
+
   // this session (a salt fixed while the page is open) and the day, so the
   // same question asked twice in one sitting gets the same digit, but on
   // another day — or a fresh load — Mothership may be in a different mood.
@@ -863,811 +1203,6 @@
     return (fmix32(mix >>> 0) & 1) ? 1 : 0;
   }
 
-  /* ---------- audio ---------- */
-  var actx = null;
-  function audio() {
-    if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } }
-    if (actx && actx.state === 'suspended') { actx.resume(); }
-    return actx;
-  }
-  function thunk() {
-    var c = audio(); if (!c) return;
-    var o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.value = 150;
-    g.gain.setValueAtTime(0.14, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.09);
-    o.connect(g); g.connect(c.destination);
-    o.start(); o.stop(c.currentTime + 0.1);
-  }
-  function submitTick() {
-    // Soft low tick/thock when a proposal goes in — quiet, no fanfare.
-    var c = audio(); if (!c) return;
-    var t = c.currentTime;
-    var o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(160, t);
-    o.frequency.exponentialRampToValueAtTime(70, t + 0.07);
-    g.gain.setValueAtTime(0.10, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
-    o.connect(g); g.connect(c.destination);
-    o.start(t); o.stop(t + 0.1);
-  }
-  function ding() {
-    // Bell-like reveal chime: a soft fundamental plus a quiet
-    // inharmonic partial, both decaying naturally. Plays at the exact
-    // moment the digit appears.
-    var c = audio(); if (!c) return;
-    var t = c.currentTime;
-    function partial(freq, vol, dur) {
-      var o = c.createOscillator(), g = c.createGain();
-      o.type = 'sine'; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(c.destination);
-      o.start(t); o.stop(t + dur + 0.05);
-    }
-    partial(1174.66, 0.22, 1.4);
-    partial(3241, 0.06, 0.9);
-  }
-  // Crowd cheer/groan audio — quiet for now (Nick, Dec 8). Flip to true to
-  // bring the sounds back; the visual cheer/slump reactions are unaffected.
-  var CROWD_SOUNDS_ON = false;
-  function crowdSound(isYes) {
-    if (!CROWD_SOUNDS_ON) return; // silenced — ding + visuals still play
-    // Crowd noise tied to the verdict reaction, alongside the ding —
-    // never instead of it. Synthesized with Web Audio in the same
-    // style as the other sounds, and kept modest so the ding still leads.
-    var c = audio(); if (!c) return;
-    var t = c.currentTime;
-    if (isYes) {
-      // cheer: a swell of crowd noise through a bandpass, plus a few
-      // rising "whoop" voices staggered on top.
-      var len = c.sampleRate, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
-      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      var src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-      var bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1000; bp.Q.value = 0.6;
-      var g = c.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.22, t + 0.18);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
-      src.connect(bp); bp.connect(g); g.connect(c.destination);
-      src.start(t); src.stop(t + 1.5);
-      [520, 640, 760].forEach(function (f, k) {
-        var o = c.createOscillator(), og = c.createGain();
-        o.type = 'triangle';
-        o.frequency.setValueAtTime(f, t + 0.05 + k * 0.09);
-        o.frequency.exponentialRampToValueAtTime(f * 1.5, t + 0.35 + k * 0.09);
-        og.gain.setValueAtTime(0.0001, t + 0.05 + k * 0.09);
-        og.gain.exponentialRampToValueAtTime(0.07, t + 0.12 + k * 0.09);
-        og.gain.exponentialRampToValueAtTime(0.0001, t + 0.6 + k * 0.09);
-        o.connect(og); og.connect(c.destination);
-        o.start(t + 0.05 + k * 0.09); o.stop(t + 0.7 + k * 0.09);
-      });
-    } else {
-      // groan: a low collective "awww" — detuned voices gliding down
-      // through a lowpass, plus nothing else. A disappointed sigh.
-      [196, 207, 220].forEach(function (f, k) {
-        var o = c.createOscillator(), og = c.createGain();
-        o.type = 'sawtooth';
-        o.frequency.setValueAtTime(f, t + k * 0.04);
-        o.frequency.exponentialRampToValueAtTime(f * 0.82, t + 1.2);
-        var lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
-        og.gain.setValueAtTime(0.0001, t + k * 0.04);
-        og.gain.exponentialRampToValueAtTime(0.05, t + 0.15 + k * 0.04);
-        og.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
-        o.connect(lp); lp.connect(og); og.connect(c.destination);
-        o.start(t + k * 0.04); o.stop(t + 1.5);
-      });
-    }
-  }
-  /* ---------- share verdict ---------- */
-  var GAME_URL = 'https://nicolassolley.github.io/games/mothership/';
-  // One settled share-text format, used by the main SHARE VERDICT pill
-  // and by every row's SHARE pill in the full record.
-  function shareTextFor(entry) {
-    return 'The Mothership said ' + entry.v + ':\n\n"' + entry.t + '"\n\nAddress the almighty Mothership yourself — it is waiting.\n\n' + GAME_URL;
-  }
-  function shareEntry(entry, btn) {
-    if (!entry) return;
-    var text = shareTextFor(entry);
-    if (navigator.share) {
-      // Single text block, no separate url field: iOS Messages drops the
-      // text when a url is passed separately and shares just the link.
-      navigator.share({ text: text }).catch(function () { /* dismissed — nothing to do */ });
-      return;
-    }
-    copyText(text, btn, btn === shareBtn ? 'SHARE VERDICT' : 'SHARE');
-  }
-  function shareVerdict() {
-    // Always shares the CURRENT latest record — not a verdict from this
-    // session — so the button still works after a reload, and stays
-    // usable during a new deliberation (sharing the previous latest
-    // until the new verdict lands and replaces it).
-    shareEntry(log[0], shareBtn);
-  }
-  function copyText(text, btn, label) {
-    btn = btn || shareBtn; label = label || 'SHARE VERDICT';
-    function copied() {
-      btn.textContent = 'COPIED ✓';
-      setTimeout(function () { btn.textContent = label; }, 1600);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(copied, function () { legacyCopy(text, copied); });
-    } else {
-      legacyCopy(text, copied);
-    }
-  }
-  function legacyCopy(text, done) {
-    var ta = document.createElement('textarea');
-    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } catch (e) {}
-    document.body.removeChild(ta); done();
-  }
-  shareBtn.addEventListener('click', shareVerdict);
-  /* ---------- processing sounds ---------- */
-  var procStop = null;
-  /* ---------- thinking sound: the chadlab.io loading drone ----------
-     Recreated from the other site's audio engine (mothership.chadlab.io,
-     its think()): three detuned sawtooth oscillators (55 / 55.3 / 82.4 Hz)
-     doubling over 7s through a lowpass sweeping 180 -> 1800 Hz, plus a
-     heartbeat thump (60 -> 38 Hz sine) every 700ms. This REPLACES the old
-     27-sound shuffled deck (dial-up, modem, floppy, beeps...) — the deck
-     and the ~1-in-5 goofy moment are gone, because they conflict with one
-     single loading sound. The 55 Hz room hum underneath is kept: theirs
-     runs the same hum under the drone. The reveal (fade 0.65s, 0.5s
-     silence, bell ding) is untouched. */
-  function startProcessingSounds() {
-    var c = audio(); if (!c) return function () {};
-    var master = c.createGain(); master.gain.value = 0.55; master.connect(c.destination);
-    var live = true;
-    var sources = [];
-    // small generated-impulse reverb, like theirs (noise decay, wet
-    // 0.35): the drone + heartbeat get a send to it
-    var verb = null, verbWet = null;
-    try {
-      verb = c.createConvolver();
-      var irLen = Math.round(c.sampleRate * 2.5);
-      var ir = c.createBuffer(2, irLen, c.sampleRate);
-      for (var ch = 0; ch < 2; ch++) {
-        var d = ir.getChannelData(ch);
-        for (var i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 3.2);
-      }
-      verb.buffer = ir;
-      verbWet = c.createGain(); verbWet.gain.value = 0.35;
-      verb.connect(verbWet); verbWet.connect(master);
-    } catch (e) { verb = null; }
-    function route(node, send) {
-      node.connect(master);
-      if (verb && send > 0) {
-        var s = c.createGain(); s.gain.value = send;
-        node.connect(s); s.connect(verb);
-      }
-    }
-    // room hum, runs until stopped (same 55 Hz bed as theirs)
-    var hum = c.createOscillator(); hum.type = 'sine'; hum.frequency.value = 55;
-    var humG = c.createGain(); humG.gain.value = 0.05;
-    hum.connect(humG); humG.connect(master); hum.start(); sources.push(hum);
-    var hum2 = c.createOscillator(); hum2.type = 'triangle'; hum2.frequency.value = 110.5;
-    var hum2G = c.createGain(); hum2G.gain.value = 0.02;
-    hum2.connect(hum2G); hum2G.connect(master); hum2.start(); sources.push(hum2);
-    // the loading drone (theirs' think()): three detuned sawtooths
-    // doubling over 7s, lowpass sweeping 180 -> 1800 Hz over 7s.
-    // Drone gain 0.2 here (theirs is 0.12 into a 0.9 master; ours is
-    // 0.55, so 0.2 lands at the same effective level).
-    var t0 = c.currentTime;
-    var droneG = c.createGain();
-    droneG.gain.setValueAtTime(0.0001, t0);
-    droneG.gain.exponentialRampToValueAtTime(0.2, t0 + 1.2);
-    var droneF = c.createBiquadFilter();
-    droneF.type = 'lowpass';
-    droneF.frequency.setValueAtTime(180, t0);
-    droneF.frequency.linearRampToValueAtTime(1800, t0 + 7);
-    [55, 55.3, 82.4].forEach(function (f) {
-      var o = c.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(f, t0);
-      o.frequency.exponentialRampToValueAtTime(2 * f, t0 + 7);
-      o.connect(droneF); o.start(t0);
-      sources.push(o);
-    });
-    droneF.connect(droneG);
-    route(droneG, 0.6);
-    // heartbeat thump every 700ms (theirs: 60 -> 38 Hz sine, 0.3s)
-    function thump() {
-      if (!live) return;
-      var t = c.currentTime;
-      var o = c.createOscillator();
-      o.frequency.setValueAtTime(60, t);
-      o.frequency.exponentialRampToValueAtTime(38, t + 0.25);
-      var g = c.createGain();
-      g.gain.setValueAtTime(0.4, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
-      o.connect(g);
-      route(g, 0.2);
-      o.start(t); o.stop(t + 0.32);
-    }
-    thump();
-    var heartTimer = setInterval(thump, 700);
-    return function stop() {
-      live = false;
-      clearInterval(heartTimer);
-      // Smooth fade-out (~0.65s) instead of a hard cut: ramp the master
-      // gain down, then stop the sources once the fade has finished.
-      // Returns the fade length so the reveal can wait it out plus its
-      // half-second of silence before the ding.
-      var FADE_MS = 650;
-      try {
-        master.gain.cancelScheduledValues(c.currentTime);
-        master.gain.setValueAtTime(master.gain.value, c.currentTime);
-        master.gain.linearRampToValueAtTime(0, c.currentTime + FADE_MS / 1000);
-      } catch (e) {}
-      setTimeout(function () { sources.forEach(function (s) { try { s.stop(); } catch (e) {} }); }, FADE_MS + 150);
-      return FADE_MS;
-    };
-  }
-
-  /* ---------- chamber canvas: benches + seated silhouettes ---------- */
-  var cv = $('chamberCanvas'), cx = cv.getContext('2d');
-  var people = [];
-  function buildPeople() {
-    people = [];
-    var rows = 5;
-    for (var r = 0; r < rows; r++) {
-      var n = 5 + r * 2;
-      for (var i = 0; i < n; i++) {
-        people.push({
-          row: r, t: (i + 0.5) / n,
-          phase: Math.random() * Math.PI * 2,
-          speed: 0.5 + Math.random() * 0.7,
-          shade: 0.85 + Math.random() * 0.3,
-          // people, not dots: each figure has its own height, width
-          // and (half of them) a darker hair cap, so the crowd reads
-          // as a hall full of different seated people
-          hVar: 0.92 + Math.random() * 0.16,
-          wVar: 0.9 + Math.random() * 0.22,
-          hair: Math.random() < 0.5,
-          // walk-in entrance (plays once on page load): back rows first,
-          // staggered across the row; left half enters from the left edge,
-          // right half from the right edge
-          enterDelay: r * 0.10 + i * 0.045,
-          enterDur: 0.85,
-          enterFromLeft: (i + 0.5) / n < 0.5,
-          // verdict reaction: each figure starts its cheer/slump a
-          // fraction of a second apart, so the reaction ripples
-          // through the crowd instead of snapping in unison
-          reactDelay: Math.random() * 0.35
-        });
-      }
-    }
-  }
-  // Audience band: the lower scene, below the red button down to near
-  // the bottom edge — no record strip anymore, so the rows run all the
-  // way down. Measured off the live layout in sizeCanvas so the rows
-  // never slide under the button; fractions are only a fallback if
-  // layout isn't ready yet. The gap under the button is generous on
-  // purpose: the button floats high above the crowd, the one thing the
-  // whole hall faces, not something buried in it.
-  var rowsTop = 0, rowsBottom = 0;
-  function sizeCanvas() {
-    // Size the buffer from the content box (clientWidth/Height), NOT the
-    // border box: the old getBoundingClientRect() made the buffer 2px wider
-    // than the visible panel, so drawing just past the right edge (u > W)
-    // got squeezed into view as a sliver. Now the bitmap ends exactly at
-    // the panel edge and anything past W is off-bitmap.
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.max(1, Math.round(chamber.clientWidth * dpr));
-    cv.height = Math.max(1, Math.round(chamber.clientHeight * dpr));
-    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var btnBottom = redBtn.offsetTop + redBtn.offsetHeight;
-    var bandBottom = chamber.clientHeight - 60; // near the bottom edge, no strip to clear — but with room for the front row's torsos so they aren't cut off by the viewport
-    if (btnBottom > 0 && bandBottom > btnBottom + 90) {
-      rowsTop = btnBottom + 56; // clear air under the button before the first row
-      rowsBottom = bandBottom;
-    } else {
-      rowsTop = chamber.clientHeight * 0.66;
-      rowsBottom = chamber.clientHeight * 0.97;
-    }
-  }
-  function drawChamber(now) {
-    var W = chamber.clientWidth, H = chamber.clientHeight;
-    if (!W || !H) return;
-    // A taller records box shrinks the flexed chamber without a window
-    // resize event, so re-size the buffer whenever it no longer matches.
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (cv.width !== Math.max(1, Math.round(W * dpr)) || cv.height !== Math.max(1, Math.round(H * dpr))) sizeCanvas();
-    cx.clearRect(0, 0, W, H);
-    // Hard clip to the panel rect: nothing may paint past the edges, no
-    // matter what any figure's coordinates say (this is what guarantees
-    // the old right-edge bars can never come back).
-    cx.save();
-    cx.beginPath(); cx.rect(0, 0, W, H); cx.clip();
-    // floor
-    var fg = cx.createRadialGradient(W / 2, H * 0.15, 10, W / 2, H * 0.55, Math.max(W, H) * 0.75);
-    fg.addColorStop(0, '#111116'); fg.addColorStop(1, '#070709');
-    cx.fillStyle = fg; cx.fillRect(0, 0, W, H);
-    // perspective floor lines: faint rays fanning out from a vanishing
-    // point below the monolith, visible only across the lower scene
-    cx.save();
-    cx.beginPath(); cx.rect(0, rowsTop, W, H - rowsTop); cx.clip();
-    cx.strokeStyle = 'rgba(255,255,255,0.04)'; cx.lineWidth = 1;
-    for (var li = -6; li <= 6; li++) {
-      cx.beginPath();
-      cx.moveTo(W / 2, H * 0.40);
-      cx.lineTo(W * (0.5 + li * 0.14), H);
-      cx.stroke();
-    }
-    cx.restore();
-    // bench rows, back to front. The rows arc UP in the middle
-    // (negative lift): an amphitheater bowl wrapping around the stage,
-    // the center seats nearest the screen and the button — the whole
-    // crowd oriented toward the front, not bowed away from it.
-    var rows = 5;
-    for (var r = 0; r < rows; r++) {
-      var yBase = rowsTop + r * (rowsBottom - rowsTop) / (rows - 1);
-      var lift = (rowsBottom - rowsTop) / (rows - 1) * -0.30; // arc bow, up toward the screen
-      var thick = (rowsBottom - rowsTop) / (rows - 1) * (0.15 + r * 0.03);
-      var x0 = W * (0.06 - r * 0.008), x1 = W * (0.94 + r * 0.008);
-      // bench back
-      cx.strokeStyle = '#1b1b23'; cx.lineWidth = thick; cx.lineCap = 'round';
-      cx.beginPath();
-      cx.moveTo(x0, yBase);
-      cx.quadraticCurveTo(W / 2, yBase + lift, x1, yBase);
-      cx.stroke();
-      // bench top edge highlight
-      cx.strokeStyle = 'rgba(255,255,255,0.05)'; cx.lineWidth = 1.4;
-      cx.beginPath();
-      cx.moveTo(x0, yBase - thick * 0.55);
-      cx.quadraticCurveTo(W / 2, yBase + lift - thick * 0.55, x1, yBase - thick * 0.55);
-      cx.stroke();
-      // seat
-      cx.strokeStyle = '#14141a'; cx.lineWidth = thick * 0.8;
-      cx.beginPath();
-      cx.moveTo(x0, yBase + thick * 1.15);
-      cx.quadraticCurveTo(W / 2, yBase + lift + thick * 1.15, x1, yBase + thick * 1.15);
-      cx.stroke();
-    }
-    // people
-    for (var i = 0; i < people.length; i++) {
-      var p = people[i];
-      var yBase = rowsTop + p.row * (rowsBottom - rowsTop) / 4;
-      var lift = (rowsBottom - rowsTop) / 4 * -0.30; // same upward bowl as the benches
-      var seatX = (0.06 - p.row * 0.008 + p.t * (0.88 + p.row * 0.016)) * W;
-      var yy = yBase + lift * 4 * p.t * (1 - p.t) * 0.0 + (yBase + lift * (1 - Math.pow(2 * p.t - 1, 2)) * 0.5) * 0;
-      // y on the arc: quadratic bezier at t
-      var y0 = yBase, yc = yBase + lift, y1 = yBase;
-      var ay = (1 - p.t) * (1 - p.t) * y0 + 2 * (1 - p.t) * p.t * yc + p.t * p.t * y1;
-      var bob = Math.sin(now / 1000 * p.speed + p.phase) * 1.4;
-      var headR = (rowsBottom - rowsTop) / 4 * (0.13 + p.row * 0.032) * p.hVar;
-      // walk-in entrance: glide in from the side edge along the row,
-      // standing a little taller with a walking bounce, then sink into
-      // the seat. Once e hits 1 this is exactly the old seated pose —
-      // front-facing silhouettes, so they end up facing forward.
-      // HARDENED vs the old version (which parked a standing figure at
-      // each row's entrance while it waited, and its edge leaked into
-      // view at the panel's right edge as a ~2px bar): a figure is NOT
-      // drawn at all until its delay elapses (nothing parked), it starts
-      // far off-panel (8 head-radii out, so even the widest shoulder is
-      // well clear), and the whole chamber is clipped to the panel rect.
-      var x = seatX, walkLift = 0;
-      if (animStart !== null) {
-        var rawE = (now - animStart - p.enterDelay * 1000) / (p.enterDur * 1000);
-        if (rawE < 0) continue; // not its turn yet — don't draw, don't park
-        var e = Math.min(rawE, 1);
-        if (e < 1) {
-          e = 1 - Math.pow(1 - e, 3); // easeOutCubic
-          var fromX = p.enterFromLeft ? -headR * 8 : W + headR * 8;
-          x = fromX + (seatX - fromX) * e;
-          walkLift = (1 - e) * headR * 2.0 + Math.abs(Math.sin(e * Math.PI * 7)) * headR * 0.18;
-        }
-      }
-      // verdict reaction: cheer on 1 (jump + arms up + faster bounce),
-      // groan on 0 (sink into the seat, head bowed, shoulders drooped).
-      // Envelope rises fast, holds, then releases back to the idle bob.
-      var reactE = 0, reactJump = 0, groanE = 0, cheerE = 0, headDrop = 0;
-      if (reaction) {
-        var rt = (now - reaction.start) / 1000 - p.reactDelay;
-        reactE = reactionEnv(rt);
-        if (reaction.kind === 'cheer') {
-          cheerE = reactE;
-          var jt = Math.min(Math.max(rt, 0), 1.6) / 1.6;
-          reactJump = Math.sin(jt * Math.PI) * headR * 1.15;
-          bob += Math.sin(now / 1000 * p.speed * 3 + p.phase) * 1.6 * reactE;
-        } else {
-          groanE = reactE;
-          bob *= (1 - 0.7 * reactE);
-        }
-        headDrop = headR * 0.5 * groanE;
-      }
-      // lean-in during deliberation: whole figure shifts slightly
-      // forward/down, head tips a little further, idle bob damps out.
-      // Subtle — a lean, not a lunge. Staggered per figure like the
-      // reaction, ramps in over ~0.8s, fades out over 0.4s once the
-      // verdict lands and the reaction takes over.
-      var leanE = 0, leanDrop = 0, leanHead = 0;
-      if (leanStart !== null) {
-        var lt = (now - leanStart) / 1000 - p.reactDelay;
-        leanE = Math.min(Math.max(lt / 0.8, 0), 1);
-        if (leanEnd !== null) leanE *= Math.max(1 - (now - leanEnd) / 400, 0);
-        bob *= (1 - 0.3 * leanE);
-        leanDrop = headR * 0.30 * leanE;
-        leanHead = headR * 0.14 * leanE;
-      }
-      var py = ay - walkLift - reactJump + headR * 0.85 * groanE + leanDrop;
-      var sh = p.shade;
-      // torso: a seated back below the shoulders, so the figure reads
-      // as a person, not a floating head. Slightly darker than the
-      // shoulders, tapering a touch toward the waist, ending just past
-      // the bench line so the body tucks into the seat. Drawn from py,
-      // so walk-in lift, cheer jump, groan sink and lean-in all carry it.
-      var tTop = py - headR * 0.85 + bob, tBot = py + headR * 1.15 + bob;
-      var tWTop = headR * 1.12 * p.wVar, tWBot = headR * 0.92 * p.wVar;
-      cx.fillStyle = 'rgb(' + Math.round(24 * sh) + ',' + Math.round(24 * sh) + ',' + Math.round(31 * sh) + ')';
-      cx.beginPath();
-      cx.moveTo(x - tWTop, tTop);
-      cx.lineTo(x + tWTop, tTop);
-      cx.quadraticCurveTo(x + tWBot + headR * 0.12, (tTop + tBot) / 2, x + tWBot, tBot);
-      cx.lineTo(x - tWBot, tBot);
-      cx.quadraticCurveTo(x - tWBot - headR * 0.12, (tTop + tBot) / 2, x - tWTop, tTop);
-      cx.closePath(); cx.fill();
-      // neck
-      cx.fillStyle = 'rgb(' + Math.round(33 * sh) + ',' + Math.round(33 * sh) + ',' + Math.round(42 * sh) + ')';
-      cx.fillRect(x - headR * 0.3, py - headR * 1.15 + bob, headR * 0.6, headR * 0.55);
-      // shoulders (droop flatter on a groan)
-      cx.fillStyle = 'rgb(' + Math.round(30 * sh) + ',' + Math.round(30 * sh) + ',' + Math.round(38 * sh) + ')';
-      cx.beginPath();
-      cx.ellipse(x, py - headR * 0.4 + bob, headR * 1.7 * p.wVar, headR * 1.05 * (1 - 0.25 * groanE), 0, Math.PI, 0);
-      cx.fill();
-      // arms up on a cheer — thrown up from the shoulders, rising with
-      // the envelope; same dark silhouette color, round caps
-      if (cheerE > 0.02) {
-        cx.strokeStyle = 'rgb(' + Math.round(30 * sh) + ',' + Math.round(30 * sh) + ',' + Math.round(38 * sh) + ')';
-        cx.lineWidth = headR * 0.5; cx.lineCap = 'round';
-        var armLen = headR * 1.6 * cheerE;
-        cx.beginPath();
-        cx.moveTo(x - headR * 1.15 * p.wVar, py - headR * 0.45 + bob);
-        cx.lineTo(x - headR * 1.15 * p.wVar - armLen * 0.55, py - headR * 0.45 + bob - armLen);
-        cx.moveTo(x + headR * 1.15 * p.wVar, py - headR * 0.45 + bob);
-        cx.lineTo(x + headR * 1.15 * p.wVar + armLen * 0.55, py - headR * 0.45 + bob - armLen);
-        cx.stroke();
-      }
-      // head (bows down on a groan)
-      cx.fillStyle = 'rgb(' + Math.round(38 * sh) + ',' + Math.round(38 * sh) + ',' + Math.round(48 * sh) + ')';
-      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop + leanHead, headR, 0, Math.PI * 2); cx.fill();
-      // hair: half the crowd gets a darker cap over the top of the
-      // head — just enough variation to read as different people,
-      // still a dark silhouette, no faces
-      if (p.hair) {
-        cx.fillStyle = 'rgb(' + Math.round(19 * sh) + ',' + Math.round(19 * sh) + ',' + Math.round(25 * sh) + ')';
-        cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop + leanHead, headR * 0.98, Math.PI, 0, true); cx.fill();
-      }
-      // rim light on head
-      cx.strokeStyle = 'rgba(190,190,220,0.20)'; cx.lineWidth = 1.2;
-      cx.beginPath(); cx.arc(x, py - headR * 1.5 + bob + headDrop + leanHead, headR - 0.6, -2.5, -0.6); cx.stroke();
-    }
-    // reaction over for the whole crowd — back to plain idle bob
-    if (reaction && (now - reaction.start) / 1000 > REACT_DUR + 0.5) reaction = null;
-    // vignette
-    var vg = cx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.5, Math.max(W, H) * 0.72);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.5)');
-    cx.fillStyle = vg; cx.fillRect(0, 0, W, H);
-    cx.restore();
-  }
-  // Verdict reaction: when a verdict lands, the audience reacts once —
-  // a cheer on 1, a collective slump on 0 — starting exactly when the
-  // digit pops in with the ding, then settling back to the idle bob.
-  // Set by revealVerdict(); drawChamber reads it every frame.
-  var reaction = null; // { kind: 'cheer' | 'groan', start: <rAF timestamp> }
-  var REACT_DUR = 2.4; // seconds of reaction per figure (plus its stagger)
-  function reactionEnv(t) {
-    // t: seconds since this figure's reaction started. Rises fast,
-    // holds, then eases back to 0 so the crowd settles into idle.
-    if (t < 0 || t > REACT_DUR) return 0;
-    var a = Math.min(t / 0.25, 1);
-    var r = t > 1.6 ? 1 - (t - 1.6) / (REACT_DUR - 1.6) : 1;
-    return a * r;
-  }
-  function triggerReaction(isYes) {
-    // rAF timestamps share performance.now()'s clock, so this lines
-    // up with the `now` drawChamber receives.
-    reaction = { kind: isYes ? 'cheer' : 'groan', start: performance.now() };
-  }
-  // Lean-in: while the Mothership deliberates, the audience shifts
-  // forward in their seats, anticipating. Set by startDeliberation(),
-  // faded out by revealVerdict(); drawChamber reads both every frame.
-  var leanStart = null, leanEnd = null; // performance.now() timestamps
-  var animStart = null; // first frame timestamp: the walk-in plays once, from load
-  function loop(now) {
-    if (animStart === null) animStart = now || 0;
-    drawChamber(now || 0);
-    requestAnimationFrame(loop);
-  }
-
-  /* ---------- monolith states ---------- */
-  function showState(which) {
-    stStandby.classList.toggle('hidden', which !== 'standby');
-    stDelib.classList.toggle('hidden', which !== 'delib');
-    stVerdict.classList.toggle('hidden', which !== 'verdict');
-    // The SHARE VERDICT pill only ever appears under THE VERDICT IS
-    // FINAL, once a verdict has actually landed — never on standby
-    // (even with records) and never while deliberating. Showing it
-    // under AWAITING REQUEST read as a verdict before there was one
-    // (Nick, Dec 8). It still always shares the latest record (log[0]);
-    // older records share per-row from the record overlay.
-    var host = which === 'standby' ? stStandby : which === 'delib' ? stDelib : stVerdict;
-    if (shareBtn.parentNode !== host) host.appendChild(shareBtn);
-    shareBtn.classList.toggle('hidden', which !== 'verdict' || !log.length);
-  }
-  function setChamberButtons(mode) {
-    // mode: 'red' | 'none' — the red button is the only way to ask again;
-    // it stays visible after a verdict, so there is no ASK ANOTHER button.
-    // The button NEVER hides: while Mothership is deciding it just grays
-    // out in place (dimmed + disabled) and fades back to red when the
-    // verdict lands, so it never pops back in abruptly.
-    var dim = mode !== 'red';
-    redBtn.classList.toggle('dimmed', dim);
-    btnCaption.classList.toggle('dimmed', dim);
-    redBtn.disabled = dim;
-  }
-
-  /* ---------- ask sheet ---------- */
-  function openSheet() {
-    state = 'asking';
-    hideDupNote();
-    sheet.classList.add('open'); backdrop.classList.add('open');
-    showChips(); startChipRotation();
-    setTimeout(function () { reqInput.focus(); }, 320);
-  }
-  function closeSheet() {
-    sheet.classList.remove('open'); backdrop.classList.remove('open');
-    stopListening(); stopChipRotation();
-    if (state === 'asking') state = 'idle';
-  }
-
-  /* ---------- rotating example chips (More reshuffles in place) ---------- */
-  // 4 chips at a time (a tidy 2x2 grid), reshuffled every few seconds while the sheet is open.
-  var chipTimer = null;
-  // Marks the chip that filled the request box; cleared on rotation /
-  // reshuffle (showChips rebuilds the chips from scratch), on any edit
-  // of the request, and on submit.
-  function clearChipSelection() {
-    Array.prototype.forEach.call(chipsEl.querySelectorAll('.chip.selected'), function (c) { c.classList.remove('selected'); });
-  }
-  function showChips() {
-    chipsEl.innerHTML = '';
-    // Never recommend an example the user already asked: filter the
-    // pool against the live record log with the same duplicate check
-    // that blocks re-asking (exact match or >=0.8 meaningful-word
-    // overlap). If fewer than 4 fresh ones remain, show only the
-    // fresh ones — never fall back to a duplicate. Clearing the
-    // records resets this naturally, since findDuplicate reads log.
-    var pool = EXAMPLES.filter(function (s) { return !findDuplicate(s); });
-    for (var i = pool.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
-    }
-    pool.slice(0, 4).forEach(function (s) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.className = 'chip';
-      // Text lives in a span; the tap handler uses the full string s.
-      var sp = document.createElement('span'); sp.textContent = s;
-      b.appendChild(sp);
-      b.addEventListener('click', function () {
-        if (findDuplicate(s)) { showDupNote(); return; }
-        hideDupNote(); reqInput.value = s;
-        clearChipSelection(); b.classList.add('selected');
-      });
-      chipsEl.appendChild(b);
-    });
-  }
-  // The More button lives outside the chips flow (its own fixed row), so
-  // it never moves when a new batch wraps differently. Wired once here.
-  $('moreBtn').addEventListener('click', showChips);
-  function startChipRotation() {
-    stopChipRotation();
-    chipTimer = setInterval(showChips, 15000);
-  }
-  function stopChipRotation() {
-    if (chipTimer) { clearInterval(chipTimer); chipTimer = null; }
-  }
-
-  /* ---------- speech recognition (mic) ---------- */
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var rec = null, listening = false, finalText = '';
-  // iOS 27 WebKit can wedge speech recognition: after the app is
-  // backgrounded, a later session opens the mic but never delivers any
-  // audio, so the button claims to listen forever while nothing lands.
-  // Guards: a fresh recognizer per tap, stopped cleanly on
-  // backgrounding, plus a watchdog that calls a session dead when it
-  // hears nothing at all — instead of faking "working".
-  var SILENT_TIMEOUT_MS = 6000;   // nothing heard at all after a tap
-  var DEAD_GAP_MS = 15000;        // no recognition event at all, mid-session
-  var heardAnything = false, silentFails = 0, lastSrEventAt = 0;
-  var silentTimer = null, activityTimer = null;
-  function clearTapWatchdog() { if (silentTimer) { clearTimeout(silentTimer); silentTimer = null; } }
-  function clearActivityWatch() { if (activityTimer) { clearInterval(activityTimer); activityTimer = null; } }
-  function clearSilentWatchdog() { clearTapWatchdog(); clearActivityWatch(); }
-  function srHeard() {
-    // Proof the session is alive: audio reached the service. Resets
-    // the consecutive-failure count; clears only the tap-time timer —
-    // the activity watch keeps guarding the rest of the session.
-    heardAnything = true; silentFails = 0;
-    lastSrEventAt = Date.now();
-    clearTapWatchdog();
-  }
-  function handleSilentFailure() {
-    if (!listening) return;
-    silentFails++;
-    stopListening();
-    if (silentFails >= 2) {
-      micHint.textContent = 'Speech keeps coming back silent — this is a Safari hiccup. Reloading the page usually fixes it.';
-      micReload.classList.remove('hidden');
-    } else {
-      micHint.textContent = 'Didn\u2019t catch that — tap SPEAK and try again.';
-    }
-  }
-  function armSilentWatchdog() {
-    clearSilentWatchdog();
-    // Tap-time check: a session that hears nothing in its first seconds
-    // is wedged, not patient.
-    silentTimer = setTimeout(function () {
-      silentTimer = null;
-      if (listening && !heardAnything) handleSilentFailure();
-    }, SILENT_TIMEOUT_MS);
-    // Ongoing check: a healthy session keeps emitting events even in
-    // silence (pause -> onend -> restart -> onstart, or no-speech). A
-    // long stretch with zero events means the service died mid-session.
-    activityTimer = setInterval(function () {
-      if (!listening) return;
-      if (Date.now() - lastSrEventAt > DEAD_GAP_MS) handleSilentFailure();
-    }, 2000);
-  }
-  // Safari on iOS supports webkitSpeechRecognition (backed by Apple's
-  // dictation) since iOS 14.5, but embedded webviews often don't — so a
-  // missing API is NOT necessarily a permission problem. The button stays
-  // visible; when the API is missing it shows the dictation note, and
-  // the tap still fires a mic-permission request first so iOS at least asks.
-  var SR_UNSUPPORTED_NOTE = 'Live speech isn\u2019t supported in Safari on iPhone \u2014 tap the mic key on your keyboard to dictate instead.';
-  var IN_APP_NOTE = 'You\u2019re in an in-app browser \u2014 speech doesn\u2019t work here. Open this page in Safari to use Speak.';
-  // The mic permission (getUserMedia) and the speech-recognition
-  // permission are two separate Safari prompts. If the mic was already
-  // granted — the mic indicator is live — but recognition errors with
-  // not-allowed, the mic is fine; Safari's speech-recognition permission
-  // for this site was denied before and has to be re-allowed in the
-  // site's Website Settings.
-  var SR_DENIED_NOTE = 'Speech recognition was denied for this site in Safari before \u2014 allow it in Settings \u2192 Privacy & Security \u2192 Speech Recognition, or type it instead.';
-  // In-app browsers (WKWebView) have neither SpeechRecognition nor a mic
-  // API, so no permission prompt can ever appear there — the Safari
-  // permission doesn't carry over. That case gets its own note; real
-  // Safari missing recognition for another reason keeps the generic one.
-  var micApiMissing = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  function srMissingNote() { return (!SR && micApiMissing) ? IN_APP_NOTE : SR_UNSUPPORTED_NOTE; }
-  if (!SR) {
-    micBtn.classList.add('unsupported');
-    micHint.textContent = srMissingNote();
-  }
-  var MIC_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>';
-  var STOP_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
-  function stopListening() {
-    listening = false;
-    clearSilentWatchdog();
-    micReload.classList.add('hidden');
-    micBtn.classList.remove('listening');
-    micBtn.innerHTML = MIC_ICON + 'SPEAK';
-    if (rec) { try { rec.stop(); } catch (e) {} rec = null; }
-  }
-  // Ask iOS for mic access on the SPEAK tap itself (the native prompt
-  // needs a user gesture). If granted we only needed the permission —
-  // stop the stream at once and hand off to speech recognition. If
-  // speech recognition isn't in this browser at all, the mic request
-  // still fires so iOS at least asks, then the Safari/dictation note
-  // shows. A denial just shows the fallback note; no re-prompt loop.
-  function startRecognition() {
-    if (!SR) { micHint.textContent = srMissingNote(); return; }
-    // Never reuse a stale session: stop any in-flight recognizer
-    // first (a wedged one from before the app was backgrounded must
-    // not survive into the new tap).
-    if (rec) {
-      try { rec.onend = null; rec.onerror = null; rec.onresult = null; rec.stop(); } catch (e) {}
-      rec = null;
-    }
-    try {
-      rec = new SR();
-      rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1;
-      rec.continuous = true;
-      finalText = reqInput.value ? reqInput.value + ' ' : '';
-      heardAnything = false;
-      micReload.classList.add('hidden');
-      rec.onresult = function (e) {
-        srHeard();
-        var interim = '', fin = '';
-        for (var i = e.resultIndex; i < e.results.length; i++) {
-          if (e.results[i].isFinal) fin += e.results[i][0].transcript;
-          else interim += e.results[i][0].transcript;
-        }
-        if (fin) finalText += fin;
-        reqInput.value = (finalText + interim).trim();
-        clearChipSelection();
-      };
-      rec.onspeechstart = function () { srHeard(); };
-      rec.onsoundstart = function () { srHeard(); };
-      rec.onstart = function () { lastSrEventAt = Date.now(); };
-      rec.onend = function () {
-        lastSrEventAt = Date.now();
-        // Recognition ends on its own after a pause — keep going until STOP.
-        if (listening && rec) {
-          setTimeout(function () {
-            if (listening && rec) { try { rec.start(); } catch (e) {} }
-          }, 150);
-        }
-      };
-      rec.onerror = function (e) {
-        lastSrEventAt = Date.now();
-        var err = (e && e.error) || '';
-        if (err === 'no-speech' || err === 'aborted') {
-          // Silence or a restart hiccup — not a failure. Stay listening;
-          // onend restarts the recognizer automatically.
-          micHint.textContent = 'Listening… speak your request.';
-          return;
-        }
-        stopListening();
-        if (err === 'not-allowed' || err === 'service-not-allowed') micHint.textContent = SR_DENIED_NOTE;
-        else if (err === 'audio-capture') micHint.textContent = 'No microphone found — type it instead.';
-        else micHint.textContent = 'Voice input hiccup — type it instead.';
-      };
-      rec.start();
-      listening = true;
-      lastSrEventAt = Date.now();
-      armSilentWatchdog();
-      micBtn.classList.add('listening');
-      micBtn.innerHTML = STOP_ICON + 'STOP';
-      micHint.textContent = 'Listening… tap STOP when done.';
-    } catch (e) {
-      clearSilentWatchdog();
-      if (e && e.name === 'NotSupportedError') micHint.textContent = srMissingNote();
-      else if (e && e.name === 'NotAllowedError') micHint.textContent = SR_DENIED_NOTE;
-      else micHint.textContent = 'Voice input failed here — type it instead.';
-    }
-  }
-  micBtn.addEventListener('click', function () {
-    audio();
-    if (listening) { stopListening(); return; }
-    var md = navigator.mediaDevices;
-    if (md && md.getUserMedia) {
-      md.getUserMedia({ audio: true }).then(function (stream) {
-        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
-        startRecognition();
-      }, function (err) {
-        var name = (err && err.name) || '';
-        if (name === 'NotFoundError' || name === 'OverconstrainedError') micHint.textContent = 'No microphone found — type it instead.';
-        else micHint.textContent = 'Mic is blocked — allow it in browser settings, or type it instead.';
-      });
-    } else {
-      // No mic API in this browser — fall back to the old direct path.
-      startRecognition();
-    }
-  });
-  // Leaving the app mid-listen wedges the session on iOS — stop it
-  // cleanly so the next tap starts fresh instead of resuming a dead one.
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden) stopListening();
-  });
-  window.addEventListener('pagehide', function () { stopListening(); });
-  // The reload button only shows after two silent sessions in a row.
-  micReload.addEventListener('click', function () { location.reload(); });
-
-  /* ---------- flow ---------- */
-  redBtn.addEventListener('click', function () {
-    // the red button is always the way back in — idle, or after a verdict
-    if (state !== 'idle' && state !== 'verdict') return;
-    audio(); thunk();
-    openSheet();
-  });
-  backdrop.addEventListener('click', closeSheet);
-
-  /* ---------- no duplicate questions ---------- */
-  // Normalize: trim, lowercase, collapse whitespace, strip trailing
-  // punctuation — so "Should X?" and "Should X" are the same question.
   function normalizeRequest(text) {
     return (text || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?…,'";:)\]]+$/g, '').trim();
   }
@@ -1725,167 +1260,437 @@
     dupNote.classList.add('show');
     reqInput.classList.remove('dupShake'); void reqInput.offsetWidth; reqInput.classList.add('dupShake');
   }
-  function hideDupNote() { dupNote.classList.remove('show'); }
-  reqInput.addEventListener('input', function () { hideDupNote(); clearChipSelection(); });
-  // Tapping into the text box mid-listen means "I'll fix it myself" —
-  // stop listening at once, keep whatever speech already inserted.
-  reqInput.addEventListener('pointerdown', function () { if (listening) stopListening(); });
-  reqInput.addEventListener('focus', function () { if (listening) stopListening(); });
 
-  submitBtn.addEventListener('click', function () {
-    var text = reqInput.value.trim();
+  var DUP_LINES = [
+    'The Mothership has already decided on this.',
+    'Already ruled on. The verdict stands.',
+    'The Mothership does not repeat itself.',
+    'Ask something new — this one is settled.'
+  ];
+
+  function shareTextFor(entry) {
+    return 'The Mothership said ' + entry.v + ':\n\n"' + entry.t + '"\n\nAddress the almighty Mothership yourself — it is waiting.\n\n' + GAME_URL;
+  }
+  function shareEntry(entry, btn) {
+    if (!entry) return;
+    var text = shareTextFor(entry);
+    if (navigator.share) {
+      // Single text block, no separate url field: iOS Messages drops the
+      // text when a url is passed separately and shares just the link.
+      navigator.share({ text: text }).catch(function () { /* dismissed — nothing to do */ });
+      return;
+    }
+    copyText(text, btn, btn === shareBtn ? 'SHARE VERDICT' : 'SHARE');
+  }
+  function shareVerdict() {
+    // Always shares the CURRENT latest record — not a verdict from this
+    // session — so the button still works after a reload, and stays
+    // usable during a new deliberation (sharing the previous latest
+    // until the new verdict lands and replaces it).
+    shareEntry(log[0], shareBtn);
+  }
+  function copyText(text, btn, label) {
+    btn = btn || shareBtn; label = label || 'SHARE VERDICT';
+    function copied() {
+      btn.textContent = 'COPIED ✓';
+      setTimeout(function () { btn.textContent = label; }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(copied, function () { legacyCopy(text, copied); });
+    } else {
+      legacyCopy(text, copied);
+    }
+  }
+  function legacyCopy(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta); done();
+  }
+
+  /* ---------- share pill: ONLY once a verdict lands this session ----------
+     Hidden on standby (even with records) and hidden while deliberating.
+     Past verdicts still share per-row from the record overlay. */
+  function updateSharePill() {
+    var show = verdictShown && (phase === 'answered' || phase === 'ready') && log.length > 0;
+    shareBtn.classList.toggle('gone', !show);
+  }
+  shareBtn.addEventListener('click', function () { shareVerdict(); });
+
+  /* ---------- example chips (kept from ours) ---------- */
+  var chipTimer = null;
+  function clearChipSelection() {
+    Array.prototype.forEach.call(chipsEl.querySelectorAll('.chip.selected'), function (c) { c.classList.remove('selected'); });
+  }
+  function showChips() {
+    chipsEl.innerHTML = '';
+    // Never recommend an example already asked: filter against the live
+    // record log with the same duplicate check that blocks re-asking.
+    var pool = EXAMPLES.filter(function (s) { return !findDuplicate(s); });
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    pool.slice(0, 4).forEach(function (s) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip';
+      var sp = document.createElement('span'); sp.textContent = s;
+      b.appendChild(sp);
+      b.addEventListener('click', function () {
+        if (findDuplicate(s)) { showDupNote(); return; }
+        hideDupNote();
+        reqInput.value = s;
+        clearChipSelection();
+        b.classList.add('selected');
+      });
+      chipsEl.appendChild(b);
+    });
+  }
+  $('moreBtn').addEventListener('click', showChips);
+  function startChipRotation() { stopChipRotation(); chipTimer = setInterval(showChips, 15000); }
+  function stopChipRotation() { if (chipTimer) { clearInterval(chipTimer); chipTimer = null; } }
+
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null, listening = false, finalText = '';
+  var SILENT_TIMEOUT_MS = 6000;
+  var DEAD_GAP_MS = 15000;
+  var heardAnything = false, silentFails = 0, lastSrEventAt = 0;
+  var silentTimer = null, activityTimer = null;
+  function clearTapWatchdog() { if (silentTimer) { clearTimeout(silentTimer); silentTimer = null; } }
+  function clearActivityWatch() { if (activityTimer) { clearInterval(activityTimer); activityTimer = null; } }
+  function clearSilentWatchdog() { clearTapWatchdog(); clearActivityWatch(); }
+  function srHeard() {
+    // Proof the session is alive: audio reached the service. Resets
+    // the consecutive-failure count; clears only the tap-time timer —
+    // the activity watch keeps guarding the rest of the session.
+    heardAnything = true; silentFails = 0;
+    lastSrEventAt = Date.now();
+    clearTapWatchdog();
+  }
+  function handleSilentFailure() {
+    if (!listening) return;
+    silentFails++;
+    stopListening();
+    if (silentFails >= 2) {
+      setNote('Speech keeps coming back silent — this is a Safari hiccup. Reloading the page usually fixes it.');
+      micReload.classList.remove('hidden');
+    } else {
+      setNote('Didn\u2019t catch that — tap SPEAK and try again.');
+    }
+  }
+  function armSilentWatchdog() {
+    clearSilentWatchdog();
+    // Tap-time check: a session that hears nothing in its first seconds
+    // is wedged, not patient.
+    silentTimer = setTimeout(function () {
+      silentTimer = null;
+      if (listening && !heardAnything) handleSilentFailure();
+    }, SILENT_TIMEOUT_MS);
+    // Ongoing check: a healthy session keeps emitting events even in
+    // silence (pause -> onend -> restart -> onstart, or no-speech). A
+    // long stretch with zero events means the service died mid-session.
+    activityTimer = setInterval(function () {
+      if (!listening) return;
+      if (Date.now() - lastSrEventAt > DEAD_GAP_MS) handleSilentFailure();
+    }, 2000);
+  }
+  // Safari on iOS supports webkitSpeechRecognition (backed by Apple's
+  // dictation) since iOS 14.5, but embedded webviews often don't — so a
+  // missing API is NOT necessarily a permission problem. The button stays
+  // visible; when the API is missing it shows the dictation note, and
+  // the tap still fires a mic-permission request first so iOS at least asks.
+  var SR_UNSUPPORTED_NOTE = 'Live speech isn\u2019t supported in Safari on iPhone \u2014 tap the mic key on your keyboard to dictate instead.';
+  var IN_APP_NOTE = 'You\u2019re in an in-app browser \u2014 speech doesn\u2019t work here. Open this page in Safari to use Speak.';
+  // The mic permission (getUserMedia) and the speech-recognition
+  // permission are two separate Safari prompts. If the mic was already
+  // granted — the mic indicator is live — but recognition errors with
+  // not-allowed, the mic is fine; Safari's speech-recognition permission
+  // for this site was denied before and has to be re-allowed in the
+  // site's Website Settings.
+  var SR_DENIED_NOTE = 'Speech recognition was denied for this site in Safari before \u2014 allow it in Settings \u2192 Privacy & Security \u2192 Speech Recognition, or type it instead.';
+  // In-app browsers (WKWebView) have neither SpeechRecognition nor a mic
+  // API, so no permission prompt can ever appear there — the Safari
+  // permission doesn't carry over. That case gets its own note; real
+  // Safari missing recognition for another reason keeps the generic one.
+  var micApiMissing = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  function srMissingNote() { return (!SR && micApiMissing) ? IN_APP_NOTE : SR_UNSUPPORTED_NOTE; }
+  if (!SR) {
+    micBtn.classList.add('unsupported');
+    setNote(srMissingNote());
+  }
+  var MIC_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>';
+  var STOP_ICON = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+  function stopListening() {
+    listening = false;
+    clearSilentWatchdog();
+    micReload.classList.add('hidden');
+    micBtn.classList.remove('listening');
+    micBtn.innerHTML = MIC_ICON;
+    if (rec) { try { rec.stop(); } catch (e) {} rec = null; }
+  }
+  // Ask iOS for mic access on the SPEAK tap itself (the native prompt
+  // needs a user gesture). If granted we only needed the permission —
+  // stop the stream at once and hand off to speech recognition. If
+  // speech recognition isn't in this browser at all, the mic request
+  // still fires so iOS at least asks, then the Safari/dictation note
+  // shows. A denial just shows the fallback note; no re-prompt loop.
+  function startRecognition() {
+    if (!SR) { setNote(srMissingNote()); return; }
+    // Never reuse a stale session: stop any in-flight recognizer
+    // first (a wedged one from before the app was backgrounded must
+    // not survive into the new tap).
+    if (rec) {
+      try { rec.onend = null; rec.onerror = null; rec.onresult = null; rec.stop(); } catch (e) {}
+      rec = null;
+    }
+    try {
+      rec = new SR();
+      rec.lang = 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1;
+      rec.continuous = true;
+      finalText = reqInput.value ? reqInput.value + ' ' : '';
+      heardAnything = false;
+      micReload.classList.add('hidden');
+      rec.onresult = function (e) {
+        srHeard();
+        var interim = '', fin = '';
+        for (var i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) fin += e.results[i][0].transcript;
+          else interim += e.results[i][0].transcript;
+        }
+        if (fin) finalText += fin;
+        reqInput.value = (finalText + interim).trim();
+        clearChipSelection();
+      };
+      rec.onspeechstart = function () { srHeard(); };
+      rec.onsoundstart = function () { srHeard(); };
+      rec.onstart = function () { lastSrEventAt = Date.now(); };
+      rec.onend = function () {
+        lastSrEventAt = Date.now();
+        // Recognition ends on its own after a pause — keep going until STOP.
+        if (listening && rec) {
+          setTimeout(function () {
+            if (listening && rec) { try { rec.start(); } catch (e) {} }
+          }, 150);
+        }
+      };
+      rec.onerror = function (e) {
+        lastSrEventAt = Date.now();
+        var err = (e && e.error) || '';
+        if (err === 'no-speech' || err === 'aborted') {
+          // Silence or a restart hiccup — not a failure. Stay listening;
+          // onend restarts the recognizer automatically.
+          setNote('Listening… speak your request.');
+          return;
+        }
+        stopListening();
+        if (err === 'not-allowed' || err === 'service-not-allowed') setNote(SR_DENIED_NOTE);
+        else if (err === 'audio-capture') setNote('No microphone found — type it instead.');
+        else setNote('Voice input hiccup — type it instead.');
+      };
+      rec.start();
+      listening = true;
+      lastSrEventAt = Date.now();
+      armSilentWatchdog();
+      micBtn.classList.add('listening');
+      micBtn.innerHTML = STOP_ICON;
+      setNote('Listening… tap STOP when done.');
+    } catch (e) {
+      clearSilentWatchdog();
+      if (e && e.name === 'NotSupportedError') setNote(srMissingNote());
+      else if (e && e.name === 'NotAllowedError') setNote(SR_DENIED_NOTE);
+      else setNote('Voice input failed here — type it instead.');
+    }
+  }
+  micBtn.addEventListener('click', function () {
+    audio();
+    if (listening) { stopListening(); return; }
+    var md = navigator.mediaDevices;
+    if (md && md.getUserMedia) {
+      md.getUserMedia({ audio: true }).then(function (stream) {
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+        startRecognition();
+      }, function (err) {
+        var name = (err && err.name) || '';
+        if (name === 'NotFoundError' || name === 'OverconstrainedError') setNote('No microphone found — type it instead.');
+        else setNote('Mic is blocked — allow it in browser settings, or type it instead.');
+      });
+    } else {
+      // No mic API in this browser — fall back to the old direct path.
+      startRecognition();
+    }
+  });
+  // Leaving the app mid-listen wedges the session on iOS — stop it
+  // cleanly so the next tap starts fresh instead of resuming a dead one.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopListening();
+  });
+  window.addEventListener('pagehide', function () { stopListening(); });
+  // The reload button only shows after two silent sessions in a row.
+  micReload.addEventListener('click', function () { location.reload(); });
+
+  /* ---------- flow ---------- */
+
+  /* ---------- ask box ---------- */
+  var askOpen = false;
+  function repositionBox() {
+    var vp = window.visualViewport;
+    if (!vp) return;
+    if (window.innerHeight - vp.height < 120) { askBox.style.position = ''; askBox.style.top = ''; return; }
+    var h = askBox.offsetHeight || 60;
+    askBox.style.position = 'fixed';
+    askBox.style.top = Math.max(8, Math.round(vp.offsetTop + vp.height - h - 12)) + 'px';
+  }
+  function openBox() {
+    if (phase !== 'ready') return;
+    askOpen = true;
+    askBox.classList.remove('gone');
+    showChips(); startChipRotation();
+    repositionBox();
+    setTimeout(function () { reqInput.focus({ preventScroll: true }); }, 60);
+  }
+  function closeBox() {
+    if (!askOpen) return;
+    askOpen = false;
+    askBox.classList.add('gone');
+    askBox.style.position = ''; askBox.style.top = '';
+    stopListening(); stopChipRotation(); setNote('');
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function () { if (askOpen) repositionBox(); });
+    window.visualViewport.addEventListener('scroll', function () { if (askOpen) repositionBox(); });
+  }
+  reqInput.addEventListener('input', function () { clearChipSelection(); setNote(''); });
+  reqInput.addEventListener('focus', function () { if (listening) stopListening(); });
+  boxForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitRequest();
+  });
+  function submitRequest() {
+    var text = reqInput.value.replace(/\s+/g, ' ').trim();
     if (!text) {
-      sheet.classList.remove('shake'); void sheet.offsetWidth; sheet.classList.add('shake');
+      boxForm.classList.remove('dupShake'); void boxForm.offsetWidth; boxForm.classList.add('dupShake');
       reqInput.focus();
       return;
     }
     if (findDuplicate(text)) { showDupNote(); return; }
-    hideDupNote();
-    clearChipSelection();
+    hideDupNote(); clearChipSelection();
     currentRequest = text;
     reqInput.value = '';
-    submitTick();
-    submitBtn.disabled = true;
     stopListening();
-    closeSheet();
-    submitBtn.disabled = false;
+    closeBox();
     startDeliberation();
-  });
+  }
 
+  /* ---------- ask / deliberation / verdict flow ---------- */
+  function updateAskUI() {
+    var ready = phase === 'ready';
+    redBtn.classList.toggle('dimmed', !ready);
+    captionEl.classList.toggle('dimmed', !ready);
+    redBtn.disabled = !ready;
+    askEl.classList.toggle('show', phase !== 'intro');
+  }
+  redBtn.addEventListener('click', function () {
+    if (phase !== 'ready') return;
+    sound.unlock();
+    if (askOpen) closeBox(); else openBox();
+  });
   function startDeliberation() {
-    state = 'deliberating';
-    showState('delib');
-    // the screen edges glow while it thinks (see #monolith.thinking);
-    // the glow fades out in revealVerdict when the digit lands
-    monolith.classList.add('thinking');
-    setChamberButtons('none');
-    // The monolith SHARE VERDICT pill is hidden during deliberation
-    // (see showState) — it only returns once the verdict lands.
-    // the audience leans in while the Mothership thinks (drawChamber
-    // reads leanStart every frame; faded out when the verdict lands)
-    leanStart = performance.now(); leanEnd = null;
-    decidingOnText.textContent = currentRequest;
-    decidingOn.classList.add('show');
-    procStop = startProcessingSounds();
+    phase = 'thinking';
+    setMood('thinking');
+    verdictShown = false;
+    updateSharePill();
+    liveStatus.textContent = 'The Mothership is deliberating.';
+    updateAskUI();
+    sound.unlock();
+    sound.send();
+    // Deliberation stays 7–9s in our version (the branch waits ~7s).
     var wait = 7000 + Math.random() * 2000;
-    setTimeout(function () { revealVerdict(); }, wait);
+    sound.think(wait / 1000);
+    sound.crowd(.15);
+    setTimeout(revealVerdict, wait);
   }
-
-  // The reveal: thinking fades out smoothly (~0.65s), then ~500ms of
-  // total silence, then the ding and the digit fire from the same
-  // moment — the chime plays WHILE the number comes up, never one
-  // before the other. No slow print, no printer chatter, no sketching
-  // sound: the digit just appears, whole.
   function revealVerdict() {
-    var fadeMs = 0;
-    if (procStop) { fadeMs = procStop() || 0; procStop = null; }
-    setTimeout(function () {
-      var verdict = decideVerdict(currentRequest);
-      var isYes = verdict === 1;
-      showState('verdict');
-      monolith.classList.remove('thinking'); // edge glow fades out as the digit lands
-      noteEl.classList.remove('show');
-      digitEl.textContent = String(verdict);
-      digitEl.classList.toggle('yes', isYes);
-      digitEl.classList.toggle('no', !isYes);
-      digitEl.style.clipPath = 'inset(0 0 0% 0)';
-      digitEl.style.transform = '';
-      ding();
-      crowdSound(isYes); // cheer on 1, groan on 0 — alongside the ding
-      lastVerdict = verdict;
-      shareBtn.classList.remove('hidden');
-      leanEnd = performance.now(); // lean-in fades out as the reaction takes over
-      triggerReaction(isYes); // audience reacts with the ding, not before
-      // The record updates in the SAME moment as the digit + ding — it
-      // used to trail ~350ms behind (addToLog lived in the timeout below),
-      // so the collapsed box kept showing the previous entry after a
-      // verdict landed. The note + button fade can still wait 350ms.
-      // state must flip to 'verdict' BEFORE addToLog: renderLog only
-      // shows the pill while state is 'verdict', and the verdict is
-      // already on screen by now.
-      state = 'verdict';
-      addToLog(verdict, currentRequest);
-      setTimeout(function () {
-        noteEl.classList.add('show');
-        setChamberButtons('red');
-      }, 350);
-    }, fadeMs + 500);
+    var verdict = decideVerdict(currentRequest);
+    var isYes = verdict === 1;
+    setMood(isYes ? 'yes' : 'no');
+    sound.stopThinking();
+    lastVerdict = verdict;
+    addToLog(verdict, currentRequest);
+    phase = 'answered';
+    verdictShown = true;
+    updateSharePill();
+    liveStatus.textContent = String(verdict);
+    setTimeout(function () { sound.answer(); sound.crowd(.6); }, reduced ? 0 : 160);
+    setTimeout(function () { phase = 'ready'; updateAskUI(); }, 2400);
   }
 
-  function addToLog(verdict, text) {
-    log.unshift({ v: verdict, t: text, d: Date.now() });
-    if (log.length > 100) log.length = 100;
-    try { localStorage.setItem('mothership-log', JSON.stringify(log)); } catch (e) {}
-    renderLog();
-  }
-  function makeRow(entry) {
-    var row = document.createElement('div');
-    row.className = 'recEntry';
-    var d = document.createElement('span');
-    d.className = 'recDigit ' + (entry.v === 1 ? 'yes' : 'no');
-    d.textContent = entry.v;
-    var t = document.createElement('span');
-    t.className = 'recText'; t.textContent = entry.t;
-    row.appendChild(d); row.appendChild(t);
-    return row;
-  }
-  // iOS Safari's momentum-scroll layer can leave a ghost sliver of a removed
-  // row's verdict badge painted after a re-render (seen after Clear). Reset
-  // the scroll offset and cycle the overflow so the scroll layer rebuilds.
-  function repaintList(el) {
-    el.scrollTop = 0;
-    el.style.overflowY = 'hidden';
-    void el.offsetHeight;
-    el.style.overflowY = '';
-  }
-  function renderLog() {
-    // No collapsed record strip anymore: the record lives behind the
-    // top-left button, and the full overlay renders it on open. The
-    // only thing renderLog still owns is the monolith SHARE VERDICT
-    // pill — it stays tied to the latest record and is shown ONLY
-    // once a verdict is on screen (state === 'verdict'): hidden on
-    // standby even with records, hidden mid-deliberation, hidden
-    // when the log is empty (e.g. after Clear). (Nick, Dec 8.)
-    shareBtn.classList.toggle('hidden', !log.length || state !== 'verdict');
-  }
-
-  /* ---------- full record (top-left record button, mirroring info) ---------- */
-  function renderFullRecord() {
-    recordFull.innerHTML = '';
-    if (!log.length) {
-      var e = document.createElement('div');
-      e.className = 'recEmpty'; e.textContent = 'No requests yet. The Mothership waits.';
-      recordFull.appendChild(e);
-    } else {
-      log.forEach(function (entry) {
-        var row = makeRow(entry);
-        if (entry.d) {
-          var date = document.createElement('span');
-          date.className = 'recDate';
-          date.textContent = new Date(entry.d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-          row.appendChild(date);
-        }
-        // Every row gets its own SHARE pill, sharing that row's verdict
-        // + question in the settled share-text format.
-        var share = document.createElement('button');
-        share.type = 'button'; share.className = 'recShare'; share.textContent = 'SHARE';
-        share.addEventListener('click', function () { shareEntry(entry, share); });
-        row.appendChild(share);
-        recordFull.appendChild(row);
-      });
-    }
-    repaintList(recordFull);
-  }
-  $('recordBtn').addEventListener('click', function () {
-    renderFullRecord();
-    recordOverlay.classList.add('open');
+  /* ---------- gate + walk-in ---------- */
+  gateBtn.addEventListener('click', function () {
+    if (enteredAt !== null) return;
+    enteredAt = performance.now();
+    sound.unlock();
+    gate.classList.add('gone');
   });
-  $('closeRecord').addEventListener('click', function () { recordOverlay.classList.remove('open'); });
+  function skipWalkIn() {
+    sound.unlock();
+    if (enteredAt === null || walkedIn) return;
+    var e = clock();
+    if (e > .7 && e < seatedAt) skipTo += seatedAt - e;
+  }
+  window.addEventListener('pointerdown', skipWalkIn);
+  window.addEventListener('keydown', skipWalkIn);
+  window.addEventListener('touchend', function () { sound.unlock(); });
+  window.addEventListener('click', function () { sound.unlock(); });
+  window.addEventListener('pointerdown', function (e) {
+    if (askOpen && !askBox.contains(e.target) && !(e.target.closest && e.target.closest('[data-red-button]'))) closeBox();
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (recordOverlay.classList.contains('open')) { recordOverlay.classList.remove('open'); return; }
+    if (infoOverlay.classList.contains('open')) { tryCloseInfo(); return; }
+    if (askOpen) closeBox();
+  });
 
-  /* ---------- clear record: two taps, first arms, second wipes ---------- */
+  /* ---------- full record ---------- */
+  function renderFullRecord() {
+    recordList.innerHTML = '';
+    if (!log.length) {
+      var em = document.createElement('li');
+      em.className = 'recordEmpty';
+      em.textContent = 'No requests yet. The Mothership waits.';
+      recordList.appendChild(em);
+      return;
+    }
+    log.forEach(function (entry, idx) {
+      var row = document.createElement('li');
+      row.className = 'recordRow';
+      var d = document.createElement('span');
+      d.className = 'recordDigit';
+      d.textContent = entry.v;
+      var t = document.createElement('span');
+      t.className = 'recordText';
+      t.textContent = entry.t;
+      row.appendChild(d);
+      row.appendChild(t);
+      if (entry.at) {
+        var date = document.createElement('span');
+        date.className = 'recordDate';
+        date.textContent = new Date(entry.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        row.appendChild(date);
+      }
+      var share = document.createElement('button');
+      share.type = 'button'; share.className = 'rowShare'; share.textContent = 'SHARE';
+      share.addEventListener('click', function () { shareEntry(entry, share); });
+      row.appendChild(share);
+      recordList.appendChild(row);
+    });
+  }
+  recordBtn.addEventListener('click', function () { renderFullRecord(); recordOverlay.classList.add('open'); });
+  $('closeRecord').addEventListener('click', function () { recordOverlay.classList.remove('open'); });
   var clearArmTimer = null;
   function disarmClear() {
-    clearRecordBtn.textContent = 'Clear';
+    clearRecordBtn.textContent = 'CLEAR';
     clearRecordBtn.classList.remove('armed');
     if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null; }
   }
@@ -1893,72 +1698,67 @@
     if (!clearRecordBtn.classList.contains('armed')) {
       clearRecordBtn.textContent = 'TAP AGAIN TO CLEAR';
       clearRecordBtn.classList.add('armed');
-      clearArmTimer = setTimeout(disarmClear, 4000);
+      clearArmTimer = setTimeout(disarmClear, 3000);
       return;
     }
     if (clearArmTimer) { clearTimeout(clearArmTimer); clearArmTimer = null; }
     log = [];
-    try { localStorage.removeItem('mothership-log'); } catch (e) {}
+    saveLog();
     renderLog();
     renderFullRecord();
     disarmClear();
   });
 
-  /* ---------- about the Mothership (info button) ---------- */
-  var infoOverlay = $('infoOverlay');
-  var infoAgree = $('infoAgree'), infoTermsNote = $('infoTermsNote');
-  // The Mothership's terms: the panel only closes once you've agreed.
-  // A close attempt without the box checked shakes the panel, shows
-  // the terms note, and smoothly scrolls down to the checkbox so the
-  // user can see what they need to do.
+  /* ---------- about the Mothership ---------- */
+  var shakeCount = 0;
   function tryCloseInfo() {
     if (infoAgree && !infoAgree.checked) {
-      infoOverlay.classList.remove('shake'); void infoOverlay.offsetWidth; infoOverlay.classList.add('shake');
+      shakeCount++;
+      infoOverlay.classList.remove('shakeA', 'shakeB');
+      void infoOverlay.offsetWidth;
+      infoOverlay.classList.add(shakeCount % 2 ? 'shakeA' : 'shakeB');
       infoTermsNote.classList.add('show');
       if (infoAgree) infoAgree.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     infoOverlay.classList.remove('open');
   }
-  $('infoBtn').addEventListener('click', function () { infoOverlay.classList.add('open'); });
+  infoBtn.addEventListener('click', function () { infoOverlay.classList.add('open'); });
   $('closeInfo').addEventListener('click', tryCloseInfo);
-  // Tapping the overlay background is a dismiss attempt too — same gate.
-  infoOverlay.addEventListener('click', function (e) {
-    if (e.target === infoOverlay) tryCloseInfo();
-  });
+  infoOverlay.addEventListener('click', function (e) { if (e.target === infoOverlay) tryCloseInfo(); });
   if (infoAgree) infoAgree.addEventListener('change', function () {
-    if (infoAgree.checked) infoTermsNote.classList.remove('show');
+    if (infoAgree.checked) { infoTermsNote.classList.remove('show'); shakeCount = 0; }
   });
 
   /* ---------- debug hooks for screenshots (?state=asking|delib|verdict) ---------- */
   function debugState() {
     var q = new URLSearchParams(location.search).get('state');
     if (!q) return;
-    if (q === 'asking') { openSheet(); reqInput.value = 'Raise taxes on billionaires'; }
-    else if (q === 'delib') { state = 'deliberating'; showState('delib'); setChamberButtons('none'); }
-    else if (q === 'printing') { currentRequest = 'Raise taxes on billionaires'; revealVerdict(); }
+    enteredAt = performance.now() - 10000;
+    gate.classList.add('gone');
+    walkedIn = true;
+    phase = 'ready';
+    setMood('idle');
+    updateAskUI();
+    if (q === 'asking') { openBox(); reqInput.value = 'Raise taxes on billionaires'; }
+    else if (q === 'delib') { currentRequest = 'Raise taxes on billionaires'; startDeliberation(); }
     else if (q === 'verdict') {
       currentRequest = 'Raise taxes on billionaires';
-      state = 'verdict';
-      showState('verdict');
-      digitEl.textContent = '1';
-      digitEl.classList.add('yes');
-      digitEl.style.clipPath = 'inset(0 0 0% 0)';
-      noteEl.classList.add('show');
-      setChamberButtons('red');
-      log = [{ v: 1, t: 'Raise taxes on billionaires' }, { v: 0, t: 'Ban meetings before 10am' }];
-      renderLog();
+      log = [{ t: 'Raise taxes on billionaires', v: 1, at: Date.now() }, { t: 'Ban meetings before 10am', v: 0, at: Date.now() - 86400000 }];
+      setMood('yes');
+      lastVerdict = 1;
+      phase = 'answered';
+      verdictShown = true;
+      updateSharePill();
     }
   }
 
   /* ---------- boot ---------- */
-  buildPeople();
-  sizeCanvas();
-  window.addEventListener('resize', sizeCanvas);
-  window.addEventListener('orientationchange', function () { setTimeout(sizeCanvas, 120); });
-  showState('standby');
-  setChamberButtons('red');
-  renderLog();
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
+  updateAskUI();
+  updateSharePill();
   debugState();
   requestAnimationFrame(loop);
 })();
