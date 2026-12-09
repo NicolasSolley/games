@@ -58,10 +58,10 @@
   #askBox { left: 50%; top: calc(var(--ask-top, 50%) + var(--ask-h, 132px) + 2px); z-index: 5; width: min(520px, 100vw - 28px); max-height: calc(100dvh - (var(--ask-top, 50%) + var(--ask-h, 132px)) - 14px); overflow-y: auto; animation: .25s boxIn; position: absolute; transform: translate(-50%); }
   #askBox.gone { display: none; }
   @keyframes boxIn { 0% { opacity: 0; transform: translate(-50%, -8px); } }
-  #box { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); background: #08080be6; border: 1px solid #2c2c37; border-radius: 10px; gap: 6px; padding: 6px; display: flex; box-shadow: 0 0 0 1px #000, 0 10px 30px #0009; }
+  #box { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); background: #08080be6; border: 1px solid #2c2c37; border-radius: 10px; gap: 6px; padding: 6px; display: flex; align-items: flex-end; box-shadow: 0 0 0 1px #000, 0 10px 30px #0009; }
   #box.dupShake { animation: inputShake .45s ease; }
   @keyframes inputShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
-  #reqInput { color: #e8e6ef; background: 0 0; border: 0; outline: none; flex: 1; min-width: 0; height: 42px; padding: 0 10px; font: 400 16px/1.2 system-ui, sans-serif; }
+  #reqInput { color: #e8e6ef; background: 0 0; border: 0; outline: none; flex: 1; min-width: 0; height: 42px; max-height: 118px; padding: 11px 10px; font: 400 16px/1.2 system-ui, sans-serif; resize: none; overflow-y: auto; overflow-x: hidden; }
   #reqInput::placeholder { color: #55555f; }
   #micBtn { color: #8a8a98; cursor: pointer; background: 0 0; border: 1px solid #0000; border-radius: 8px; flex: none; place-items: center; width: 42px; height: 42px; display: grid; padding: 0; }
   #micBtn:hover, #micBtn:focus-visible { color: #e8e6ef; background: #15151c; outline: none; }
@@ -137,7 +137,7 @@
   <div id="askBox" class="gone">
     <form id="box">
       <label for="reqInput" class="hidden">Your request</label>
-      <input id="reqInput" maxlength="140" placeholder="Your request…" autocomplete="off" enterkeyhint="send" />
+      <textarea id="reqInput" rows="1" maxlength="140" placeholder="Your request…" autocomplete="off" enterkeyhint="send"></textarea>
       <button id="micBtn" type="button" aria-label="Speak your request" title="Speak"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg></button>
       <button id="enterBtn" type="submit" aria-label="Ask">ENTER</button>
     </form>
@@ -1120,6 +1120,7 @@
         }
         if (fin) finalText += fin;
         reqInput.value = (finalText + interim).trim();
+        autogrowReq();
       };
       rec.onspeechstart = function () { srHeard(); };
       rec.onsoundstart = function () { srHeard(); };
@@ -1260,6 +1261,16 @@
     askBox.style.position = 'fixed';
     askBox.style.top = Math.max(8, Math.round(vp.offsetTop + vp.height - h - 12)) + 'px';
   }
+  // Auto-grow the ask field as the question wraps: one line at first,
+  // growing downward line by line, capped at 5 lines so it can never
+  // take over the screen; past the cap it scrolls internally instead.
+  // 5 lines at 16px/1.2 (19.2px each) + 22px vertical padding = 118px.
+  var REQ_MAX_H = 118;
+  function autogrowReq() {
+    reqInput.style.height = 'auto';
+    reqInput.style.height = Math.min(reqInput.scrollHeight, REQ_MAX_H) + 'px';
+    repositionBox();
+  }
   function openBox() {
     if (phase !== 'ready') return;
     askOpen = true;
@@ -1269,6 +1280,7 @@
     // only opens the keyboard from focus() called during a user gesture.
     // The old 60ms setTimeout focus ran after the gesture ended, so no keyboard.
     reqInput.focus({ preventScroll: true });
+    autogrowReq();
   }
   function closeBox() {
     if (!askOpen) return;
@@ -1281,8 +1293,12 @@
     window.visualViewport.addEventListener('resize', function () { if (askOpen) repositionBox(); });
     window.visualViewport.addEventListener('scroll', function () { if (askOpen) repositionBox(); });
   }
-  reqInput.addEventListener('input', function () { setNote(''); });
+  reqInput.addEventListener('input', function () { setNote(''); autogrowReq(); });
   reqInput.addEventListener('focus', function () { if (listening) stopListening(); });
+  // A textarea's Enter inserts a newline; plain Enter still asks.
+  reqInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitRequest(); }
+  });
   boxForm.addEventListener('submit', function (e) {
     e.preventDefault();
     submitRequest();
@@ -1298,6 +1314,7 @@
     hideDupNote();
     currentRequest = text;
     reqInput.value = '';
+    autogrowReq();
     stopListening();
     closeBox();
     startDeliberation();
