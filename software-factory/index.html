@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<title>Software Factory</title>
+<meta property="og:title" content="Software Factory" />
+<meta property="og:description" content="Build. Ship. Repeat. — a portal for software development." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://nicolassolley.github.io/games/software-factory/" />
+<meta property="og:image" content="https://nicolassolley.github.io/games/og-image.jpg" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="Software Factory" />
+<meta name="twitter:description" content="Build. Ship. Repeat. — a portal for software development." />
+<meta name="twitter:image" content="https://nicolassolley.github.io/games/og-image.jpg" />
+<style>
+  :root{
+    --bg:#14082b; --card:#221244; --card-2:#2b1856; --glass:rgba(34,18,68,.72);
+    --ink:#f2ecff; --ink-dim:#b3a6cc; --accent:#6ee7ff; --accent-2:#ff2fae;
+    --border:#3a2470; --green:#2bff62; --amber:#ffd23f; --red:#ff5470;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    min-height:100vh;
+  }
+  .wrap{width:100%;max-width:720px;margin:0 auto;padding:20px 14px 40px}
+  header{text-align:center;margin-bottom:16px}
+  header h1{font-size:clamp(1.9rem,7vw,2.6rem);font-weight:800;letter-spacing:-.02em;line-height:1.05}
+  header h1 span{
+    background:linear-gradient(90deg,#2bff62,#3598ff,#ff2fae,#b04dff,#ffd23f);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  header p{color:var(--ink-dim);margin-top:8px;font-size:1rem}
+  .demo-badge{
+    display:inline-block;margin-top:10px;font-size:.72rem;font-weight:700;letter-spacing:.08em;
+    color:var(--amber);border:1px solid rgba(255,210,63,.5);border-radius:999px;padding:3px 10px;
+  }
+  /* Tabs */
+  .tabs{
+    display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;
+    padding:4px 2px 12px;position:sticky;top:0;z-index:10;
+    background:linear-gradient(var(--bg) 78%,transparent);
+  }
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{
+    flex:0 0 auto;border:1px solid var(--border);background:var(--glass);
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    color:var(--ink-dim);font:inherit;font-size:.9rem;font-weight:600;
+    border-radius:999px;padding:8px 14px;cursor:pointer;white-space:nowrap;
+  }
+  .tab.active{color:#14082b;background:var(--accent);border-color:var(--accent)}
+  section{display:none}
+  section.active{display:block}
+  .panel{
+    background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px;
+    box-shadow:0 6px 20px rgba(0,0,0,.35);min-width:0;
+  }
+  .panel h2{font-size:1.05rem;font-weight:700;margin-bottom:4px}
+  .panel .sub{color:var(--ink-dim);font-size:.85rem;margin-bottom:10px}
+  /* Dashboard */
+  .proj-grid{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:560px){.proj-grid{grid-template-columns:1fr 1fr}}
+  .proj{
+    background:var(--card);border:1px solid var(--border);border-radius:14px;
+    padding:12px 14px;min-width:0;
+  }
+  .proj-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .proj-name{font-weight:700;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .proj-repo{color:var(--ink-dim);font-size:.8rem;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pill{
+    flex:0 0 auto;font-size:.7rem;font-weight:700;letter-spacing:.04em;
+    border-radius:999px;padding:3px 9px;border:1px solid transparent;white-space:nowrap;
+  }
+  .pill.green{color:#0c2b12;background:rgba(43,255,98,.16);border-color:rgba(43,255,98,.45)}
+  .pill.amber{color:#3a2c00;background:rgba(255,210,63,.18);border-color:rgba(255,210,63,.5)}
+  .pill.red{color:#3d0a14;background:rgba(255,84,112,.18);border-color:rgba(255,84,112,.5)}
+  .pill.gray{color:var(--ink-dim);background:rgba(179,166,204,.12);border-color:var(--border)}
+  .pill.blue{color:#06283a;background:rgba(110,231,255,.2);border-color:rgba(110,231,255,.5)}
+  .proj-meta{display:flex;justify-content:space-between;gap:8px;margin-top:10px;font-size:.82rem;color:var(--ink-dim)}
+  .proj-meta b{color:var(--ink);font-weight:600}
+  .stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+  .stat{background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--border);border-radius:14px;padding:12px 10px;text-align:center;min-width:0}
+  .stat .num{font-size:1.35rem;font-weight:800}
+  .stat .lbl{font-size:.72rem;color:var(--ink-dim);margin-top:2px}
+  /* Kanban */
+  .kanban{display:grid;grid-template-columns:1fr;gap:10px}
+  @media(min-width:640px){.kanban{grid-template-columns:repeat(3,1fr)}}
+  .col{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px;min-width:0}
+  .col.drag-over{border-color:var(--accent);background:var(--card-2)}
+  .col h3{font-size:.85rem;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:8px;display:flex;justify-content:space-between}
+  .col h3 .count{background:var(--border);border-radius:999px;padding:1px 8px;font-size:.75rem;color:var(--ink)}
+  .kcard{
+    background:var(--card-2);border:1px solid var(--border);border-radius:10px;
+    padding:10px 12px;margin-bottom:8px;cursor:grab;min-width:0;
+  }
+  .kcard:active{cursor:grabbing}
+  .kcard.dragging{opacity:.45}
+  .kcard .t{font-size:.92rem;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+  .kcard .tag{display:inline-block;margin-top:6px;font-size:.7rem;color:var(--accent);
+    border:1px solid rgba(110,231,255,.4);border-radius:999px;padding:2px 8px}
+  .kcard .mv{display:flex;gap:6px;margin-top:8px}
+  .kcard .mv button{
+    flex:1;border:1px solid var(--border);background:var(--card);color:var(--ink);
+    font:inherit;font-size:.78rem;font-weight:600;border-radius:8px;padding:5px 0;cursor:pointer;
+  }
+  .kcard .mv button:disabled{opacity:.3;cursor:default}
+  .add-row{display:flex;gap:8px;margin-bottom:12px}
+  .add-row input{
+    flex:1;min-width:0;border:1px solid var(--border);background:var(--card);color:var(--ink);
+    font:inherit;font-size:.92rem;border-radius:10px;padding:9px 12px;outline:none;
+  }
+  .add-row input:focus{border-color:var(--accent)}
+  .btn{
+    border:0;background:var(--accent);color:#06283a;font:inherit;font-weight:700;font-size:.92rem;
+    border-radius:10px;padding:9px 16px;cursor:pointer;white-space:nowrap;
+  }
+  .btn:disabled{opacity:.45;cursor:default}
+  .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--ink)}
+  .btn.danger{background:transparent;border:1px solid rgba(255,84,112,.5);color:var(--red)}
+  /* Pipeline */
+  .run{
+    background:var(--card);border:1px solid var(--border);border-radius:12px;
+    padding:12px 14px;margin-bottom:10px;min-width:0;
+  }
+  .run-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .run-id{font-weight:700;font-size:.95rem}
+  .run-id small{color:var(--ink-dim);font-weight:400}
+  .stages{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .stage{
+    flex:1;min-width:84px;text-align:center;font-size:.78rem;font-weight:700;
+    border-radius:8px;padding:7px 4px;border:1px solid var(--border);color:var(--ink-dim);
+    background:rgba(179,166,204,.07);
+  }
+  .stage.running{color:#3a2c00;background:rgba(255,210,63,.2);border-color:rgba(255,210,63,.55);animation:pulse 1s ease-in-out infinite}
+  .stage.pass{color:#0c2b12;background:rgba(43,255,98,.18);border-color:rgba(43,255,98,.5)}
+  .stage.fail{color:#3d0a14;background:rgba(255,84,112,.2);border-color:rgba(255,84,112,.55)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+  .run-note{font-size:.8rem;color:var(--ink-dim);margin-top:8px}
+  .log{
+    background:#0d0518;border:1px solid var(--border);border-radius:12px;padding:12px 14px;
+    font-family:ui-monospace,"SF Mono",Consolas,"Courier New",monospace;font-size:.78rem;line-height:1.65;
+    color:#c9f7d4;max-height:220px;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+  }
+  .log .ts{color:#7d6ba0}
+  /* Adapters */
+  .adapter{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px;min-width:0}
+  .adapter-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .adapter-name{font-weight:800;font-size:1.05rem}
+  .adapter-desc{color:var(--ink-dim);font-size:.86rem;margin:6px 0 12px;line-height:1.45}
+  .adapter form{display:grid;gap:8px}
+  .adapter label{font-size:.78rem;color:var(--ink-dim);font-weight:600}
+  .adapter input{
+    width:100%;min-width:0;border:1px solid var(--border);background:#0d0518;color:var(--ink);
+    font:inherit;font-size:.9rem;border-radius:10px;padding:9px 12px;outline:none;
+  }
+  .adapter input:focus{border-color:var(--accent)}
+  .adapter .row{display:flex;gap:8px;flex-wrap:wrap}
+  .adapter .row .btn{flex:1}
+  .demo-box{
+    margin-top:12px;border:1px dashed var(--border);border-radius:10px;padding:10px 12px;
+    background:rgba(179,166,204,.05);
+  }
+  .demo-box .demo-label{font-size:.7rem;font-weight:700;letter-spacing:.08em;color:var(--amber);margin-bottom:6px}
+  .demo-box ul{list-style:none;font-size:.86rem;line-height:1.7}
+  .demo-box li{overflow-wrap:anywhere}
+  .demo-box li b{color:var(--ink)}
+  .demo-box li span{color:var(--ink-dim)}
+  .note{font-size:.8rem;color:var(--ink-dim);line-height:1.5}
+  .note code{color:var(--accent);font-family:ui-monospace,"SF Mono",Consolas,monospace;font-size:.78rem}
+  /* Activity */
+  .feed{list-style:none}
+  .feed li{display:flex;gap:10px;padding:10px 2px;border-bottom:1px solid var(--border);font-size:.9rem;line-height:1.45}
+  .feed li:last-child{border-bottom:0}
+  .feed .dot{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--accent);margin-top:6px}
+  .feed .dot.green{background:var(--green)}
+  .feed .dot.red{background:var(--red)}
+  .feed .dot.amber{background:var(--amber)}
+  .feed time{display:block;color:var(--ink-dim);font-size:.76rem;margin-top:2px}
+  footer{text-align:center;color:var(--ink-dim);font-size:.78rem;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>SOFTWARE <span>FACTORY</span></h1>
+    <p>Build. Ship. Repeat.</p>
+    <div class="demo-badge">DEMO DATA &mdash; NOTHING HERE TALKS TO A REAL SERVER</div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="dashboard">Dashboard</button>
+    <button class="tab" data-tab="board">Board</button>
+    <button class="tab" data-tab="pipeline">Pipeline</button>
+    <button class="tab" data-tab="adapters">Adapters</button>
+    <button class="tab" data-tab="activity">Activity</button>
+  </nav>
+
+  <!-- ============ DASHBOARD ============ -->
+  <section id="dashboard" class="active">
+    <div class="stat-row">
+      <div class="stat"><div class="num" id="stat-projects">5</div><div class="lbl">Projects</div></div>
+      <div class="stat"><div class="num" id="stat-open">23</div><div class="lbl">Open issues</div></div>
+      <div class="stat"><div class="num" id="stat-deploys">4</div><div class="lbl">Deploys today</div></div>
+    </div>
+    <div class="panel">
+      <h2>Projects</h2>
+      <div class="sub">Health, last deploy and open work across your repos.</div>
+      <div class="proj-grid" id="proj-grid"></div>
+    </div>
+    <div class="panel">
+      <h2>Latest pipeline run</h2>
+      <div class="sub" id="latest-run-sub">Mothership &middot; run #22 &middot; Dec 8, 9:01 PM</div>
+      <div class="stages" id="latest-stages">
+        <div class="stage pass">Build &middot; pass</div>
+        <div class="stage pass">Test &middot; pass</div>
+        <div class="stage pass">Deploy &middot; pass</div>
+      </div>
+      <div class="run-note">Deploy run #22 &mdash; live revision prod-20261209015919. Lint fix held, all checks green.</div>
+    </div>
+  </section>
+
+  <!-- ============ BOARD ============ -->
+  <section id="board">
+    <div class="panel">
+      <h2>Kanban board</h2>
+      <div class="sub">Drag cards between columns, or use the arrows. Saved on this device.</div>
+      <div class="add-row">
+        <input id="new-card-title" type="text" maxlength="120" placeholder="New task&hellip;" enterkeyhint="done" />
+        <button class="btn" id="add-card-btn">Add</button>
+      </div>
+      <div class="kanban" id="kanban"></div>
+    </div>
+  </section>
+
+  <!-- ============ PIPELINE ============ -->
+  <section id="pipeline">
+    <div class="panel">
+      <h2>CI / CD</h2>
+      <div class="sub">Build &rarr; Test &rarr; Deploy. Runs are simulated on this device.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="btn" id="run-pipeline-btn">▶ Run pipeline</button>
+        <button class="btn ghost" id="clear-runs-btn">Clear runs</button>
+      </div>
+      <div id="run-list"></div>
+    </div>
+    <div class="panel">
+      <h2>Run log</h2>
+      <div class="sub">Newest first.</div>
+      <div class="log" id="run-log"></div>
+    </div>
+  </section>
+
+  <!-- ============ ADAPTERS ============ -->
+  <section id="adapters">
+    <div class="panel">
+      <h2>Adapters</h2>
+      <div class="sub">Open connection points. Plug in Jira or Azure DevOps &mdash; or register your own adapter with the same interface. Credentials stay in this browser only (localStorage) and are never sent anywhere.</div>
+      <div id="adapter-list"></div>
+      <p class="note">Pluggable by design: every adapter implements
+        <code>{ id, name, connect(config), disconnect(), status(), demoItems() }</code>.
+        Register a new one with <code>ADAPTERS.register({...})</code> and it appears here automatically.</p>
+    </div>
+  </section>
+
+  <!-- ============ ACTIVITY ============ -->
+  <section id="activity">
+    <div class="panel">
+      <h2>Activity feed</h2>
+      <div class="sub">Deploys, card moves, pipeline runs and adapter events.</div>
+      <ul class="feed" id="feed"></ul>
+    </div>
+  </section>
+
+  <footer>Software Factory &middot; single-file portal &middot; data lives on this device only</footer>
+</div>
+<script>
+"use strict";
+/* ================= Utilities ================= */
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const store = {
+  get(k, fallback) { try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v); } catch (e) { return fallback; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function timeNow() { return new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+function uid() { return "id" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); }
+
+/* ================= Tabs ================= */
+$$("#tabs .tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    $$("#tabs .tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    $$("section").forEach(s => s.classList.remove("active"));
+    $("#" + btn.dataset.tab).classList.add("active");
+    window.scrollTo({ top: 0 });
+  });
+});
+
+/* ================= Activity feed ================= */
+const FEED_KEY = "sf-activity-v1";
+let feed = store.get(FEED_KEY, null);
+if (!feed) {
+  feed = [
+    { t: "Dec 8, 9:01 PM", text: "Deploy run #22 green — mothership.chadlab.io live (prod-20261209015919).", kind: "green" },
+    { t: "Dec 8, 8:47 PM", text: "Hub card relinked: Mothership now points to mothership.chadlab.io.", kind: "green" },
+    { t: "Dec 8, 8:44 PM", text: "Deploy run #21 failed — lint: set-state-in-effect in AskBox.tsx.", kind: "red" },
+    { t: "Dec 8, 4:44 PM", text: "Lichii release skipped — macOS arm64 runner never picked up the job.", kind: "amber" },
+    { t: "Dec 8, 12:00 PM", text: "Mothership ask-box auto-grow shipped to the hub.", kind: "" }
+  ];
+}
+function renderFeed() {
+  $("#feed").innerHTML = feed.map(e =>
+    '<li><span class="dot ' + (e.kind || "") + '"></span><div>' + esc(e.text) +
+    '<time>' + esc(e.t) + '</time></div></li>').join("");
+  store.set(FEED_KEY, feed.slice(0, 30));
+}
+function logActivity(text, kind) {
+  feed.unshift({ t: timeNow(), text: text, kind: kind || "" });
+  feed = feed.slice(0, 30);
+  renderFeed();
+}
+
+/* ================= Dashboard ================= */
+const PROJECTS = [
+  { name: "mothership", repo: "Cow-Dog/chadlab", health: "Healthy", healthClass: "green", deploy: "Dec 8, 9:01 PM", issues: 3 },
+  { name: "games-hub", repo: "NicolasSolley/games", health: "Healthy", healthClass: "green", deploy: "Dec 8, 8:47 PM", issues: 1 },
+  { name: "universal-tv-remote", repo: "NicolasSolley/UniversalTVRemote", health: "Healthy", healthClass: "green", deploy: "Nov 26 · v1.0.80", issues: 5 },
+  { name: "chadlab", repo: "Cow-Dog/chadlab", health: "Healthy", healthClass: "green", deploy: "Dec 8, 9:01 PM", issues: 12 },
+  { name: "lichii", repo: "NicolasSolley/Lichii", health: "Degraded", healthClass: "amber", deploy: "Dec 8 · skipped", issues: 2 }
+];
+function renderProjects() {
+  $("#proj-grid").innerHTML = PROJECTS.map(p =>
+    '<div class="proj"><div class="proj-top"><div class="proj-name">' + esc(p.name) + '</div>' +
+    '<span class="pill ' + p.healthClass + '">' + esc(p.health) + '</span></div>' +
+    '<div class="proj-repo">' + esc(p.repo) + '</div>' +
+    '<div class="proj-meta"><span>Last deploy<br><b>' + esc(p.deploy) + '</b></span>' +
+    '<span style="text-align:right">Open issues<br><b>' + p.issues + '</b></span></div></div>').join("");
+  $("#stat-open").textContent = PROJECTS.reduce((a, p) => a + p.issues, 0);
+}
+
+/* ================= Kanban ================= */
+const BOARD_KEY = "sf-kanban-v1";
+const COLS = [
+  { id: "todo", label: "To Do" },
+  { id: "doing", label: "In Progress" },
+  { id: "done", label: "Done" }
+];
+let board = store.get(BOARD_KEY, null);
+if (!board) {
+  board = {
+    todo: [
+      { id: uid(), title: "Refresh hub card art for Mothership", tag: "games-hub" },
+      { id: uid(), title: "Add Stack Up BEST persistence", tag: "stack-up" },
+      { id: uid(), title: "Fix Sky Tunnel second-finger start", tag: "sky-tunnel" }
+    ],
+    doing: [
+      { id: uid(), title: "Software Factory portal", tag: "factory" },
+      { id: uid(), title: "Bow Breaker shard-pop review", tag: "bow-breaker" }
+    ],
+    done: [
+      { id: uid(), title: "Mothership ask-box auto-grow", tag: "mothership" },
+      { id: uid(), title: "Slashed-0 font restore", tag: "mothership" },
+      { id: uid(), title: "Hub links out to mothership.chadlab.io", tag: "games-hub" }
+    ]
+  };
+}
+function saveBoard() { store.set(BOARD_KEY, board); }
+function findCard(id) {
+  for (const c of COLS) {
+    const i = board[c.id].findIndex(x => x.id === id);
+    if (i > -1) return { col: c.id, idx: i, card: board[c.id][i] };
+  }
+  return null;
+}
+function moveCard(id, dir) {
+  const f = findCard(id);
+  if (!f) return;
+  const ci = COLS.findIndex(c => c.id === f.col);
+  const ni = ci + dir;
+  if (ni < 0 || ni >= COLS.length) return;
+  board[f.col].splice(f.idx, 1);
+  board[COLS[ni].id].push(f.card);
+  saveBoard(); renderBoard();
+  logActivity('Card moved: "' + f.card.title + '" → ' + COLS[ni].label + ".", "");
+}
+function renderBoard() {
+  $("#kanban").innerHTML = COLS.map((c, ci) =>
+    '<div class="col" data-col="' + c.id + '"><h3>' + c.label +
+    '<span class="count">' + board[c.id].length + '</span></h3>' +
+    board[c.id].map(card =>
+      '<div class="kcard" draggable="true" data-id="' + card.id + '">' +
+      '<div class="t">' + esc(card.title) + '</div>' +
+      (card.tag ? '<span class="tag">' + esc(card.tag) + '</span>' : "") +
+      '<div class="mv">' +
+      '<button data-move="-1" data-id="' + card.id + '"' + (ci === 0 ? " disabled" : "") + '>&larr; Back</button>' +
+      '<button data-move="1" data-id="' + card.id + '"' + (ci === COLS.length - 1 ? " disabled" : "") + '>Move &rarr;</button>' +
+      '</div></div>').join("") +
+    (board[c.id].length === 0 ? '<div class="note">No cards here yet.</div>' : "") +
+    '</div>').join("");
+
+  $$("#kanban .kcard").forEach(el => {
+    el.addEventListener("dragstart", e => {
+      e.dataTransfer.setData("text/plain", el.dataset.id);
+      el.classList.add("dragging");
+    });
+    el.addEventListener("dragend", () => el.classList.remove("dragging"));
+  });
+  $$("#kanban .col").forEach(col => {
+    col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("drag-over"); });
+    col.addEventListener("dragleave", () => col.classList.remove("drag-over"));
+    col.addEventListener("drop", e => {
+      e.preventDefault(); col.classList.remove("drag-over");
+      const id = e.dataTransfer.getData("text/plain");
+      const f = findCard(id);
+      if (!f || f.col === col.dataset.col) return;
+      board[f.col].splice(f.idx, 1);
+      board[col.dataset.col].push(f.card);
+      saveBoard(); renderBoard();
+      const label = COLS.find(c => c.id === col.dataset.col).label;
+      logActivity('Card moved: "' + f.card.title + '" → ' + label + ".", "");
+    });
+  });
+  $$("#kanban [data-move]").forEach(btn => {
+    btn.addEventListener("click", () => moveCard(btn.dataset.id, parseInt(btn.dataset.move, 10)));
+  });
+}
+function addCard() {
+  const input = $("#new-card-title");
+  const title = input.value.trim();
+  if (!title) { input.focus(); return; }
+  board.todo.unshift({ id: uid(), title: title, tag: "" });
+  input.value = "";
+  saveBoard(); renderBoard();
+  logActivity('Card added: "' + title + '" → To Do.', "");
+  input.focus();
+}
+$("#add-card-btn").addEventListener("click", addCard);
+$("#new-card-title").addEventListener("keydown", e => { if (e.key === "Enter") addCard(); });
+</script>
+<script>
+"use strict";
+/* ================= Pipeline ================= */
+const RUNS_KEY = "sf-runs-v1";
+const LOG_KEY = "sf-log-v1";
+let runs = store.get(RUNS_KEY, null);
+if (!runs) {
+  runs = [
+    { id: 22, project: "mothership", status: "success", stages: { build: "pass", test: "pass", deploy: "pass" }, when: "Dec 8, 9:01 PM", note: "Live revision prod-20261209015919." },
+    { id: 21, project: "mothership", status: "failed", stages: { build: "pass", test: "fail", deploy: "queued" }, when: "Dec 8, 8:48 PM", note: "Lint failed: react-hooks/set-state-in-effect in AskBox.tsx." },
+    { id: 19, project: "mothership", status: "success", stages: { build: "pass", test: "pass", deploy: "pass" }, when: "Dec 8, 7:39 PM", note: "Live revision prod-20261208235025." },
+    { id: 48080901864, project: "lichii", status: "failed", stages: { build: "fail", test: "queued", deploy: "queued" }, when: "Dec 8, 9:23 AM", note: "macOS arm64 job never picked up a runner; publish skipped." }
+  ];
+}
+let runLog = store.get(LOG_KEY, null);
+if (!runLog) {
+  runLog = [
+    "09:01:19  run #22  deploy  ✓ live revision prod-20261209015919",
+    "09:01:02  run #22  test    ✓ 376 tests passed",
+    "09:00:41  run #22  build   ✓ image pushed to registry",
+    "08:48:12  run #21  test    ✗ lint: set-state-in-effect (AskBox.tsx:69)",
+    "08:44:03  run #21  build   ✓ image pushed to registry"
+  ];
+}
+let nextRunId = 23;
+let pipelineBusy = false;
+function stageChip(label, state) {
+  const mark = state === "pass" ? "✓ " : state === "fail" ? "✗ " : state === "running" ? "… " : "";
+  return '<div class="stage ' + state + '">' + label + ' · ' + mark + state + '</div>';
+}
+function renderRuns() {
+  $("#run-list").innerHTML = runs.map(r => {
+    const pill = r.status === "success" ? '<span class="pill green">success</span>'
+      : r.status === "failed" ? '<span class="pill red">failed</span>'
+      : '<span class="pill amber">running</span>';
+    return '<div class="run"><div class="run-top"><div class="run-id">#' + esc(r.id) +
+      ' <small>' + esc(r.project) + ' · ' + esc(r.when) + '</small></div>' + pill + '</div>' +
+      '<div class="stages">' + stageChip("Build", r.stages.build) + stageChip("Test", r.stages.test) +
+      stageChip("Deploy", r.stages.deploy) + '</div>' +
+      (r.note ? '<div class="run-note">' + esc(r.note) + '</div>' : "") + '</div>';
+  }).join("");
+  store.set(RUNS_KEY, runs.slice(0, 12));
+}
+function renderLog() {
+  $("#run-log").textContent = runLog.slice(0, 50).join("\n");
+  store.set(LOG_KEY, runLog.slice(0, 50));
+}
+function logLine(text) {
+  runLog.unshift(timeNow() + "  " + text);
+  renderLog();
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+async function runPipeline() {
+  if (pipelineBusy) return;
+  pipelineBusy = true;
+  const btn = $("#run-pipeline-btn");
+  btn.disabled = true;
+  const id = nextRunId++;
+  const run = { id: id, project: "mothership", status: "running",
+    stages: { build: "running", test: "queued", deploy: "queued" },
+    when: "Today, " + timeNow(), note: "Simulated run on this device." };
+  runs.unshift(run);
+  renderRuns();
+  logActivity("Pipeline run #" + id + " started (mothership).", "amber");
+  logLine("run #" + id + "  build   ▶ started");
+  await sleep(1400);
+  run.stages.build = "pass"; run.stages.test = "running"; renderRuns();
+  logLine("run #" + id + "  build   ✓ passed");
+  logLine("run #" + id + "  test    ▶ started");
+  await sleep(1800);
+  run.stages.test = "pass"; run.stages.deploy = "running"; renderRuns();
+  logLine("run #" + id + "  test    ✓ 376 tests passed");
+  logLine("run #" + id + "  deploy  ▶ started");
+  await sleep(1500);
+  run.stages.deploy = "pass"; run.status = "success";
+  run.note = "Simulated deploy — all stages green.";
+  renderRuns();
+  logLine("run #" + id + "  deploy  ✓ live");
+  logActivity("Pipeline run #" + id + " green — all stages passed.", "green");
+  pipelineBusy = false;
+  btn.disabled = false;
+}
+$("#run-pipeline-btn").addEventListener("click", runPipeline);
+$("#clear-runs-btn").addEventListener("click", () => {
+  runs = []; renderRuns();
+  logActivity("Pipeline run history cleared.", "");
+});
+
+/* ================= Adapters (pluggable registry) ================= */
+/*
+ * ADAPTER CONTRACT — every adapter implements:
+ *   { id, name, tagline, fields: [{key,label,type,placeholder}],
+ *     connect(config), disconnect(), status(), demoItems() }
+ * Register a new one with ADAPTERS.register({...}) and it shows up below.
+ * Adapters never make real network calls here — connect() only stores
+ * credentials in localStorage and flips the status. A live implementation
+ * would swap in real API calls inside connect()/sync().
+ */
+const ADAPTERS = {
+  _list: [],
+  register(def) {
+    if (!def || !def.id || typeof def.connect !== "function") return;
+    this._list.push(def);
+  },
+  all() { return this._list; },
+  get(id) { return this._list.find(a => a.id === id); }
+};
+function adapterStoreKey(id) { return "sf-adapter-" + id; }
+function adapterConfig(id) { return store.get(adapterStoreKey(id), null); }
+
+ADAPTERS.register({
+  id: "jira",
+  name: "Jira",
+  tagline: "Issues, sprints and boards from your Atlassian Cloud or Server instance.",
+  fields: [
+    { key: "url", label: "Instance URL", type: "url", placeholder: "https://your-team.atlassian.net" },
+    { key: "email", label: "Account email", type: "email", placeholder: "you@company.com" },
+    { key: "token", label: "API token", type: "password", placeholder: "API token (stored locally only)" },
+    { key: "project", label: "Project key", type: "text", placeholder: "e.g. MOTH" }
+  ],
+  connect(config) { store.set(adapterStoreKey("jira"), config); renderAdapters(); },
+  disconnect() { store.del(adapterStoreKey("jira")); renderAdapters(); },
+  status() { return adapterConfig("jira") ? "connected" : "not-connected"; },
+  demoItems() {
+    return [
+      ["MOTH-142", "Ask box overlaps red button at max height", "In Progress"],
+      ["MOTH-138", "Slashed-0 font on record badges", "Done"],
+      ["GAME-57", "Stack Up BEST score does not persist", "To Do"]
+    ];
+  }
+});
+
+ADAPTERS.register({
+  id: "azure",
+  name: "Azure DevOps",
+  tagline: "Work items, repos and pipelines from your Azure DevOps organization.",
+  fields: [
+    { key: "url", label: "Organization URL", type: "url", placeholder: "https://dev.azure.com/your-org" },
+    { key: "token", label: "Personal access token", type: "password", placeholder: "PAT (stored locally only)" },
+    { key: "project", label: "Project name", type: "text", placeholder: "e.g. Factory" }
+  ],
+  connect(config) { store.set(adapterStoreKey("azure"), config); renderAdapters(); },
+  disconnect() { store.del(adapterStoreKey("azure")); renderAdapters(); },
+  status() { return adapterConfig("azure") ? "connected" : "not-connected"; },
+  demoItems() {
+    return [
+      ["#1184", "Pipeline: deploy run #22 green", "Done"],
+      ["#1181", "Board: Software Factory portal", "In Progress"],
+      ["#1176", "Repo: add branch policy for main", "To Do"]
+    ];
+  }
+});
+
+function renderAdapters() {
+  $("#adapter-list").innerHTML = ADAPTERS.all().map(a => {
+    const cfg = adapterConfig(a.id);
+    const connected = !!cfg;
+    const pill = connected
+      ? '<span class="pill green">Connected · demo mode</span>'
+      : '<span class="pill gray">Not connected</span>';
+    const fields = a.fields.map(f =>
+      '<div><label>' + esc(f.label) + '</label>' +
+      '<input name="' + esc(f.key) + '" type="' + esc(f.type) + '" placeholder="' + esc(f.placeholder) + '"' +
+      ' value="' + esc(cfg && cfg[f.key] ? cfg[f.key] : "") + '" autocomplete="off" /></div>').join("");
+    const demo = '<div class="demo-box"><div class="demo-label">DEMO DATA — ' +
+      (connected ? "CONNECTED, BUT STILL SAMPLE DATA (NO LIVE CALLS YET)" : "CONNECT TO SYNC LIVE") + '</div><ul>' +
+      a.demoItems().map(it => '<li><b>' + esc(it[0]) + '</b> — ' + esc(it[1]) + ' <span>· ' + esc(it[2]) + '</span></li>').join("") +
+      '</ul></div>';
+    return '<div class="adapter"><div class="adapter-top"><div class="adapter-name">' + esc(a.name) + '</div>' + pill + '</div>' +
+      '<div class="adapter-desc">' + esc(a.tagline) + '</div>' +
+      '<form data-adapter="' + esc(a.id) + '">' + fields +
+      '<div class="row"><button class="btn" type="submit">' + (connected ? "Save connection" : "Connect") + '</button>' +
+      (connected ? '<button class="btn danger" type="button" data-disconnect="' + esc(a.id) + '">Disconnect</button>' : "") +
+      '</div></form>' + demo + '</div>';
+  }).join("");
+
+  $$("#adapter-list form").forEach(form => {
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const a = ADAPTERS.get(form.dataset.adapter);
+      const cfg = {};
+      a.fields.forEach(f => { cfg[f.key] = (form.elements[f.key] || {}).value || ""; });
+      if (!cfg.url || !cfg.token) {
+        logActivity(a.name + " connect needs an instance URL and a token.", "red");
+        return;
+      }
+      a.connect(cfg);
+      logActivity(a.name + " adapter connected (demo mode — credentials stored locally only).", "green");
+    });
+  });
+  $$("#adapter-list [data-disconnect]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const a = ADAPTERS.get(btn.dataset.disconnect);
+      a.disconnect();
+      logActivity(a.name + " adapter disconnected.", "amber");
+    });
+  });
+}
+
+/* ================= Init ================= */
+renderProjects();
+renderBoard();
+renderRuns();
+renderLog();
+renderAdapters();
+renderFeed();
+</script>
+</body>
+</html>
