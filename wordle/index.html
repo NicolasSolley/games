@@ -398,6 +398,7 @@ function submitGuess(){
   var g = state.current;
   if (g.length < 5) { shakeRow(state.guesses.length); toast('Not enough letters'); return; }
   if (!GUESS_SET.has(g)) { shakeRow(state.guesses.length); toast('Not in word list'); return; }
+  if (state.guesses.some(function(prev){ return prev.word === g; })) { shakeRow(state.guesses.length); toast('Already guessed'); return; }
   if (hardMode) {
     var err = hardModeError(g);
     if (err) { shakeRow(state.guesses.length); toast(err); return; }
@@ -409,8 +410,8 @@ function submitGuess(){
   var won = res.every(function(x){ return x === 'correct'; });
   if (won) { state.status = 'won'; pendingEnd = 'won'; }
   else if (state.guesses.length >= 6) { state.status = 'lost'; pendingEnd = 'lost'; }
-  render();
   revealRow(row, g, res);
+  render();
   save();
 }
 var WIN_WORDS = ['Genius','Magnificent','Impressive','Splendid','Great','Phew'];
