@@ -144,9 +144,19 @@ function wordsThrough(r,c){
 function colorOf(r,c){
   const k=cellKey(r,c), L=board[k];
   if(L===solGrid[k]) return "green";
-  const letters=new Set();
-  for(const p of wordsThrough(r,c)) for(const cell of p) letters.add(solGrid[cellKey(cell[0],cell[1])]);
-  return letters.has(L) ? "yellow" : "grey";
+  // Wordle-style duplicate counting: a letter is yellow only if some word
+  // through this cell still needs another copy of it. Greens already claim
+  // their copies, so an extra copy of an already-satisfied letter is grey.
+  for(const p of wordsThrough(r,c)){
+    let need=0, have=0;
+    for(const cell of p){
+      const ck=cellKey(cell[0],cell[1]);
+      if(solGrid[ck]===L) need++;
+      if(board[ck]===L&&board[ck]===solGrid[ck]) have++;
+    }
+    if(need>have) return "yellow";
+  }
+  return "grey";
 }
 function greedySolveCount(){
   // Upper bound on swaps to solve: repeatedly fix one wrong cell by swapping
