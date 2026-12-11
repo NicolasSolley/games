@@ -38,9 +38,10 @@
   .tile.grey { background:#55555f; color:#fff; }
   .tile.sel { outline:3px solid #19c2c2; outline-offset:1px; }
   .dot { display:inline-block; width:10px; height:10px; border-radius:3px; vertical-align:-1px; margin:0 2px 0 6px; }
-  .btnrow { display:flex; gap:8px; margin-top:12px; justify-content:center; }
+  .topbar { width:100%; max-width:430px; display:flex; justify-content:space-between; align-items:center; }
   button { background:#3a2170; color:#fff; border:1px solid #5b3a9e; border-radius:999px; padding:9px 18px;
     font-size:14px; font-weight:700; cursor:pointer; }
+  .iconbtn { width:36px; height:36px; padding:0; border-radius:50%; font-size:18px; line-height:1; }
   button:active { transform:scale(.96); }
   .modal-bg { position:fixed; inset:0; background:rgba(8,2,20,.78); display:flex; align-items:center; justify-content:center;
     z-index:50; padding:20px; }
@@ -54,6 +55,10 @@
 </style>
 </head>
 <body>
+<div class="topbar">
+  <button id="howBtn" class="iconbtn" aria-label="How to Play">?</button>
+  <button id="newBtn">New Puzzle</button>
+</div>
 <div class="top">
   <h1>SCRABBLEGRAMS</h1>
   <div class="sub"><span id="dateLine"></span> &nbsp;•&nbsp; <span class="streak">🔥 <span id="streakNum">0</span> day streak</span></div>
@@ -64,10 +69,6 @@
   <div class="card"><div class="num" id="swapNum">0</div><div class="lbl">SWAPS</div></div>
 </div>
 <div class="board-wrap"><div class="grid" id="grid"></div></div>
-<div class="btnrow">
-  <button id="howBtn">How to Play</button>
-  <button id="newBtn">New Puzzle</button>
-</div>
 
 <div class="modal-bg hidden" id="howModal">
   <div class="modal">
