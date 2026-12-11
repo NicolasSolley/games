@@ -95,24 +95,32 @@
 "use strict";
 // 4 board layouts ("maps") on the 7x7 grid. The layout changes every day,
 // so word lengths and positions are never the same two days running.
-// Every word is a common, everyday word. All words read left-to-right
-// (across) or top-to-bottom (down) only - never right-to-left or bottom-to-top.
-// Each layout: shape = letter cells, paths = word paths in order,
-// locked = cells that start locked green (spread so every word has a foothold),
-// solutions = 7 word sets, one word per path, in path order.
+// Every word is a common, everyday word (Oxford 3000). All words read
+// left-to-right (across) or top-to-bottom (down) only - never right-to-left
+// or bottom-to-top.
+// Each layout: shape = letter cells (28), paths = word paths in order,
+// locked = the 12 locked cells in usefulness order (most useful first),
+// solutions = 4 word sets, one word per path, in path order.
+// Difficulty is ROLLED first (Easy 40% / Medium 40% / Hard 20%) and sets
+// how many locked cells the puzzle starts with, like Sudoku givens:
+// Easy 12, Medium 9, Hard 6. The first 6 locked cells cover every word,
+// so even a Hard puzzle gives every word a foothold.
 const LAYOUTS = [
-  {shape:[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,0],[1,2],[1,4],[2,0],[2,2],[2,4],[2,5],[2,6],[3,0],[3,4],[3,6],[4,0],[4,1],[4,2],[4,6],[5,0],[5,6],[6,0],[6,1],[6,2],[6,3]],paths:[[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6]],[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0]],[[0,2],[1,2],[2,2]],[[0,4],[1,4],[2,4],[3,4]],[[2,4],[2,5],[2,6]],[[2,6],[3,6],[4,6],[5,6]],[[4,0],[4,1],[4,2]],[[6,0],[6,1],[6,2],[6,3]]],locked:[[0,0],[0,3],[1,2],[1,4],[2,0],[2,4],[3,6],[4,0],[4,6],[5,0],[6,1],[6,3]],solutions:[["GARDENS","GROWING","RUN","EAST","SUN","NEST","INK","GLOW"],["MORNING","MUFFINS","RED","INTO","TOP","PETS","ICE","STAR"],["SUNSETS","SUNDAYS","NET","EASY","SKY","YARN","ANT","SAND"],["RAINBOW","READING","ICE","BLUE","USE","EGGS","INK","GOLD"],["JOURNEY","JUMPING","USE","NEST","SUN","NICE","ILL","GAME"],["FLOWERS","FISHING","ONE","EAST","SEA","ANTS","INN","GROW"],["PICTURE","PENGUIN","CAT","UPON","OWL","LION","USE","NOSE"]]},
-  {shape:[[0,0],[0,1],[0,2],[0,4],[0,5],[0,6],[1,0],[1,4],[1,6],[2,0],[2,2],[2,3],[2,4],[2,6],[3,2],[3,6],[4,0],[4,1],[4,2],[4,4],[4,5],[4,6],[5,0],[6,0],[6,1],[6,2],[6,3]],paths:[[[0,0],[0,1],[0,2]],[[0,4],[0,5],[0,6]],[[2,2],[2,3],[2,4]],[[4,0],[4,1],[4,2]],[[4,4],[4,5],[4,6]],[[6,0],[6,1],[6,2],[6,3]],[[0,0],[1,0],[2,0]],[[4,0],[5,0],[6,0]],[[2,2],[3,2],[4,2]],[[0,4],[1,4],[2,4]],[[0,6],[1,6],[2,6],[3,6],[4,6]]],locked:[[0,0],[0,2],[0,4],[1,6],[2,0],[2,2],[2,4],[4,0],[4,2],[4,6],[6,0],[6,2]],solutions:[["MOB","PIG","VAT","PAN","FEE","NOON","MAY","PIN","VAN","PET","GRACE"],["DOG","GIN","SAY","CAP","OIL","BOAT","DAD","CAB","SAP","GUY","NOVEL"],["ASK","LAY","RUB","BOW","KID","SAVE","ASH","BUS","ROW","LAB","YIELD"],["TIE","LAB","DAY","HIT","TAR","MOOR","TOT","HIM","DOT","LAY","BUYER"],["ARC","POT","EVE","TAG","SOD","GULF","ASH","TUG","EGG","PIE","TIRED"],["SLY","EEL","PER","MUG","FAR","BUSH","SIT","MOB","PIG","EAR","LATER"],["BAN","LOW","RAW","KEG","HOW","NOTE","BOX","KIN","RAG","LAW","WIDOW"]]},
-  {shape:[[0,0],[0,1],[0,2],[0,3],[0,4],[1,0],[1,4],[2,0],[2,2],[2,3],[2,4],[2,5],[2,6],[3,0],[3,2],[3,6],[4,1],[4,2],[4,3],[4,4],[4,6],[5,1],[5,4],[5,5],[5,6],[6,1],[6,2],[6,3],[6,4]],paths:[[[0,0],[0,1],[0,2],[0,3],[0,4]],[[2,2],[2,3],[2,4],[2,5],[2,6]],[[4,1],[4,2],[4,3],[4,4]],[[5,4],[5,5],[5,6]],[[6,1],[6,2],[6,3],[6,4]],[[0,0],[1,0],[2,0],[3,0]],[[4,1],[5,1],[6,1]],[[2,2],[3,2],[4,2]],[[0,4],[1,4],[2,4]],[[4,4],[5,4],[6,4]],[[2,6],[3,6],[4,6],[5,6]]],locked:[[0,0],[0,2],[0,4],[2,2],[2,4],[2,6],[3,0],[4,1],[4,4],[5,6],[6,1],[6,4]],solutions:[["MARRY","CHARM","BYTE","AND","NEAT","MOOR","BIN","COY","YEA","EAT","MOLD"],["EXACT","CROSS","CRAB","EGG","TYPE","EVER","CAT","CAR","TOO","BEE","SONG"],["THIEF","YIELD","AUTO","DIE","DEAD","THIS","AND","YOU","FOE","ODD","DIVE"],["CRUMB","ANGEL","SODA","SIP","DUCK","CORE","SOD","AGO","BUG","ASK","LEAP"],["CHAOS","GRASP","ONCE","VOW","RACE","COAL","OAR","GIN","SEA","EVE","PLOW"],["EQUIP","SMALL","MINI","LOG","BALL","ENDS","MOB","SKI","PEA","ILL","LUNG"],["SHINE","SMASH","MINI","TOO","PLUS","SAND","MOP","SKI","ERA","ITS","HERO"]]},
-  {shape:[[0,0],[0,1],[0,2],[1,1],[1,3],[1,4],[1,5],[2,1],[2,5],[3,0],[3,1],[3,2],[3,4],[3,5],[3,6],[4,4],[4,5],[4,6],[5,2],[5,3],[5,4],[5,5],[5,6],[6,4],[6,6]],paths:[[[0,0],[0,1],[0,2]],[[1,3],[1,4],[1,5]],[[3,0],[3,1],[3,2]],[[3,4],[3,5],[3,6]],[[4,4],[4,5],[4,6]],[[5,2],[5,3],[5,4],[5,5],[5,6]],[[0,1],[1,1],[2,1],[3,1]],[[3,4],[4,4],[5,4],[6,4]],[[1,5],[2,5],[3,5],[4,5],[5,5]],[[3,6],[4,6],[5,6],[6,6]]],locked:[[0,1],[1,3],[1,5],[2,1],[3,0],[3,2],[3,6],[4,4],[5,2],[5,5],[6,6]],solutions:[["SAY","PUT","EYE","CAR","ICE","HOTEL","AWAY","CITY","TRACE","RELY"],["PAW","CAN","ODD","LIT","USE","OWNER","ACID","LUNG","NOISE","TERM"],["ACT","GAS","WHO","TOT","ONE","RULER","CASH","TOLD","SHONE","TERM"],["POD","SAD","EYE","MET","EAR","COMMA","ONLY","MEMO","DREAM","TRAP"],["DAY","GAG","EYE","SIP","PEA","DRIFT","AWAY","SPIN","GRIEF","PATH"],["SHY","ELK","ADD","TOO","OWN","FRONT","HEAD","TOOL","KNOWN","ONTO"],["ASK","CAT","ODD","HIS","INN","CARGO","SEED","HIRE","THING","SNOW"]]}
+  {shape:[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,0],[1,2],[1,4],[2,0],[2,2],[2,4],[2,5],[2,6],[3,0],[3,2],[3,4],[3,6],[4,0],[4,1],[4,2],[4,6],[5,0],[6,0],[6,1],[6,2],[6,3]],paths:[[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6]],[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0]],[[0,2],[1,2],[2,2],[3,2]],[[0,4],[1,4],[2,4],[3,4]],[[2,4],[2,5],[2,6]],[[2,6],[3,6],[4,6]],[[4,0],[4,1],[4,2]],[[6,0],[6,1],[6,2],[6,3]]],locked:[[0,0],[2,4],[4,0],[1,2],[6,1],[3,6],[0,3],[2,0],[5,0],[1,4],[6,3],[4,6]],solutions:[["BROTHER","BILLION","OPEN","HIDE","DIG","GAP","ITS","NEAT"],["AVERAGE","ASHAMED","EXAM","ALSO","SIR","RED","MAP","DUST"],["ABILITY","ATHLETE","IDEA","INCH","CAT","TRY","EGG","ELSE"],["CHAPTER","CLEARLY","ABLE","TINY","NEW","WHY","RUB","YARD"]]},
+  {shape:[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,2],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,5],[4,0],[4,1],[4,2],[4,4],[4,5],[5,4],[6,4],[6,5],[6,6]],paths:[[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5]],[[2,2],[2,3],[2,4],[2,5]],[[4,0],[4,1],[4,2]],[[6,4],[6,5],[6,6]],[[0,0],[1,0],[2,0],[3,0],[4,0]],[[0,2],[1,2],[2,2],[3,2]],[[0,5],[1,5],[2,5],[3,5],[4,5]],[[2,1],[3,1],[4,1]],[[4,4],[5,4],[6,4]]],locked:[[0,0],[2,2],[4,1],[0,5],[5,4],[6,5],[4,0],[0,3],[3,0],[3,5],[1,2],[2,4]],solutions:[["ACCEPT","SLIP","RUN","AGE","AFTER","CASE","TOPIC","YOU","SEA"],["ACTION","DEAR","EAT","BEE","ARISE","TIDY","NORTH","VIA","JOB"],["ACTUAL","USER","RAW","FAN","ACTOR","TOUR","LORRY","TEA","OFF"],["ANNUAL","MANY","EYE","BAR","ALONE","NAME","LAYER","BUY","LAB"]]},
+  {shape:[[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,1],[1,4],[1,6],[2,1],[2,4],[2,6],[3,0],[3,1],[3,2],[3,3],[3,4],[3,6],[4,0],[4,2],[4,4],[5,0],[5,2],[5,3],[5,4],[6,4],[6,5],[6,6]],paths:[[[0,1],[0,2],[0,3],[0,4],[0,5],[0,6]],[[3,0],[3,1],[3,2],[3,3],[3,4]],[[5,2],[5,3],[5,4]],[[6,4],[6,5],[6,6]],[[0,1],[1,1],[2,1],[3,1]],[[0,4],[1,4],[2,4],[3,4],[4,4],[5,4]],[[3,0],[4,0],[5,0]],[[0,6],[1,6],[2,6],[3,6]],[[3,2],[4,2],[5,2]]],locked:[[0,1],[3,4],[5,2],[3,0],[2,6],[6,5],[5,4],[3,2],[0,5],[1,4],[4,4],[1,1]],solutions:[["BELIEF","NERVE","NUT","CAR","BONE","INVENT","NOR","FUEL","RUN"],["ACCUSE","ADULT","END","BAR","AGED","UNITED","AGE","EURO","USE"],["ANIMAL","EARTH","WAR","BEG","AREA","MOTHER","EGG","LADY","RAW"],["AGENDA","BOARD","TIE","EYE","ALSO","NEEDLE","BAN","ARMY","ACT"]]},
+  {shape:[[0,0],[0,1],[0,2],[0,3],[1,0],[1,3],[2,0],[2,3],[2,4],[2,5],[2,6],[3,0],[3,3],[3,6],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[4,6],[5,2],[5,5],[5,6],[6,2],[6,3],[6,4],[6,5]],paths:[[[0,0],[0,1],[0,2],[0,3]],[[2,3],[2,4],[2,5],[2,6]],[[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[4,6]],[[6,2],[6,3],[6,4],[6,5]],[[0,0],[1,0],[2,0],[3,0],[4,0]],[[0,3],[1,3],[2,3],[3,3],[4,3]],[[2,6],[3,6],[4,6],[5,6]],[[4,2],[5,2],[6,2]],[[4,5],[5,5],[6,5]]],locked:[[4,3],[0,0],[2,6],[6,2],[5,5],[4,6],[0,3],[2,3],[4,1],[1,3],[3,0],[6,4]],solutions:[["MASS","ABLE","CAMPING","DEAR","MUSIC","STAMP","EDGE","MUD","NOR"],["BEEF","OPEN","CARTOON","BORN","BASIC","FLOAT","NINE","RUB","OWN"],["TEAM","DIET","CAPABLE","BABY","TOPIC","MEDIA","THEM","PUB","LAY"],["COST","EVEN","BEDROOM","DATE","CLIMB","THEIR","NAME","DAD","ONE"]]}
 ];
-let SHAPE, WORD_PATHS, LOCKED; // current layout, selected by selectLayout()
-let layoutIdx = 0, solIdx = 0;
-function selectLayout(li){
-  SHAPE = LAYOUTS[li].shape; WORD_PATHS = LAYOUTS[li].paths; LOCKED = LAYOUTS[li].locked;
+const TIER_LOCKED = { Easy: 12, Medium: 9, Hard: 6 };
+const TIER_BONUS = { Easy: 2, Medium: 3, Hard: 4 };
+let SHAPE, WORD_PATHS, LOCKED; // current layout + tier, set by selectLayout()
+let layoutIdx = 0, solIdx = 0, puzzleIdx = 0;
+function selectLayout(li, tier){
+  SHAPE = LAYOUTS[li].shape; WORD_PATHS = LAYOUTS[li].paths;
+  LOCKED = LAYOUTS[li].locked.slice(0, TIER_LOCKED[tier]);
   layoutIdx = li;
 }
-selectLayout(0);
+selectLayout(0, "Medium");
 let goal = 13, difficulty = "Medium";
 const LS_KEY = "scrabblegrams-v1";
 
@@ -120,6 +128,7 @@ function hashStr(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCod
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 function todayStr(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function dayNum(){ return Math.floor(Date.now()/86400000); }
+function rollTier(rng){ const r=rng(); return r<0.4 ? "Easy" : r<0.8 ? "Medium" : "Hard"; }
 
 let sol=null, solGrid={}, board={}, swaps=0, selected=null, over=false, practice=false;
 
@@ -156,33 +165,33 @@ function greedySolveCount(){
   }
   return n;
 }
-function newPuzzle(seedStr, li, si){
-  selectLayout(li);
-  solIdx=si;
-  sol=LAYOUTS[li].solutions[si]; solGrid=buildSolGrid(sol);
+function newPuzzle(seedStr, pi, tier){
+  puzzleIdx=pi;
+  layoutIdx=Math.floor(pi/4); solIdx=pi%4;
+  difficulty=tier;
+  selectLayout(layoutIdx, tier);
+  sol=LAYOUTS[layoutIdx].solutions[solIdx]; solGrid=buildSolGrid(sol);
   board=Object.assign({},solGrid);
   const locked=new Set(LOCKED.map(c=>cellKey(c[0],c[1])));
   const movable=SHAPE.filter(c=>!locked.has(cellKey(c[0],c[1])));
   const letters=movable.map(c=>solGrid[cellKey(c[0],c[1])]);
-  // Full shuffle, retried until the puzzle needs 8-13 swaps.
-  for(let attempt=0;attempt<60;attempt++){
+  // Full shuffle, retried until the puzzle needs 8-13 swaps. If no attempt
+  // lands in range, keep the closest attempt rather than a broken board.
+  let bestBoard=null, bestDist=1e9;
+  for(let attempt=0;attempt<200;attempt++){
     const rng=mulberry32(hashStr(seedStr+"#"+attempt));
     const shuffled=letters.slice();
     for(let i=shuffled.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); const t=shuffled[i]; shuffled[i]=shuffled[j]; shuffled[j]=t; }
     movable.forEach((c,i)=>{ board[cellKey(c[0],c[1])]=shuffled[i]; });
     const n=greedySolveCount();
-    if(n>=8&&n<=13) break;
+    if(n>=8&&n<=13){ bestBoard=null; break; }
+    const dist=n<8?8-n:n-13;
+    if(dist<bestDist){ bestDist=dist; bestBoard=Object.assign({},board); }
   }
-  // Difficulty comes from the starting board: how many tiles are
-  // already green or yellow (hints) vs grey (not in any word). More
-  // hints = easier. The swap goal scales with it — an easy puzzle
-  // needs fewer swaps, a hard one gets more room.
-  var g=0, y=0;
-  SHAPE.forEach(function(c){ const col=colorOf(c[0],c[1]); if(col==="green") g++; else if(col==="yellow") y++; });
-  var hints=g+y, n=greedySolveCount();
-  if(hints>=18){ difficulty="Easy"; goal=n+2; }
-  else if(hints>=16){ difficulty="Medium"; goal=n+3; }
-  else { difficulty="Hard"; goal=n+4; }
+  if(bestBoard) board=bestBoard;
+  // The swap goal scales with the rolled tier — an easy puzzle needs
+  // fewer swaps, a hard one gets more room.
+  goal=greedySolveCount()+TIER_BONUS[tier];
   swaps=0; selected=null; over=false;
   render();
 }
@@ -249,17 +258,22 @@ function checkWin(){
 }
 let state={streak:0,lastWin:null};
 function save(){
-  try{ localStorage.setItem(LS_KEY,JSON.stringify({date:todayStr(),layoutIdx,solIdx,board,swaps,goal,difficulty,streak:state.streak,lastWin:state.lastWin,practice})); }catch(e){}
+  try{ localStorage.setItem(LS_KEY,JSON.stringify({date:todayStr(),puzzleIdx,layoutIdx,solIdx,tier:difficulty,board,swaps,goal,difficulty,streak:state.streak,lastWin:state.lastWin,practice})); }catch(e){}
 }
 function load(){
   try{
     const raw=localStorage.getItem(LS_KEY);
     if(!raw) return false;
     const s=JSON.parse(raw);
-    if(s.date!==todayStr()||!s.board||s.layoutIdx===undefined||s.solIdx===undefined) return false;
-    if(s.layoutIdx<0||s.layoutIdx>3||s.solIdx<0||s.solIdx>6) return false;
-    selectLayout(s.layoutIdx); solIdx=s.solIdx;
-    board=s.board; swaps=s.swaps||0; goal=s.goal||13; difficulty=s.difficulty||"Medium"; state.streak=s.streak||0; state.lastWin=s.lastWin||null; practice=!!s.practice;
+    // Old saves (no puzzle index or no tier) are from before the tier-roll
+    // redesign — discard them and start the daily puzzle fresh.
+    if(s.date!==todayStr()||!s.board||s.puzzleIdx===undefined||!s.tier) return false;
+    if(s.puzzleIdx<0||s.puzzleIdx>15||(s.tier!=="Easy"&&s.tier!=="Medium"&&s.tier!=="Hard")) return false;
+    puzzleIdx=s.puzzleIdx;
+    layoutIdx=Math.floor(puzzleIdx/4); solIdx=puzzleIdx%4;
+    difficulty=s.tier;
+    selectLayout(layoutIdx, difficulty);
+    board=s.board; swaps=s.swaps||0; goal=s.goal||13; state.streak=s.streak||0; state.lastWin=s.lastWin||null; practice=!!s.practice;
     sol=LAYOUTS[layoutIdx].solutions[solIdx]; solGrid=buildSolGrid(sol);
     selected=null; over=allGreen();
     return true;
@@ -268,11 +282,12 @@ function load(){
 function startDaily(){
   practice=false;
   if(!load()){
-    // 28-day cycle: the layout changes every day (no two consecutive days
-    // share a layout) and the solution advances every 4 days, so all 28
-    // layout x solution pairs appear exactly once per cycle.
-    const li=dayNum()%4, si=Math.floor(dayNum()/4)%7;
-    newPuzzle("daily-"+todayStr(), li, si);
+    // 16-day cycle: one layout x fill pair per day. The tier is rolled
+    // deterministically from the date, so the same day always shows the
+    // same puzzle and the same tier.
+    const pi=dayNum()%16;
+    const tier=rollTier(mulberry32(hashStr("tier-"+todayStr())));
+    newPuzzle("daily-"+todayStr(), pi, tier);
   }
   render();
   if(over) checkWin();
@@ -284,14 +299,16 @@ document.getElementById("gotItBtn").addEventListener("click",()=>{
 document.getElementById("howBtn").addEventListener("click",()=>document.getElementById("howModal").classList.remove("hidden"));
 document.getElementById("newBtn").addEventListener("click",()=>{
   practice=true;
-  const li=Math.floor(Math.random()*4), si=Math.floor(Math.random()*7);
-  newPuzzle("practice-"+Date.now(), li, si); save();
+  const pi=Math.floor(Math.random()*16);
+  const tier=rollTier(Math.random);
+  newPuzzle("practice-"+Date.now(), pi, tier); save();
 });
 document.getElementById("winBtn").addEventListener("click",()=>{
   document.getElementById("winModal").classList.add("hidden");
   practice=true;
-  const li=Math.floor(Math.random()*4), si=Math.floor(Math.random()*7);
-  newPuzzle("practice-"+Date.now(), li, si); save();
+  const pi=Math.floor(Math.random()*16);
+  const tier=rollTier(Math.random);
+  newPuzzle("practice-"+Date.now(), pi, tier); save();
 });
 (function init(){
   const d=new Date();
@@ -300,6 +317,7 @@ document.getElementById("winBtn").addEventListener("click",()=>{
   let seen=false; try{ seen=!!localStorage.getItem("scrabblegrams-seen"); }catch(e){}
   if(!seen) document.getElementById("howModal").classList.remove("hidden");
 })();
+
 </script>
 </body>
 </html>
