@@ -15,6 +15,11 @@
   h1 { font-size:26px; letter-spacing:3px; font-weight:800; margin:2px 0 0; }
   .sub { font-size:12px; color:#b9a8d9; margin:2px 0 8px; }
   .streak { font-size:14px; font-weight:700; color:#ffb020; }
+  .diff { font-size:14px; color:#b9a8d9; margin:0 0 2px; }
+  .diff b { font-weight:800; }
+  .diff-easy { color:#5fd68f; }
+  .diff-med { color:#f5c542; }
+  .diff-hard { color:#ff5a5a; }
   .panel { width:100%; max-width:430px; display:flex; gap:8px; margin:6px 0 10px; }
   .card { flex:1; background:#241145; border:1px solid #3a2170; border-radius:12px; padding:8px 6px; text-align:center; }
   .card .num { font-size:26px; font-weight:800; line-height:1.1; }
@@ -52,6 +57,7 @@
 <div class="top">
   <h1>SCRABBLEGRAMS</h1>
   <div class="sub"><span id="dateLine"></span> &nbsp;•&nbsp; <span class="streak">🔥 <span id="streakNum">0</span> day streak</span></div>
+  <div class="diff">Difficulty: <b id="diffWord" class="diff-med">Medium</b></div>
 </div>
 <div class="panel">
   <div class="card"><div class="num goalnum" id="goalNum">13</div><div class="lbl">SWAPS GOAL</div></div>
@@ -66,7 +72,7 @@
 <div class="modal-bg hidden" id="howModal">
   <div class="modal">
     <h2>HOW TO PLAY</h2>
-    <p>Swap the tiles to make all words valid. If you finish in <b>13 swaps or less</b>, you win!</p>
+    <p>Swap the tiles to make all words valid. If you finish in <b id="howGoal">13 swaps or less</b>, you win!</p>
     <p><span class="dot" style="background:#5fd68f"></span> A <b>green</b> tile is in a valid word and in the correct position. Green tiles lock in place.</p>
     <p><span class="dot" style="background:#f5c542"></span> A <b>yellow</b> tile is in a valid word, but in the wrong position.</p>
     <p><span class="dot" style="background:#55555f"></span> A <b>grey</b> tile is not in any valid word.</p>
@@ -120,7 +126,7 @@ const WORD_PATHS = [
 const SHAPE = [[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[1,0],[1,2],[1,4],[2,0],[2,2],[2,4],[2,5],[2,6],[3,0],[3,4],[3,6],[4,0],[4,1],[4,2],[4,6],[5,0],[5,6],[6,0],[6,1],[6,2],[6,3]];
 // 12 cells that start locked green (spread so every word has a foothold).
 const LOCKED = [[0,0],[0,3],[1,2],[1,4],[2,0],[2,4],[3,6],[4,0],[4,6],[5,0],[6,1],[6,3]];
-const GOAL = 13;
+let goal = 13, difficulty = "Medium";
 const LS_KEY = "scrabblegrams-v1";
 
 function hashStr(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
@@ -171,15 +177,25 @@ function newPuzzle(seedStr, solIdx){
   const locked=new Set(LOCKED.map(c=>cellKey(c[0],c[1])));
   const movable=SHAPE.filter(c=>!locked.has(cellKey(c[0],c[1])));
   const letters=movable.map(c=>solGrid[cellKey(c[0],c[1])]);
-  // Full shuffle, retried until the puzzle needs 8-13 swaps (fits the 13 goal).
+  // Full shuffle, retried until the puzzle needs 8-13 swaps.
   for(let attempt=0;attempt<60;attempt++){
     const rng=mulberry32(hashStr(seedStr+"#"+attempt));
     const shuffled=letters.slice();
     for(let i=shuffled.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); const t=shuffled[i]; shuffled[i]=shuffled[j]; shuffled[j]=t; }
     movable.forEach((c,i)=>{ board[cellKey(c[0],c[1])]=shuffled[i]; });
     const n=greedySolveCount();
-    if(n>=8&&n<=GOAL) break;
+    if(n>=8&&n<=13) break;
   }
+  // Difficulty comes from the starting board: how many tiles are
+  // already green or yellow (hints) vs grey (not in any word). More
+  // hints = easier. The swap goal scales with it — an easy puzzle
+  // needs fewer swaps, a hard one gets more room.
+  var g=0, y=0;
+  SHAPE.forEach(function(c){ const col=colorOf(c[0],c[1]); if(col==="green") g++; else if(col==="yellow") y++; });
+  var hints=g+y, n=greedySolveCount();
+  if(hints>=20){ difficulty="Easy"; goal=n+2; }
+  else if(hints>=18){ difficulty="Medium"; goal=n+3; }
+  else { difficulty="Hard"; goal=n+4; }
   swaps=0; selected=null; over=false;
   render();
 }
@@ -205,6 +221,11 @@ function render(){
     }
   }
   document.getElementById("swapNum").textContent=swaps;
+  document.getElementById("goalNum").textContent=goal;
+  document.getElementById("howGoal").textContent=goal+" swaps or less";
+  const dw=document.getElementById("diffWord");
+  dw.textContent=difficulty;
+  dw.className=difficulty==="Easy"?"diff-easy":difficulty==="Hard"?"diff-hard":"diff-med";
   document.getElementById("streakNum").textContent=state.streak;
 }
 function onTile(r,c){
@@ -223,7 +244,7 @@ function allGreen(){
 function checkWin(){
   if(!allGreen()||over) return;
   over=true;
-  const won=swaps<=GOAL;
+  const won=swaps<=goal;
   if(won && !practice){
     const y=new Date(Date.now()-86400000);
     const yStr=y.getFullYear()+"-"+String(y.getMonth()+1).padStart(2,"0")+"-"+String(y.getDate()).padStart(2,"0");
@@ -234,14 +255,14 @@ function checkWin(){
   const words=Object.values(sol).join(" • ");
   document.getElementById("winTitle").textContent=won?"YOU DID IT!":"SOLVED!";
   document.getElementById("winSwaps").textContent=swaps+(swaps===1?" swap":" swaps");
-  document.getElementById("winSub").textContent=won?("Finished inside the "+GOAL+"-swap goal. Streak: "+state.streak+" day"+(state.streak===1?"":"s")+"."):("Solved in "+swaps+" swaps — over the "+GOAL+"-swap goal, so no streak this time.");
+  document.getElementById("winSub").textContent=won?("Finished inside the "+goal+"-swap goal. Streak: "+state.streak+" day"+(state.streak===1?"":"s")+"."):("Solved in "+swaps+" swaps — over the "+goal+"-swap goal, so no streak this time.");
   document.getElementById("winWords").textContent=words;
   document.getElementById("winModal").classList.remove("hidden");
   document.getElementById("streakNum").textContent=state.streak;
 }
 let state={streak:0,lastWin:null};
 function save(){
-  try{ localStorage.setItem(LS_KEY,JSON.stringify({date:todayStr(),board,swaps,streak:state.streak,lastWin:state.lastWin,practice})); }catch(e){}
+  try{ localStorage.setItem(LS_KEY,JSON.stringify({date:todayStr(),board,swaps,goal,difficulty,streak:state.streak,lastWin:state.lastWin,practice})); }catch(e){}
 }
 function load(){
   try{
@@ -249,7 +270,7 @@ function load(){
     if(!raw) return false;
     const s=JSON.parse(raw);
     if(s.date!==todayStr()||!s.board) return false;
-    board=s.board; swaps=s.swaps||0; state.streak=s.streak||0; state.lastWin=s.lastWin||null; practice=!!s.practice;
+    board=s.board; swaps=s.swaps||0; goal=s.goal||13; difficulty=s.difficulty||"Medium"; state.streak=s.streak||0; state.lastWin=s.lastWin||null; practice=!!s.practice;
     sol=SOLUTIONS[dayNum()%SOLUTIONS.length]; solGrid=buildSolGrid(sol);
     selected=null; over=allGreen();
     return true;
