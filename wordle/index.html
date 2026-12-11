@@ -71,28 +71,31 @@
   .countdown b { font-size:20px; color:#fff; display:block; margin-top:2px; }
   .end-msg { text-align:center; font-size:20px; font-weight:800; margin-bottom:4px; }
   .end-answer { text-align:center; font-size:14px; color:#d7d7d7; margin-bottom:8px; }
-  .setting-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 0; }
-  .setting-title { font-size:16px; font-weight:700; }
-  .setting-desc { font-size:13px; color:#b7b7b7; margin-top:2px; line-height:1.4; }
-  .switch { position:relative; display:inline-block; width:44px; height:24px; flex-shrink:0; }
-  .switch input { opacity:0; width:0; height:0; }
-  .slider { position:absolute; inset:0; background:#565758; border-radius:24px; cursor:pointer; transition:.2s; }
-  .slider:before { content:""; position:absolute; width:20px; height:20px; left:2px; top:2px; background:#fff; border-radius:50%; transition:.2s; }
-  .switch input:checked + .slider { background:#6aaa64; }
-  .switch input:checked + .slider:before { transform:translateX(20px); }
-  .menu-link { display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid #3a3a3c;
-    color:#fff; font-size:16px; font-weight:700; padding:14px 2px; cursor:pointer; text-decoration:none; font-family:inherit; }
+  .text-btn { background:none; border:none; color:#fff; font-size:14px; font-weight:700; cursor:pointer;
+    padding:8px 4px; font-family:inherit; white-space:nowrap; }
+  .cal-sub { font-size:13px; color:#b7b7b7; margin-bottom:12px; }
+  .cal-nav { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .cal-title { font-size:16px; font-weight:700; }
+  .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .cal-dow { text-align:center; font-size:11px; font-weight:700; color:#8a8a8a; padding:4px 0; }
+  .cal-day { position:relative; height:40px; background:#2a2a2c; color:#fff; border:none; border-radius:4px;
+    font-size:14px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .cal-day:disabled { background:transparent; color:#565758; cursor:default; }
+  .cal-day.today { border:1.5px solid #fff; }
+  .cal-day.current { background:#6aaa64; }
+  .cal-day.played::after { content:""; position:absolute; left:50%; bottom:5px; transform:translateX(-50%);
+    width:5px; height:5px; border-radius:50%; background:#c9b458; }
+  .cal-day.current.played::after { background:#fff; }
 </style>
 </head>
 <body>
 <header>
   <div class="header-left">
-    <button class="icon-btn" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <button class="icon-btn" id="helpBtn" aria-label="How to play"><span class="q">?</span></button>
   </div>
   <h1>Wordle</h1>
   <div class="header-right">
-    <button class="icon-btn" id="helpBtn" aria-label="How to play"><span class="q">?</span></button>
-    <button class="icon-btn" id="settingsBtn" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button class="text-btn" id="newPuzzleBtn">New Puzzle</button>
   </div>
 </header>
 <div id="toast"></div>
@@ -121,29 +124,25 @@
   <div class="modal">
     <button class="close" data-close="resultOverlay">&times;</button>
     <div id="endMsg" class="end-msg"></div>
+    <div id="endPuzzle" class="end-answer"></div>
     <div id="endAnswer" class="end-answer"></div>
     <button class="big-btn" id="shareBtn">SHARE</button>
-    <div class="countdown">NEXT WORDLE IN<b id="countdown">00:00:00</b></div>
+    <div class="countdown" id="countdownWrap">NEXT WORDLE IN<b id="countdown">00:00:00</b></div>
+    <button class="big-btn" id="backTodayBtn" style="display:none">BACK TO TODAY</button>
   </div>
 </div>
 
-<div class="overlay" id="settingsOverlay">
+<div class="overlay" id="archiveOverlay">
   <div class="modal">
-    <button class="close" data-close="settingsOverlay">&times;</button>
-    <h2>Settings</h2>
-    <div class="setting-row">
-      <div><div class="setting-title">Hard Mode</div><div class="setting-desc">Any revealed hints must be used in subsequent guesses</div></div>
-      <label class="switch"><input type="checkbox" id="hardToggle"><span class="slider"></span></label>
+    <button class="close" data-close="archiveOverlay">&times;</button>
+    <h2>Play a Past Puzzle</h2>
+    <p class="cal-sub">Pick any day from June 19, 2021 to today. Future puzzles are locked.</p>
+    <div class="cal-nav">
+      <button class="icon-btn" id="calPrev" aria-label="Previous month">&#8249;</button>
+      <div id="calTitle" class="cal-title"></div>
+      <button class="icon-btn" id="calNext" aria-label="Next month">&#8250;</button>
     </div>
-  </div>
-</div>
-
-<div class="overlay" id="menuOverlay">
-  <div class="modal">
-    <button class="close" data-close="menuOverlay">&times;</button>
-    <h2>Wordle</h2>
-    <a class="menu-link" href="../">More Games</a>
-    <button class="menu-link" id="menuHowBtn">How to Play</button>
+    <div class="cal-grid" id="calGrid"></div>
   </div>
 </div>
 
@@ -181,9 +180,10 @@ function scoreGuess(guess, answer){
 /* ---- state ---- */
 var STORE_KEY = 'wordle-v1';
 var today = dayIndex();
-var answer = answerFor(today);
-var state = { day: today, guesses: [], status: 'playing', current: '' };
-var hardMode = false;
+var viewDay = today; /* day index of the puzzle currently on screen */
+var answer = answerFor(viewDay);
+var state = { day: viewDay, guesses: [], status: 'playing', current: '' };
+var days = {}; /* dayIndex -> { guesses, status } — one saved board per date */
 var revealing = false;
 var revealRowIdx = -1;
 var revealCount = 0;
@@ -196,17 +196,44 @@ function load(){
     var raw = localStorage.getItem(STORE_KEY);
     if (!raw) return;
     var s = JSON.parse(raw);
-    if (s.hard) hardMode = true;
-    if (s.day === today && Array.isArray(s.guesses)) {
-      state.guesses = s.guesses;
-      state.status = s.status || 'playing';
+    if (s.days && typeof s.days === 'object') {
+      days = s.days;
+    } else if (s.day !== undefined && Array.isArray(s.guesses)) {
+      /* legacy single-day save: migrate it into the per-date map */
+      days[s.day] = { guesses: s.guesses, status: s.status || 'playing' };
     }
+    /* legacy `hard` field is ignored — that feature was removed */
   } catch (e) {}
 }
 function save(){
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ day: today, guesses: state.guesses, status: state.status, hard: hardMode }));
+    days[viewDay] = { guesses: state.guesses, status: state.status };
+    localStorage.setItem(STORE_KEY, JSON.stringify({ days: days }));
   } catch (e) {}
+}
+/* date for a day index (local calendar math, DST-safe) */
+function dateFromIndex(idx){
+  return new Date(2021, 5, 19 + idx);
+}
+function fmtDate(idx){
+  return dateFromIndex(idx).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+/* switch the board to another date's puzzle. Returns false for future dates. */
+function loadDay(day){
+  if (day < 0 || day > today || revealing) return false;
+  viewDay = day;
+  answer = answerFor(viewDay);
+  var saved = days[viewDay];
+  state = { day: viewDay, guesses: saved ? saved.guesses.slice() : [], status: saved ? (saved.status || 'playing') : 'playing', current: '' };
+  revealRowIdx = -1;
+  revealCount = 0;
+  pendingEnd = null;
+  if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+  resetKeyboard();
+  restoreKeyboard();
+  render();
+  if (state.status !== 'playing') setTimeout(function(){ openResult(); }, 600);
+  return true;
 }
 
 /* ---- dom ---- */
@@ -302,6 +329,13 @@ function updateKeyboard(word, res){
 function restoreKeyboard(){
   state.guesses.forEach(function(g){ updateKeyboard(g.word, g.result); });
 }
+function resetKeyboard(){
+  for (var ch in keyEls) {
+    var k = keyEls[ch];
+    k.classList.remove('correct','present','absent');
+    k.removeAttribute('data-state');
+  }
+}
 
 function toast(msg){
   toastEl.textContent = msg;
@@ -374,35 +408,12 @@ function backspace(){
   state.current = state.current.slice(0, -1);
   render();
 }
-/* Hard Mode (NYT): revealed greens must stay in place, revealed yellows
-   must appear somewhere in the next guess. Returns an error string or null. */
-function hardModeError(g){
-  var greens = {}, yellows = {};
-  state.guesses.forEach(function(prev){
-    for (var i = 0; i < 5; i++) {
-      if (prev.result[i] === 'correct') greens[i] = prev.word[i];
-      else if (prev.result[i] === 'present') yellows[prev.word[i]] = true;
-    }
-  });
-  var ord = ['1st','2nd','3rd','4th','5th'];
-  for (var i = 0; i < 5; i++) {
-    if (greens[i] && g[i] !== greens[i]) return ord[i] + ' letter must be ' + greens[i].toUpperCase();
-  }
-  for (var ch in yellows) {
-    if (g.indexOf(ch) === -1) return 'Guess must contain ' + ch.toUpperCase();
-  }
-  return null;
-}
 function submitGuess(){
   if (state.status !== 'playing' || revealing) return;
   var g = state.current;
   if (g.length < 5) { shakeRow(state.guesses.length); toast('Not enough letters'); return; }
   if (!GUESS_SET.has(g)) { shakeRow(state.guesses.length); toast('Not in word list'); return; }
   if (state.guesses.some(function(prev){ return prev.word === g; })) { shakeRow(state.guesses.length); toast('Already guessed'); return; }
-  if (hardMode) {
-    var err = hardModeError(g);
-    if (err) { shakeRow(state.guesses.length); toast(err); return; }
-  }
   var res = scoreGuess(g, answer);
   var row = state.guesses.length;
   state.guesses.push({ word: g, result: res });
@@ -419,7 +430,9 @@ var WIN_WORDS = ['Genius','Magnificent','Impressive','Splendid','Great','Phew'];
 /* ---- share ---- */
 function shareText(){
   var s = state.status === 'won' ? String(state.guesses.length) : 'X';
-  var out = 'Wordle #' + today + ' ' + s + '/6\n\n';
+  var out = 'Wordle #' + viewDay + ' ' + s + '/6\n';
+  if (viewDay !== today) out += fmtDate(viewDay) + '\n';
+  out += '\n';
   state.guesses.forEach(function(g){
     out += g.result.map(function(r){ return r === 'correct' ? '\uD83D\uDFE9' : r === 'present' ? '\uD83D\uDFE8' : '\u2B1B'; }).join('') + '\n';
   });
@@ -454,6 +467,72 @@ function nextWordIn(){
   return h + ':' + m + ':' + ss;
 }
 
+/* ---- archive date picker ---- */
+var calYear = 0, calMonth = 0; /* month currently shown in the picker */
+var CAL_DOW = ['S','M','T','W','T','F','S'];
+var CAL_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function renderCalendar(){
+  var grid = document.getElementById('calGrid');
+  var title = document.getElementById('calTitle');
+  var prev = document.getElementById('calPrev');
+  var next = document.getElementById('calNext');
+  if (!grid) return;
+  title.textContent = CAL_MONTHS[calMonth] + ' ' + calYear;
+  /* prev disabled at Jun 2021, next disabled at the current month */
+  var now = new Date();
+  if (prev) prev.disabled = (calYear === 2021 && calMonth === 5);
+  if (next) next.disabled = (calYear === now.getFullYear() && calMonth === now.getMonth());
+  grid.innerHTML = '';
+  CAL_DOW.forEach(function(d){
+    var h = document.createElement('div');
+    h.className = 'cal-dow';
+    h.textContent = d;
+    grid.appendChild(h);
+  });
+  var first = new Date(calYear, calMonth, 1);
+  var daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  for (var i = 0; i < first.getDay(); i++) grid.appendChild(document.createElement('div'));
+  for (var d = 1; d <= daysInMonth; d++) {
+    (function(d){
+      var date = new Date(calYear, calMonth, d);
+      var idx = dayIndex(date);
+      var btn = document.createElement('button');
+      btn.className = 'cal-day';
+      btn.textContent = d;
+      var isToday = idx === today;
+      var playable = idx >= 0 && idx <= today;
+      if (!playable) btn.disabled = true;
+      if (isToday) btn.classList.add('today');
+      if (idx === viewDay) btn.classList.add('current');
+      if (days[idx] && days[idx].guesses && days[idx].guesses.length > 0) btn.classList.add('played');
+      if (playable) btn.addEventListener('click', function(){
+        closeOverlay('archiveOverlay');
+        loadDay(idx);
+      });
+      grid.appendChild(btn);
+    })(d);
+  }
+}
+function calNav(delta){
+  var m = calMonth + delta;
+  var y = calYear;
+  while (m < 0) { m += 12; y--; }
+  while (m > 11) { m -= 12; y++; }
+  /* clamp to Jun 2021 .. current month */
+  var now = new Date();
+  if (y < 2021 || (y === 2021 && m < 5)) { y = 2021; m = 5; }
+  if (y > now.getFullYear() || (y === now.getFullYear() && m > now.getMonth())) { y = now.getFullYear(); m = now.getMonth(); }
+  calYear = y; calMonth = m;
+  renderCalendar();
+}
+function openArchive(){
+  var d = dateFromIndex(viewDay);
+  calYear = d.getFullYear();
+  calMonth = d.getMonth();
+  renderCalendar();
+  openOverlay('archiveOverlay');
+}
+
 /* ---- modals ---- */
 function openOverlay(id){
   var el = document.getElementById(id);
@@ -466,6 +545,7 @@ function closeOverlay(id){
 }
 function openResult(){
   var em = document.getElementById('endMsg');
+  var ep = document.getElementById('endPuzzle');
   var ea = document.getElementById('endAnswer');
   if (state.status === 'won') {
     em.textContent = WIN_WORDS[state.guesses.length - 1] || 'Great';
@@ -474,26 +554,33 @@ function openResult(){
     em.textContent = 'The word was';
     ea.textContent = answer.toUpperCase();
   }
-  var cd = document.getElementById('countdown');
-  if (cd) {
-    cd.textContent = nextWordIn();
-    if (countdownTimer) clearInterval(countdownTimer);
-    countdownTimer = setInterval(function(){ cd.textContent = nextWordIn(); }, 1000);
+  if (ep) ep.textContent = 'Wordle #' + viewDay + ' — ' + fmtDate(viewDay);
+  var cdWrap = document.getElementById('countdownWrap');
+  var backBtn = document.getElementById('backTodayBtn');
+  if (viewDay === today) {
+    if (cdWrap) cdWrap.style.display = '';
+    if (backBtn) backBtn.style.display = 'none';
+    var cd = document.getElementById('countdown');
+    if (cd) {
+      cd.textContent = nextWordIn();
+      if (countdownTimer) clearInterval(countdownTimer);
+      countdownTimer = setInterval(function(){ cd.textContent = nextWordIn(); }, 1000);
+    }
+  } else {
+    if (cdWrap) cdWrap.style.display = 'none';
+    if (backBtn) backBtn.style.display = '';
+    if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
   }
   openOverlay('resultOverlay');
 }
 
 /* ---- wire up ---- */
 document.getElementById('helpBtn').addEventListener('click', function(){ openOverlay('helpOverlay'); });
-document.getElementById('settingsBtn').addEventListener('click', function(){ openOverlay('settingsOverlay'); });
-document.getElementById('menuBtn').addEventListener('click', function(){ openOverlay('menuOverlay'); });
+document.getElementById('newPuzzleBtn').addEventListener('click', openArchive);
 document.getElementById('shareBtn').addEventListener('click', share);
-document.getElementById('menuHowBtn').addEventListener('click', function(){ closeOverlay('menuOverlay'); openOverlay('helpOverlay'); });
-var hardToggle = document.getElementById('hardToggle');
-if (hardToggle) {
-  hardToggle.checked = hardMode;
-  hardToggle.addEventListener('change', function(){ hardMode = !!hardToggle.checked; save(); });
-}
+document.getElementById('backTodayBtn').addEventListener('click', function(){ closeOverlay('resultOverlay'); loadDay(today); });
+document.getElementById('calPrev').addEventListener('click', function(){ calNav(-1); });
+document.getElementById('calNext').addEventListener('click', function(){ calNav(1); });
 Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function(btn){
   btn.addEventListener('click', function(){ closeOverlay(btn.getAttribute('data-close')); });
 });
@@ -501,8 +588,7 @@ document.addEventListener('keydown', function(e){
   if (document.querySelector('.overlay.open')) {
     if (e.key === 'Escape') {
       closeOverlay('helpOverlay');
-      closeOverlay('settingsOverlay');
-      closeOverlay('menuOverlay');
+      closeOverlay('archiveOverlay');
       closeOverlay('resultOverlay');
     }
     return;
@@ -517,18 +603,19 @@ document.addEventListener('keydown', function(e){
 load();
 buildBoard();
 buildKeyboard();
-restoreKeyboard();
-render();
-if (state.status !== 'playing') setTimeout(function(){ openResult(); }, 600);
+loadDay(today);
 
 /* debug / test handle (harmless in browser) */
 if (typeof window !== 'undefined') {
   window.__wordle = { dayIndex: dayIndex, answerFor: answerFor, scoreGuess: scoreGuess, shareText: shareText,
     typeLetter: typeLetter, backspace: backspace, submitGuess: submitGuess, nextWordIn: nextWordIn,
-    hardModeError: hardModeError,
+    loadDay: loadDay, openArchive: openArchive, renderCalendar: renderCalendar, calNav: calNav,
+    dateFromIndex: dateFromIndex, fmtDate: fmtDate,
     getState: function(){ return state; },
     getAnswer: function(){ return answer; }, getToday: function(){ return today; },
-    getHardMode: function(){ return hardMode; }, setHardMode: function(v){ hardMode = !!v; save(); },
+    getViewDay: function(){ return viewDay; },
+    getDays: function(){ return days; },
+    getCalMonth: function(){ return { year: calYear, month: calMonth }; },
     isRevealing: function(){ return revealing; },
     tileClass: function(r, c){ return tiles[r][c].className; },
     keyClass: function(ch){ return keyEls[ch] ? keyEls[ch].className : ''; },
