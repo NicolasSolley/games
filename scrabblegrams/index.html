@@ -32,8 +32,6 @@
   .tile.yellow { background:#f5c542; color:#3a2c00; box-shadow:0 3px 0 #a67c00; }
   .tile.grey { background:#55555f; color:#fff; }
   .tile.sel { outline:3px solid #19c2c2; outline-offset:1px; }
-  .hint { width:100%; max-width:430px; text-align:center; font-size:12px; color:#b9a8d9; margin-top:10px; line-height:1.5; }
-  .hint b { color:#fff; }
   .dot { display:inline-block; width:10px; height:10px; border-radius:3px; vertical-align:-1px; margin:0 2px 0 6px; }
   .btnrow { display:flex; gap:8px; margin-top:12px; justify-content:center; }
   button { background:#3a2170; color:#fff; border:1px solid #5b3a9e; border-radius:999px; padding:9px 18px;
@@ -60,11 +58,6 @@
   <div class="card"><div class="num" id="swapNum">0</div><div class="lbl">SWAPS</div></div>
 </div>
 <div class="board-wrap"><div class="grid" id="grid"></div></div>
-<div class="hint">
-  <span class="dot" style="background:#5fd68f"></span><b>Green</b> right word, right spot &nbsp;
-  <span class="dot" style="background:#f5c542"></span><b>Yellow</b> right word, wrong spot &nbsp;
-  <span class="dot" style="background:#55555f"></span><b>Grey</b> not in any word
-</div>
 <div class="btnrow">
   <button id="howBtn">How to Play</button>
   <button id="newBtn">New Puzzle</button>
