@@ -559,7 +559,7 @@ function openResult(){
     em.textContent = 'The word was';
     ea.textContent = answer.toUpperCase();
   }
-  if (ep) ep.textContent = 'Wordle #' + viewDay + ' — ' + fmtDate(viewDay);
+  if (ep) ep.textContent = 'Wordle #' + viewDay + ' — ' + fmtDate(viewDay) + ' · ' + (state.status === 'won' ? state.guesses.length : 'X') + '/6';
   var cdWrap = document.getElementById('countdownWrap');
   var backBtn = document.getElementById('backTodayBtn');
   if (viewDay === today) {
