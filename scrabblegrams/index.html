@@ -193,8 +193,8 @@ function newPuzzle(seedStr, solIdx){
   var g=0, y=0;
   SHAPE.forEach(function(c){ const col=colorOf(c[0],c[1]); if(col==="green") g++; else if(col==="yellow") y++; });
   var hints=g+y, n=greedySolveCount();
-  if(hints>=20){ difficulty="Easy"; goal=n+2; }
-  else if(hints>=18){ difficulty="Medium"; goal=n+3; }
+  if(hints>=21){ difficulty="Easy"; goal=n+2; }
+  else if(hints>=19){ difficulty="Medium"; goal=n+3; }
   else { difficulty="Hard"; goal=n+4; }
   swaps=0; selected=null; over=false;
   render();
