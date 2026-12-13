@@ -1,4 +1,4 @@
-// Shared by the arcade and puzzle pages. No global browser overrides.
+// Shared by the arcade and puzzle pages.
 window.Arcade = (() => {
   const script = document.currentScript;
   const game = script.dataset.game;
@@ -9,7 +9,7 @@ window.Arcade = (() => {
     'the-line-zen': 'Drag anywhere or use the arrow keys. Stay on the pale path. Blue pieces can be pushed. Red ends the run.',
     'stack-up': 'Tap or press Space to drop a floor. Consecutive perfect drops multiply your points and restore width.',
     'stick-it': 'Tap to launch a pin. Watch the orbit for open space. Every fifth level is a boss. You get one second chance per run.',
-    'totem-smash': 'Tap left or right, or use the arrow keys. Avoid the wing on the next block above the base. Keep a rhythm to build a streak.',
+    'totem-smash': 'Tap left or right, or use the arrow keys. Avoid the wing on the next block above the base.',
     'dune': 'Pull down and back, then release. Hold on the way downhill. Release at the bottom to fly off the next crest. Stay ahead of the wave.',
     'sky-tunnel': 'Hold to rise and let go to fall. Fly through the center of a gate for a precision streak. Pick up gold stars along the way.'
   };
@@ -75,6 +75,27 @@ window.Arcade = (() => {
   style.rel='stylesheet';
   style.href=new URL('play.css?v=3',script.src);
   document.head.append(style);
+  // Keep long presses on game surfaces from starting iOS selection or previews.
+  const gestures = document.createElement('style');
+  gestures.textContent = `
+    html, body, body * {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    body canvas { touch-action: none; }
+    input, textarea, [contenteditable="true"] {
+      -webkit-touch-callout: default;
+      -webkit-user-select: text;
+      user-select: text;
+    }`;
+  document.head.append(gestures);
+  for (const type of ['contextmenu','selectstart','dragstart']) {
+    document.addEventListener(type, e => {
+      if (!e.target.closest?.('input,textarea,[contenteditable="true"],a[href]')) e.preventDefault();
+    }, true);
+  }
   const tip = document.createElement('div');
   tip.id='arcadeTip';
   tip.setAttribute('role','status');
@@ -114,20 +135,16 @@ window.Arcade = (() => {
       document.querySelector(game==='wordle'?'.header-left':'.btnrow').append(sound);
     });
   } else {
-    const trigger=document.createElement('button');
-    trigger.id='arcadeMenu';
-    trigger.dataset.game=game;
-    trigger.type='button';
-    trigger.setAttribute('aria-label','Pause and settings');
-    trigger.innerHTML='<svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor"><rect x="3" y="2" width="4" height="14" rx="1.5"/><rect x="11" y="2" width="4" height="14" rx="1.5"/></svg>';
+    // Use the existing corner position for a direct sound toggle.
+    sound.id='arcadeMenu';
+    sound.dataset.game=game;
     const dialog=document.createElement('dialog');
     dialog.id='arcadeDialog';
     dialog.innerHTML='<div><strong></strong><h2>Paused</h2><p></p><footer><button type="button">Resume</button></footer><a href="../">Back to games</a></div>';
     dialog.querySelector('strong').textContent=document.title;
     dialog.querySelector('p').textContent=tips[game];
-    dialog.querySelector('footer').append(sound);
-    document.body.append(trigger,dialog);
-    function toggle(next) {
+    document.body.append(sound,dialog);
+    function toggle(next, manual=false) {
       if (next===paused) return;
       const song=document.querySelector('audio');
       paused=next;
@@ -136,29 +153,30 @@ window.Arcade = (() => {
         resumeSong=!!song && !song.paused;
         if(song) song.pause();
         if(audio) audio.suspend().catch(()=>{});
-        dialog.showModal();
+        if(manual) dialog.showModal();
       } else {
-        dialog.close();
-        trigger.blur();
+        if(dialog.open) dialog.close();
         unlock();
         if(song && resumeSong) song.play().catch(()=>{});
         window.dispatchEvent(new Event('arcaderesume'));
       }
     }
     dialog.oncancel=e=>{e.preventDefault();toggle(false);};
-    trigger.onclick=()=>toggle(true);
     dialog.querySelector('button').onclick=()=>toggle(false);
     // Keep menu inputs out of gameplay handlers, including window-level hotkeys.
     window.addEventListener('keydown',e=>{
       if(e.code==='Escape' || e.code==='KeyP') {
         e.preventDefault();e.stopImmediatePropagation();
-        if(!e.repeat) toggle(!paused);
-      } else if(paused || e.target===trigger) e.stopImmediatePropagation();
+        if(!e.repeat) toggle(!paused,true);
+      } else if(paused || e.target===sound) e.stopImmediatePropagation();
     },true);
-    document.addEventListener('visibilitychange',()=>{
-      if(document.hidden && !paused) toggle(true);
-    });
-    window.addEventListener('pageshow',e=>{ if(e.persisted && paused) toggle(false); });
+    // Only a keyboard pause needs an explicit resume.
+    function syncVisibility() {
+      if (!dialog.open) toggle(document.hidden);
+    }
+    document.addEventListener('visibilitychange',syncVisibility);
+    window.addEventListener('pageshow',syncVisibility);
+    syncVisibility();
   }
   return {context,play,announce,dismiss,get bus(){return mix;},get paused(){return paused;},get muted(){return muted;}};
 })();
