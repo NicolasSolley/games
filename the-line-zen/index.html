@@ -123,7 +123,7 @@
       }
       /* ---------- Start screen: frosted glass over the live game behind it ----------
          Translucent red tint + blur, so the map shows through softly blurred.
-         One START button and nothing else; the tap unlocks audio, same as before. */
+         One START button; the tap unlocks audio, same as before. */
       #titleScreen {
         justify-content: center;
         background: rgba(255, 34, 76, 0.45);
@@ -155,6 +155,21 @@
       @media (prefers-reduced-motion: reduce) {
         #startBtn { animation: none; }
       }
+
+      #titleScreen {
+        flex-direction: column;
+        background: radial-gradient(ellipse at 50% 37%, #b91a50bb,#550d40dc);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      .intro { text-align:center; color:white; font-family:system-ui,sans-serif; }
+      .intro svg { display:block; width:min(45vw,23dvh,190px); margin:auto; }
+      .intro h1 { font-size:clamp(30px, min(11vw,9dvh),64px); font-weight:950;
+        letter-spacing:-.055em; line-height:1; margin:12px 0; text-shadow:0 4px 0 #170e363d; }
+      .intro p { font-size:clamp(14px,3.6vw,18px); font-weight:600; margin:0 0 min(4vh,32px); }
+      #startBtn { margin:0; animation:none; }
+      @media (prefers-reduced-motion:reduce) { #startBtn { animation:none; } }
+
     </style>
   </head>
   <body>
@@ -178,6 +193,14 @@
 
       <!-- Start screen: one centred START button, like the other games -->
       <section class="screen" id="titleScreen">
+        <div class="intro">
+          <svg viewBox="0 0 160 106" aria-hidden="true">
+            <path d="M8 83H48Q79 83 79 53T110 23H152" fill="none" stroke="#ffedd0" stroke-width="39" stroke-linecap="round"/>
+            <path d="M12 83H48Q79 83 79 53" fill="none" stroke="#74baff" stroke-width="5" stroke-dasharray="5 6"/>
+            <circle cx="80" cy="50" r="14" fill="#276bff"/><circle cx="76" cy="45" r="4" fill="#99edff"/></svg>
+          <h1>Blue Dot</h1>
+          <p>Drag to steer. Stay clear of red.</p>
+        </div>
         <button id="startBtn" type="button">START</button>
       </section>
 
@@ -3499,8 +3522,13 @@
         // that killed it.
         if (state !== "dying" || dieTimer > 0.78) {
           ctx.beginPath();
-          ctx.fillStyle = BLUE;
-          ctx.arc(dot.x, dotScreenY(), dot.r, 0, Math.PI * 2);
+          var cyDot = dotScreenY();
+          var bead = ctx.createRadialGradient(dot.x - dot.r*.32, cyDot - dot.r*.4, 0, dot.x, cyDot, dot.r);
+          bead.addColorStop(0, "#c8f8ff");
+          bead.addColorStop(.38, BLUE);
+          bead.addColorStop(1, "#1554cc");
+          ctx.fillStyle = bead;
+          ctx.arc(dot.x, cyDot, dot.r, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -3604,7 +3632,9 @@
       stage.addEventListener("pointerdown", function (e) {
         if (state !== "playing" && state !== "ready") return;
         if (e.target.closest("button")) return;
+        if (dragId !== null || e.button !== 0) return;
         dragId = e.pointerId;
+        stage.setPointerCapture(dragId);
         dragStartX = e.clientX;
         dragDotStart = dot.x;
         dragTarget = dot.x;
@@ -3623,6 +3653,12 @@
       }
       stage.addEventListener("pointerup", endDrag);
       stage.addEventListener("pointercancel", endDrag);
+      stage.addEventListener("lostpointercapture", endDrag);
+      window.addEventListener("blur", function () {
+        dragId = null;
+        holding = false;
+        keyDir = 0;
+      });
 
       window.addEventListener("keydown", function (e) {
         if (e.key === "ArrowLeft") { keyDir = -1; ensureAudio(); }
@@ -3659,9 +3695,13 @@
         // have to keep steering the whole way.
         if (keyDir !== 0) {
           dragTarget = clamp(dot.x + keyDir * 360 * SX * dt, dot.r * 0.4, W - dot.r * 0.4);
+          // Keyboard travel is already scaled by dt. Applying drag easing
+          // again would make steering slower at high refresh rates.
+          dot.x = dragTarget;
           if (dragId === null) dragDotStart = dragTarget;
+        } else {
+          dot.x += (dragTarget - dot.x) * Math.min(1, dt * 26);
         }
-        dot.x += (dragTarget - dot.x) * Math.min(1, dt * 26);
         camY += speed() * dt;
         var ns = Math.floor(camY / (80 * SY));
         if (ns !== score) {

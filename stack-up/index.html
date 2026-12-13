@@ -273,6 +273,21 @@
         .hint { animation: none; }
         .score, .combo, .over, .over-card, .start-overlay { transition: none; }
       }
+
+      #startOverlay {
+        flex-direction: column;
+        background: radial-gradient(ellipse at 50% 37%, #355c91bb,#091835ee);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      .intro { text-align:center; color:white; font-family:system-ui,sans-serif; }
+      .intro svg { display:block; width:min(45vw,23dvh,190px); margin:auto; }
+      .intro h1 { font-size:clamp(30px, min(11vw,9dvh),64px); font-weight:950;
+        letter-spacing:-.055em; line-height:1; margin:12px 0; text-shadow:0 4px 0 #170e363d; }
+      .intro p { font-size:clamp(14px,3.6vw,18px); font-weight:600; margin:0 0 min(4vh,32px); }
+      #startBtn { margin:0; }
+      @media (prefers-reduced-motion:reduce) { #startBtn { animation:none; } }
+
     </style>
   </head>
   <body>
@@ -288,6 +303,31 @@
       <!-- START — one button, nothing else: frosted glass over the live tower behind it.
            The tap dismisses it and unlocks audio, same as before. -->
       <div class="start-overlay" id="startOverlay">
+        <div class="intro">
+          <svg viewBox="0 0 160 106" aria-hidden="true">
+            <g transform="translate(18 70)">
+              <path fill="#b2ffff" d="M0 12 24 0H110L86 12Z"/>
+              <path fill="#37cace" d="M0 12H86V30H0Z"/>
+              <path fill="#108495" d="M86 12 110 0V18L86 30Z"/>
+            </g>
+            <g transform="translate(18 49)">
+              <path fill="#a6cdff" d="M0 12 24 0H110L86 12Z"/>
+              <path fill="#578df2" d="M0 12H86V30H0Z"/>
+              <path fill="#425dbc" d="M86 12 110 0V18L86 30Z"/>
+            </g>
+            <g transform="translate(18 28)">
+              <path fill="#dcc1ff" d="M0 12 24 0H110L86 12Z"/>
+              <path fill="#a375ff" d="M0 12H86V30H0Z"/>
+              <path fill="#6845b0" d="M86 12 110 0V18L86 30Z"/>
+            </g>
+            <g transform="translate(39 2)">
+              <path fill="#ffe89a" d="M0 12 24 0H110L86 12Z"/>
+              <path fill="#ffb245" d="M0 12H86V30H0Z"/>
+              <path fill="#d57b33" d="M86 12 110 0V18L86 30Z"/>
+            </g></svg>
+          <h1>Stack Up</h1>
+          <p>Tap to stack. Line up the edges.</p>
+        </div>
         <button class="start-btn" id="startBtn">Start</button>
       </div>
 
@@ -333,7 +373,15 @@
         var W = 0, H = 0, DPR = 1;
         function resize() {
           DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+          var oldW = W;
           W = wrap.clientWidth;
+          if (oldW && W && W !== oldW && blocks) {
+            // Keep every overlap fraction intact across rotation or fullscreen.
+            var scaleX = W / oldW;
+            blocks.forEach(function (b) { b.x *= scaleX; b.w *= scaleX; });
+            if (cur) { cur.x *= scaleX; cur.w *= scaleX; }
+            growPending *= scaleX;
+          }
           H = wrap.clientHeight;
           canvas.width = Math.round(W * DPR);
           canvas.height = Math.round(H * DPR);
@@ -619,7 +667,10 @@
           ctx.save();
           ctx.globalAlpha = alpha;
           // front
-          ctx.fillStyle = "hsl(" + hue + ", 68%, 54%)";
+          var face = ctx.createLinearGradient(x, top, x + w * .25, bot);
+          face.addColorStop(0, "hsl(" + hue + ", 84%, 67%)");
+          face.addColorStop(1, "hsl(" + (hue + 9) + ", 69%, 49%)");
+          ctx.fillStyle = face;
           ctx.fillRect(x, top, w, bot - top);
           // front shading stripe
           ctx.fillStyle = "hsla(" + hue + ", 68%, 100%, 0.10)";
@@ -670,6 +721,18 @@
           ctx.fillStyle = g;
           ctx.fillRect(0, 0, W, H);
 
+          // Three ranges move more slowly than the tower.
+          for (var layer = 0; layer < 3; layer++) {
+            ctx.beginPath();
+            ctx.moveTo(0, H);
+            for (var px = 0; px <= W + 6; px += 6) {
+              var ridge = Math.sin(px*.013 + layer*4)*24 + Math.cos(px*.034 + layer)*8;
+              ctx.lineTo(px, H*(.68 + layer*.1) + ridge + shift*(layer+1));
+            }
+            ctx.lineTo(W,H);
+            ctx.fillStyle = isDark ? "rgba(5,14,45,.28)" : "rgba(51,123,173,.18)";
+            ctx.fill();
+          }
           // parallax specks
           var band = 1400;
           var off = (camY * 0.55) % band;
@@ -908,6 +971,7 @@
 
         /* ================= Input ================= */
         canvas.addEventListener("pointerdown", function (e) {
+          if (e.button !== 0 || !e.isPrimary) return;
           e.preventDefault();
           drop();
         });
@@ -915,7 +979,9 @@
           if (e.code === "Space" || e.code === "ArrowDown") {
             e.preventDefault();
             if (e.repeat) return;
-            if (state === "menu") begin(); else drop();
+            if (state === "menu") begin();
+            else if (state === "over") reset();
+            else drop();
           } else if (e.code === "KeyR") {
             if (begun) reset();
           }

@@ -31,6 +31,17 @@
         position: absolute; width: 1px; height: 1px; margin: -1px;
         padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
       }
+
+      /* Keep the full vertical course in view on tablets and landscape displays. */
+      #game {
+        max-width: 57.143vh;
+        max-width: 57.143dvh;
+        margin-inline: auto;
+        box-shadow: 0 0 64px #07162466;
+      }
+      @media (min-aspect-ratio: 4/7) {
+        body { background-image: radial-gradient(ellipse at center, #416977, #102236) !important; }
+      }
     </style>
   </head>
   <body>
@@ -60,7 +71,7 @@
       var viewW = 0, viewH = 0, viewScale = 1, viewOX = 0, viewOY = 0, dpr = 1;
       function resize() {
         dpr = Math.min(window.devicePixelRatio || 1, 2);
-        viewW = window.innerWidth; viewH = window.innerHeight;
+        viewW = canvas.clientWidth; viewH = canvas.clientHeight;
         canvas.width = Math.round(viewW * dpr);
         canvas.height = Math.round(viewH * dpr);
         // cover-fit: logical field always fills the screen edge-to-edge
@@ -93,12 +104,12 @@
       var THEMES = [
         { // green hills — the starting map: teal sky, blue mountains,
           // hills banded in shades of green
-          skyTop: '#a9e2d4', skyMid: '#c8ecdc', skyBot: '#f0f8e6',
+          skyTop: '#79cdd2', skyMid: '#c8ecdc', skyBot: '#f0f8e6',
           duneBack: '#a9cdd9', duneMid: '#6ea7bd', duneFront: '#6fce4a',
           trail: '#ffffff', glow: '#ffd94d',
           oceanC: '#5e9bc4', sunC: '#f7e463',
           stripes: ['#8ede55', '#63c74d', '#3da35d', '#2b7a4b', '#1e5c3a'],
-          night: 0, ocean: 0, clouds: 1, stripeA: 0.95, sun: 0, sunY: 96, sunR: 34
+          night: 0, ocean: 0, clouds: 1, stripeA: 0.95, sun: 0.77, sunY: 137, sunR: 24
         },
         { // teal islands — solid deep-green hills over open water
           skyTop: '#b7e3e6', skyMid: '#cfeee9', skyBot: '#f2f8e8',
@@ -567,14 +578,30 @@
         burst(BALL_X - 4, dk.dockTop - 2, 8 + Math.round(pullF * 8), '#d9c49a', 150);
         burst(BALL_X - 4, dk.dockTop - 2, 5, '#b08954', 120);
       }
-      canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); press(e.clientX, e.clientY); });
+      // One gesture owns the action until it ends or is interrupted.
+      var owner = null;
+      function cancelInput(e) {
+        if (e.pointerId != null && owner !== e.pointerId) return;
+        owner = null;
+        if (!S) return;
+        S.holding = S.aimHeld = S.aimDrag = false;
+        S.aimPull = S.creakStep = 0;
+      }
+      canvas.addEventListener('pointerdown', function (e) {
+        if (owner !== null || e.button !== 0) return;
+        e.preventDefault();
+        owner = e.pointerId;
+        canvas.setPointerCapture(owner);
+        press(e.clientX, e.clientY);
+      });
       window.addEventListener('pointermove', function (e) {
-        if (!S || S.state !== 'aim' || !S.aimDrag) return;
+        if (owner !== e.pointerId || !S || S.state !== 'aim' || !S.aimDrag) return;
         var lx = (e.clientX - viewOX) / viewScale;
         var ly = (e.clientY - viewOY) / viewScale;
         var dx = lx - S.aimSX, dy = ly - S.aimSY;
         var len = Math.sqrt(dx * dx + dy * dy);
-        if (len > 8) {
+        if (len <= 8) { S.aimPull = S.creakStep = 0; return; }
+        {
           // Aim: the drag direction sets the angle — pointing the
           // drag up-forward aims the bow there directly, and a
           // slingshot drag (back and down) aims it the opposite way.
@@ -594,14 +621,25 @@
           if (step > S.creakStep) { S.creakStep = step; sndCreak(); }
         }
       });
-      window.addEventListener('pointerup', release);
-      window.addEventListener('pointercancel', release);
-      canvas.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+      window.addEventListener('pointerup', function (e) {
+        if (owner !== e.pointerId) return;
+        owner = null;
+        release();
+      });
+      window.addEventListener('pointercancel', cancelInput);
+      canvas.addEventListener('lostpointercapture', cancelInput);
+      window.addEventListener('blur', cancelInput);
       window.addEventListener('keydown', function (e) {
-        if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
+        if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
+        e.preventDefault();
+        if (e.repeat || owner !== null) return;
+        owner = e.code;
+        press();
       });
       window.addEventListener('keyup', function (e) {
-        if (e.code === 'Space' || e.code === 'ArrowUp') release();
+        if (owner !== e.code) return;
+        owner = null;
+        release();
       });
 
       // ---------- Update ----------
@@ -1473,7 +1511,10 @@
             var cspan = 1600;
             var clx = ((cl.wx - S.camX * cl.f) % cspan + cspan) % cspan - 560;
             var cly = cl.y + Math.sin(t * 0.3 + cl.wx) * 3;
-            ctx.fillStyle = 'rgba(255,255,255,' + (0.6 * cloudA).toFixed(3) + ')';
+            var cloudLight = ctx.createLinearGradient(0,cly-12*cl.s,0,cly+14*cl.s);
+            cloudLight.addColorStop(0, css([255,255,255], .9*cloudA));
+            cloudLight.addColorStop(1, css([202,231,251], .4*cloudA));
+            ctx.fillStyle = cloudLight;
             for (var cp = 0; cp < cl.puffs.length; cp++) {
               var pf = cl.puffs[cp];
               ctx.beginPath();
@@ -1598,6 +1639,18 @@
           }
           ctx.restore();
         }
+
+        // Fine flecks embedded in the turf, anchored to the terrain.
+        ctx.save();
+        for (var patch = Math.floor((S.camX-drawExt)/32); patch*32 < S.camX+VW+drawExt; patch++) {
+          var wx = patch*32 + 9*Math.sin(patch*73);
+          var depth = 12 + 68*(1+Math.cos(patch*59));
+          ctx.fillStyle = patch%3 ? 'rgba(255,255,210,.24)' : 'rgba(0,56,71,.15)';
+          ctx.beginPath();
+          ctx.ellipse(wx-S.camX, groundY(wx)+depth, 3.5, 1.6, Math.atan2(groundY(wx+3)-groundY(wx-3),6), 0, 6.284);
+          ctx.fill();
+        }
+        ctx.restore();
 
         // Landing zones as a soft, subtle wash ON the slope surface
         // itself, Tiny Wings-style: the hills stay green first, with

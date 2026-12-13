@@ -1052,25 +1052,21 @@
   }
 
   // ---------- Input: tap anywhere to shoot ----------
-  var lastTap = 0;
+  // Register a single physical input path even on touch browsers.
   function onTap(e) {
-    if (e) e.preventDefault();
-    var now = performance.now();
-    // 30ms guard only merges the duplicate events one physical tap
-    // produces (pointerdown, touchstart and click for a single tap),
-    // so one tap can never register as two shots.
-    if (now - lastTap < 30) return;
-    lastTap = now;
+    if (e.button != null && e.button !== 0) return;
+    e.preventDefault();
     audio();
     shoot();
   }
-  var lastPointer = 0;
-  canvas.addEventListener('pointerdown', function (e) { lastPointer = performance.now(); onTap(e); });
-  canvas.addEventListener('touchstart', function (e) { lastPointer = performance.now(); onTap(e); }, { passive: false });
-  // Click-only activations (keyboard / assistive tech / synthetic clicks) still shoot,
-  // but a click that follows a real pointer tap is ignored so one tap never fires twice.
+  if (window.PointerEvent) {
+    canvas.addEventListener('pointerdown', onTap);
+  } else {
+    canvas.addEventListener('touchstart', onTap, { passive: false });
+    canvas.addEventListener('mousedown', onTap);
+  }
   canvas.addEventListener('click', function (e) {
-    if (performance.now() - lastPointer > 500) onTap(e);
+    if (e.detail === 0) onTap(e);
   });
   window.addEventListener('keydown', function (e) {
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
@@ -1132,6 +1128,12 @@
     ctx.fillStyle = isBad ? RED : INK;
     ctx.fill();
     ctx.shadowBlur = 0;
+    var bevel = ctx.createLinearGradient(x, y-r, x, y+r);
+    bevel.addColorStop(0, 'rgba(255,255,255,.4)');
+    bevel.addColorStop(.4, 'rgba(255,255,255,0)');
+    bevel.addColorStop(1, 'rgba(0,0,35,.19)');
+    ctx.fillStyle = bevel;
+    ctx.fill();
     if (shape === 'donut') {
       // punched centre in the background colour; the number sits in it
       ctx.beginPath();
@@ -1548,6 +1550,18 @@
     }
 
     drawPattern();
+
+    // Rotating dial marks give a speed cue even before the first pin lands.
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(rotation);
+    ctx.fillStyle = INK;
+    ctx.globalAlpha = .38;
+    for (var tick = 0; tick < 36; tick++) {
+      ctx.fillRect(-1, wheelR+14, 2, tick%3 ? 3 : 8);
+      ctx.rotate(Math.PI/18);
+    }
+    ctx.restore();
 
     {
       // drift tracks: a faint arc under each stuck pin showing the

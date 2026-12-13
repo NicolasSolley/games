@@ -98,7 +98,33 @@
   .cal-day.done::after { content:"\2713"; position:absolute; right:4px; bottom:1px;
     font-size:13px; font-weight:700; color:#538d4e; }
   .cal-day.current.done::after { color:#fff; }
-</style>
+
+  body { background:radial-gradient(ellipse at 50% 40%,#20252d,#101216 78%); overflow-y:auto; }
+  body > * { flex-shrink:0; }
+  #board-wrap { flex:1 0 auto; }
+  .tile {
+    --side: min(62px,13.2vw,clamp(32px,(100dvh - 346px - env(safe-area-inset-top) - env(safe-area-inset-bottom))/6,62px));
+    width:var(--side); height:var(--side); font-size:min(32px, var(--side)*.6);
+    background-color:#16191e; border-color:#41464e; border-radius:6px;
+  }
+  .tile.filled { color:white; border-color:#aebdce; }
+  .tile.next { border-color:#93badf; box-shadow:0 0 12px #90bfff27; }
+  .tile:is(.absent,.present,.correct), .key {
+    background-image:linear-gradient(#ffffff12,transparent);
+    box-shadow:inset 0 1px #ffffff21, inset 0 -3px #0002;
+  }
+  .key { min-width:0; padding:0; height:clamp(38px,8dvh,58px); }
+  .key.wide { font-size:clamp(10px,3vw,12px); }
+  .key:active { transform:translateY(2px); }
+  @media(max-height:540px) and (orientation:landscape) {
+    body { display:grid; grid-template-columns:38% 62%; grid-template-rows:auto auto 1fr; }
+    header, #archiveLabel { grid-column:1/-1; justify-self:center; }
+    #board-wrap { grid-column:1; grid-row:3; }
+    #keyboard, #endActions { grid-column:2; grid-row:3; justify-self:center; }
+    .tile { --side:min(6vw, (100dvh - 125px)/6); }
+  }
+
+    </style>
 </head>
 <body>
 <header>
@@ -240,6 +266,13 @@ function loadDay(day){
   viewDay = day;
   answer = answerFor(viewDay);
   var saved = days[viewDay];
+  if (saved && (!Array.isArray(saved.guesses) || saved.guesses.length > 6 ||
+      saved.guesses.some(function(g){ return !g || !/^[a-z]{5}$/.test(g.word); }))) saved = null;
+  if (saved) {
+    saved.guesses.forEach(function(g){ g.result = scoreGuess(g.word, answer); });
+    saved.status = saved.guesses.some(function(g){ return g.word === answer; }) ?
+      'won' : saved.guesses.length === 6 ? 'lost' : 'playing';
+  }
   state = { day: viewDay, guesses: saved ? saved.guesses.slice() : [], status: saved ? (saved.status || 'playing') : 'playing', current: '' };
   revealRowIdx = -1;
   revealCount = 0;
@@ -336,6 +369,7 @@ function render(){
         else if (letter) cls += ' filled';
       } else if (r === state.guesses.length) {
         letter = state.current[c] || '';
+        if (!revealing && c === state.current.length && state.status === 'playing') cls += ' next';
         if (letter) cls += ' filled';
       }
       t.className = cls;
@@ -441,6 +475,7 @@ function backspace(){
   render();
 }
 function submitGuess(){
+  if (dayIndex() !== today) { checkRollover(); return; }
   if (state.status !== 'playing' || revealing) return;
   var g = state.current;
   if (g.length < 5) { shakeRow(state.guesses.length); toast('Not enough letters'); return; }
@@ -599,9 +634,14 @@ document.addEventListener('keydown', function(e){
     }
     return;
   }
-  if (e.key === 'Enter') submitGuess();
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.key === 'Enter') {
+    if (e.target.closest && e.target.closest('button:not(.key)') && !state.current) return;
+    e.preventDefault();
+    if (!e.repeat) submitGuess();
+  }
   else if (e.key === 'Backspace') backspace();
-  else if (/^[a-zA-Z]$/.test(e.key)) typeLetter(e.key.toLowerCase());
+  else if (!e.repeat && /^[a-zA-Z]$/.test(e.key)) typeLetter(e.key.toLowerCase());
 });
 
 /* midnight rollover: if the local date changed while the tab was open, reload

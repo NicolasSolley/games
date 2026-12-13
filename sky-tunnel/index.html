@@ -40,6 +40,17 @@
         position: absolute; width: 1px; height: 1px; margin: -1px;
         padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
       }
+
+      /* Keep the full vertical course in view on tablets and landscape displays. */
+      #game {
+        max-width: 57.143vh;
+        max-width: 57.143dvh;
+        margin-inline: auto;
+        box-shadow: 0 0 64px #07162466;
+      }
+      @media (min-aspect-ratio: 4/7) {
+        #bg { background-image: radial-gradient(ellipse at center, #416977, #102236) !important; }
+      }
     </style>
   </head>
   <body>
@@ -63,7 +74,7 @@
       var viewW = 0, viewH = 0, viewScale = 1, viewOX = 0, viewOY = 0, dpr = 1;
       function resize() {
         dpr = Math.min(window.devicePixelRatio || 1, 2);
-        viewW = window.innerWidth; viewH = window.innerHeight;
+        viewW = canvas.clientWidth; viewH = canvas.clientHeight;
         canvas.width = Math.round(viewW * dpr);
         canvas.height = Math.round(viewH * dpr);
         // cover-fit: logical field always fills the screen edge-to-edge
@@ -388,15 +399,39 @@
         inputHeld = false;
         if (S) S.holding = false;
       }
-      canvas.addEventListener('pointerdown', function (e) { e.preventDefault(); press(); });
-      window.addEventListener('pointerup', release);
-      window.addEventListener('pointercancel', release);
-      canvas.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+      // One gesture owns the action until it ends or is interrupted.
+      var owner = null;
+      function cancelInput(e) {
+        if (e.pointerId != null && owner !== e.pointerId) return;
+        owner = null;
+        release();
+      }
+      canvas.addEventListener('pointerdown', function (e) {
+        if (owner !== null || e.button !== 0) return;
+        e.preventDefault();
+        owner = e.pointerId;
+        canvas.setPointerCapture(owner);
+        press();
+      });
+      window.addEventListener('pointerup', function (e) {
+        if (owner !== e.pointerId) return;
+        owner = null;
+        release();
+      });
+      window.addEventListener('pointercancel', cancelInput);
+      canvas.addEventListener('lostpointercapture', cancelInput);
+      window.addEventListener('blur', cancelInput);
       window.addEventListener('keydown', function (e) {
-        if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); if (!e.repeat) press(); }
+        if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
+        e.preventDefault();
+        if (e.repeat || owner !== null) return;
+        owner = e.code;
+        press();
       });
       window.addEventListener('keyup', function (e) {
-        if (e.code === 'Space' || e.code === 'ArrowUp') release();
+        if (owner !== e.code) return;
+        owner = null;
+        release();
       });
 
       // ---------- Update ----------
@@ -580,6 +615,20 @@
           sunG.addColorStop(1, 'rgba(255,236,140,0)');
           ctx.fillStyle = sunG;
           ctx.fillRect(sunX - 96, sunY - 96, 192, 192);
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 17, 0, Math.PI*2);
+          ctx.fillStyle = '#fffbd7';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,251,215,.63)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (var ray = 0; ray < 12; ray++) {
+            var a = ray*Math.PI/6 + t*.06;
+            var len = ray%2 ? 31 : 37;
+            ctx.moveTo(sunX+24*Math.cos(a), sunY+24*Math.sin(a));
+            ctx.lineTo(sunX+len*Math.cos(a), sunY+len*Math.sin(a));
+          }
+          ctx.stroke();
         } else {
           var moonX = VW * 0.22, moonY = 190;
           var moonG = ctx.createRadialGradient(moonX, moonY, 4, moonX, moonY, 70);
@@ -833,13 +882,16 @@
         }
 
         // ball — PLAIN WHITE, no glow, no fire, no bright core
-        var BR = BALL_R * 0.92;
+        var BR = BALL_R;
         var core = ctx.createRadialGradient(BALL_X - 2.5, S.ballY - 2.5, 0.5, BALL_X, S.ballY, BR);
         core.addColorStop(0, '#ffffff');
         core.addColorStop(0.75, '#f4fbf7');
         core.addColorStop(1, '#d9ece2');
         ctx.beginPath(); ctx.arc(BALL_X, S.ballY, BR, 0, 6.284);
         ctx.fillStyle = core; ctx.fill();
+        ctx.strokeStyle = 'rgba(14,91,110,.5)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
         ctx.beginPath(); ctx.arc(BALL_X - 3, S.ballY - 3, 2.4, 0, 6.284);
         ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
 

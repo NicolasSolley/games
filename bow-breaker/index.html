@@ -97,7 +97,7 @@
       }
       /* START screen — frosted glass over the live game behind it: translucent
          deep-purple tint + blur, so the string and blocks show through softly
-         blurred. One START button and nothing else; the tap unlocks audio. */
+         blurred. One START button; the tap unlocks audio. */
       #startScreen {
         position: fixed; inset: 0;
         width: 100vw;
@@ -126,6 +126,21 @@
       }
       #startBtn { animation: btnPulse 1.6s ease-in-out infinite; }
       #startBtn:active { animation: none; }
+
+      #startScreen {
+        flex-direction: column;
+        background: radial-gradient(ellipse at 50% 37%, #6536a9b8,#1b0b3be8);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      .intro { text-align:center; color:white; font-family:system-ui,sans-serif; }
+      .intro svg { display:block; width:min(45vw,23dvh,190px); margin:auto; }
+      .intro h1 { font-size:clamp(30px, min(11vw,9dvh),64px); font-weight:950;
+        letter-spacing:-.055em; line-height:1; margin:12px 0; text-shadow:0 4px 0 #170e363d; }
+      .intro p { font-size:clamp(14px,3.6vw,18px); font-weight:600; margin:0 0 min(4vh,32px); }
+      #startBtn { margin:0; animation:none; }
+      @media (prefers-reduced-motion:reduce) { #startBtn { animation:none; } }
+
     </style>
   </head>
   <body>
@@ -141,7 +156,18 @@
     </div>
 
     <div id="startScreen">
-      <button id="startBtn" type="button">Start</button>
+      <div class="intro">
+          <svg viewBox="0 0 160 106" aria-hidden="true">
+            <g fill="#ff727e"><rect x="14" y="15" width="39" height="27" rx="6" transform="rotate(-12 33 28)"/>
+            <rect x="107" y="15" width="39" height="27" rx="6" transform="rotate(12 127 28)"/></g>
+            <path fill="#ffd364" d="M58 9h17l-6 15-10 3zm31-6 14 6-7 18-13-10zM48 48l12-8 4 12zm58-2 6 8-12 1z"/>
+            <path d="M23 63 Q80 114 137 63" stroke="#ffd364" stroke-width="7" fill="none" stroke-linecap="round"/>
+            <path d="M23 63H137" stroke="#fff" stroke-width="2"/>
+            <circle cx="80" cy="41" r="12" fill="white"/></svg>
+          <h1>Bow Breaker</h1>
+          <p>Pull down and release to break the blocks.</p>
+        </div>
+        <button id="startBtn" type="button">Start</button>
     </div>
 
     <script>
@@ -1173,12 +1199,16 @@
         startCreak();
         if (e) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} }
       }
+      var pullId = null;
       canvas.addEventListener("pointerdown", function (e) {
+        if (pullId !== null || e.button !== 0) return;
         e.preventDefault();
         if (AC && AC.resume) AC.resume();
         if (G.state === "over") { startGame(); return; }
         if (G.state !== "play") return;
         if (G.restringT > 0) return; // string is snapped — nothing to grab
+        pullId = e.pointerId;
+        canvas.setPointerCapture(pullId);
         var p = pointerPos(e);
         // The drag has to start in the grab zone: anywhere from
         // 144px above the string line down to the bottom of the
@@ -1191,6 +1221,7 @@
         beginGrab(p, e);
       });
       canvas.addEventListener("pointermove", function (e) {
+        if (e.pointerId !== pullId) return;
         var p = pointerPos(e);
         if (G.pendingGrab && !G.pulling) {
           // Sweep-down catch: the finger started above the zone;
@@ -1259,8 +1290,22 @@
         // and it snaps (see the red grace in update()).
         launchVolley(aim.len, spots, wasCharged);
       }
-      canvas.addEventListener("pointerup", endPull);
-      canvas.addEventListener("pointercancel", function () { G.pulling = false; G.pendingGrab = false; G.chargeT = 0; stopCreak(); stopAura(); });
+      canvas.addEventListener("pointerup", function (e) {
+        if (e.pointerId !== pullId) return;
+        pullId = null;
+        endPull(e);
+      });
+      function cancelPull(e) {
+        if (pullId === null || (e.pointerId != null && e.pointerId !== pullId)) return;
+        pullId = null;
+        G.pulling = G.pendingGrab = false;
+        G.chargeT = 0;
+        stopCreak();
+        stopAura();
+      }
+      canvas.addEventListener("pointercancel", cancelPull);
+      canvas.addEventListener("lostpointercapture", cancelPull);
+      window.addEventListener("blur", cancelPull);
 
       // One release fires the WHOLE volley: every ball resting on the
       // string launches at once in a tight fan, and a fresh set is
@@ -1876,8 +1921,8 @@
         }
         // Face: single-hue vertical gradient
         var grad = ctx.createLinearGradient(x, y, x, y + h);
-        grad.addColorStop(0, shade(b.color, 0.22 + toneShift));
-        grad.addColorStop(0.45, shade(b.color, 0.04 + toneShift));
+        grad.addColorStop(0, shade(b.color, 0.32 + toneShift));
+        grad.addColorStop(0.45, shade(b.color, 0.09 + toneShift));
         grad.addColorStop(1, shade(b.color, -0.16 + toneShift));
         rr(x, y, w, h, 3);
         ctx.fillStyle = grad;
@@ -1895,8 +1940,8 @@
         ctx.stroke();
         var mcx = x + w / 2, mcy = y + h / 2;
         var motif = Math.floor(((b.seed || 0) % (Math.PI * 2)) / (Math.PI / 2)) % 4;
-        ctx.fillStyle = "rgba(196,172,255,.20)";
-        ctx.strokeStyle = "rgba(196,172,255,.18)";
+        ctx.fillStyle = "rgba(196,190,255,.44)";
+        ctx.strokeStyle = "rgba(196,190,255,.42)";
         if (motif === 0) {
           ctx.beginPath();
           ctx.arc(mcx, mcy, 2, 0, Math.PI * 2);
@@ -2415,11 +2460,15 @@
         // flat for a few frames, then springs back to round.
         if (sq) ctx.ellipse(x, y, r * (1 + 0.28 * sq), r * (1 - 0.28 * sq), 0, 0, Math.PI * 2);
         else ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff";
+        var pearl = ctx.createRadialGradient(x-r*.32, y-r*.4, 0, x, y, r);
+        pearl.addColorStop(0, "#fff");
+        pearl.addColorStop(.64, "#e7faff");
+        pearl.addColorStop(1, "#91b5f9");
+        ctx.fillStyle = pearl;
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(x - r * 0.32, y - r * 0.32, r * 0.34, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(37,19,71,.18)";
+        ctx.arc(x - r * 0.32, y - r * 0.32, r * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = "#fff";
         ctx.fill();
         ctx.globalAlpha = 1;
       }
