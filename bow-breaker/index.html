@@ -148,7 +148,14 @@
       #hudBest {color:#a5eeff}
       #hudCenter {background:#081239b8;border-radius:14px;padding:3px 15px;}
 
-</style>
+      /* Keep the falling rows clear of the score and pause controls. */
+      #game { top:calc(56px + env(safe-area-inset-top,0px)); bottom:auto; }
+      body {background:#0d1232;}
+      #hudCenter {flex-direction:row;gap:10px;min-height:40px;padding:0 10px;}
+      #hudBlocks {font-size:24px;}
+      #hudHot {position:absolute;left:calc(100% + 8px);letter-spacing:0;}
+      @media(max-width:440px){#hudHot{left:auto;right:0;top:100%;font-size:9px;}}
+    </style>
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -189,18 +196,9 @@
       function resize() {
         var oldW = W, oldH = H;
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
-        // Full-bleed framing: the playfield IS the whole visible
-        // screen. Measure the visual viewport — the area actually
-        // on screen right now. innerWidth/innerHeight report the
-        // layout viewport, which in phone browsers and webviews can
-        // be smaller than the glass (dynamic toolbars, host chrome),
-        // and sizing the canvas from it left unpainted black bars
-        // around a centred box. The logical layout below still keys
-        // off W/H exactly as before, so gameplay speed and geometry
-        // are unchanged — only the frame now reaches every edge.
         var vv = window.visualViewport;
         W = Math.round(vv ? vv.width : window.innerWidth);
-        H = Math.round(vv ? vv.height : window.innerHeight);
+        H = Math.max(1, Math.round((vv ? vv.height : window.innerHeight) - canvas.offsetTop));
         canvas.width = Math.round(W * dpr);
         canvas.height = Math.round(H * dpr);
         canvas.style.width = W + "px";
@@ -227,7 +225,7 @@
       }
 
       // ---------- Layout helpers ----------
-      function stringY() { return H - Math.max(168, H * 0.28); }
+      function stringY() { return H - Math.min(H * 0.34, Math.max(168, H * 0.28)); }
       function ballR() { return Math.max(8, Math.min(W, H) * 0.021); }
       function maxPull() { return Math.min(H * 0.30, 250); }
 
@@ -653,9 +651,9 @@
       function rand(a, b) { return a + Math.random() * (b - a); }
       function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
-      function rowH() { return Math.max(24, Math.min(36, H * 0.046)); }
+      function rowH() { return Math.max(11, Math.min(36, H * 0.046)); }
       function rowGap() { return 0; }
-      function topY() { return Math.max(82, H * 0.115); }
+      function topY() { return rowH() + Math.max(4, H * 0.015); }
 
       // No lives, no numbers: every block breaks the first time a ball
       // touches it. Every regular block wears the one colour.
@@ -1150,7 +1148,7 @@
       // so it's just grab, pull back, and go. Only touches up in the
       // playfield, well above the string, do nothing.
       var GRAB_ABOVE = 144; // px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
-      function pointerPos(e) { return { x: e.clientX, y: e.clientY }; }
+      function pointerPos(e) { return { x: e.clientX, y: e.clientY - canvas.offsetTop }; }
 
       // Notch position for a finger at (px, py): directly under the
       // finger, pulled down from the string line and clamped to the
@@ -1274,7 +1272,7 @@
       function endPull(e) {
         G.pendingGrab = false;
         if (!G.pulling) return;
-        if (e && e.clientX != null) { G.fingerX = e.clientX; G.fingerY = e.clientY; }
+        if (e && e.clientX != null) { G.fingerX = e.clientX; G.fingerY = e.clientY - canvas.offsetTop; }
         // Snapshot where the resting balls are BEFORE letting go — by
         // release they've snapped into the notch cluster, so the volley
         // launches from the notch itself.
