@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#100d38">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nick's Games">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../arcade/icon-192.png">
+<title>Neon Wake</title>
+<meta name="description" content="Carve through glowing gates, launch off ramps and dodge mines in a sunset speedboat race.">
+<meta property="og:title" content="Neon Wake">
+<meta property="og:image" content="https://nicolassolley.github.io/games/neon-wake/preview.jpg">
+<link rel="stylesheet" href="wake.css?v=1">
+</head>
+<body>
+<canvas aria-label="Neon Wake. Drag sideways or use the arrow keys to steer. Pass through three cyan gates in a row for a shield. Avoid red mines."></canvas>
+<header><div id="best">BEST <b>0</b></div><div id="run" hidden><strong>0</strong><div id="meter"><i></i><i></i><i></i></div><span id="combo"></span></div></header>
+<main>
+  <svg id="logo" viewBox="-18 -6 362 173" role="img" aria-label="Neon Wake">
+    <defs>
+      <linearGradient id="ice" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".42" stop-color="#fff"/><stop offset=".45" stop-color="#84fff9"/><stop offset="1" stop-color="#09caff"/></linearGradient>
+      <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#fff7ab"/><stop offset=".46" stop-color="#ffce42"/><stop offset=".49" stop-color="#ff9634"/><stop offset="1" stop-color="#ff3e71"/></linearGradient>
+      <g id="mark" fill-rule="evenodd" transform="translate(36 4) skewX(-14)">
+        <path fill="url(#ice)" d="M14 69V2H36L60 39V2H80V69H59L34 33V69ZM86 2H148V18H107V27H141V42H107V53H148V69H86ZM166 2H211L222 13V58L211 69H166L155 58V13ZM177 19V52H200V19ZM229 69V2H251L276 39V2H296V69H275L249 33V69Z"/>
+        <path fill="url(#gold)" d="M5 77H29L37 120L51 77H73L81 120L95 77H118L91 150H65L58 111L44 150H17ZM99 150L133 77H162L180 150H156L153 137H128L123 150ZM135 120H150L146 95ZM186 77H209V104L234 77H262L228 112L254 150H226L209 122V150H186ZM261 77H325V95H284V105H318V121H284V132H325V150H261Z"/>
+      </g>
+    </defs>
+    <use href="#mark" y="6" stroke="#301052" stroke-width="9" stroke-linejoin="round"/>
+    <use href="#mark" stroke="#180c45" stroke-width="7" stroke-linejoin="round"/>
+    <use href="#mark"/>
+    <path fill="white" d="M238 3l2 13 13 2-13 2-2 13-2-13-13-2 13-2ZM50 121l2 10 10 2-10 2-2 10-2-10-10-2 10-2Z"/>
+  </svg>
+  <section id="results" hidden><small id="verdict">RUN OVER</small><h1>0</h1><div id="stats"></div></section>
+  <div id="garage"><button id="prev" aria-label="Previous boat">‹</button><span id="paint"></span><button id="next" aria-label="Next boat">›</button></div>
+  <div id="actions"><p id="help">Drag to steer · Dodge red mines</p><button id="start">RACE <span>▶</span></button></div>
+</main>
+<div id="call" role="status"></div>
+<script src="../arcade/play.js?v=9" data-game="neon-wake"></script>
+<script src="wake.js?v=1"></script>
+</body>
+</html>

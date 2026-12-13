@@ -4,6 +4,7 @@ window.Arcade = (() => {
   const game = script.dataset.game;
   const puzzle = game === 'wordle' || game === 'scrabblegrams';
   const tips = {
+    'neon-wake': 'Drag sideways or use the arrow keys. Pass through three gates in a row to charge a shield. Jump the mines on gold ramps. Unlock boats at 5, 15 and 30 gates in one run.',
     'orb-sucker': 'Hold and drag to pull in pearls. Release before a red spike hits the center. Each cleared level restores one heart. Keyboard controls use arrows and Space.',
     'bow-breaker': 'Pull down and aim between blocks for ricochets. Let the string cool between volleys. A chain of six clears some heat.',
     'the-line-zen': 'Drag anywhere or use the arrow keys. Stay on the pale path. Blue pieces can be pushed. Red ends the run.',

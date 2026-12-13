@@ -63,3 +63,17 @@ aside b:after{content:"";display:inline-block;width:14px;height:14px;margin-left
 #install {margin:12px 0 -10px;text-align:center}
 #install summary {color:#aeeaff;font:700 14px/2 system-ui;cursor:pointer}
 #install p {margin:4px auto 12px;max-width:38em;line-height:1.5;color:#dbe2ff}
+
+@media(min-width:980px){#games{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#games .featured{grid-column:span 2;display:grid;grid-template-columns:48% 52%;align-items:center;background:linear-gradient(135deg,#492076,#201649 72%);border-color:#da92ff73}
+#games .featured img{height:100%;object-position:center;object-fit:cover;aspect-ratio:3/4}
+#games .featured div{padding:16px 10% 78px}
+#games .featured div:before{left:10%;top:auto;bottom:15px}
+#games .featured div:after{left:calc(10% + 17px);top:auto;bottom:28px}
+#games .featured h2{font-size:clamp(22px,3vw,42px);font-style:italic;line-height:1.05;margin:6px 0 10px}
+@media(max-width:620px){
+ #games .featured div{padding:10px 10% 57px}
+ #games .featured div:before{bottom:9px}
+ #games .featured div:after{left:calc(10% + 14px);bottom:19px}
+ #games .featured h2{margin:4px 0 6px;font-size:clamp(20px,5.6vw,30px)}
+}
