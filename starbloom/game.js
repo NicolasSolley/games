@@ -309,7 +309,7 @@ function spawn(){
  sound(290,.22,'sine',.05,650)
 }
 function enter(){
- state='battle';elapsed=0;trap=null;nextTrap=5;clearing=0;pointer=null;keys.clear();shots=[];dust=[];labels=[];foes=[];loot=[];walls=[]
+ state='battle';elapsed=0;trap=null;nextTrap=1.7;clearing=0;pointer=null;keys.clear();shots=[];dust=[];labels=[];foes=[];loot=[];walls=[]
  bounds();pending=portal=walking=freeze=flash=0;flashes=[];echoes=[];ramp=0;wave=1;waves=level%4===0?2:level===1?2:3
  p.x=w/2;p.y=lowY-min(114,h*.18);p.charge=0;p.moving=false;p.pulse=0;p.recoil=0
  view=span
@@ -457,7 +457,7 @@ function step(dt){
  const speed=p.speed*(portal?1.34:1)*dt/max(1,len)
  move(p,dx*speed,dy*speed);p.turn=dx<0?-1:1
  p.charge=min(1,p.charge+dt*p.speed/388*(selected===0?1.35:1))
- }else if(!clearing){
+ }else if(!clearing&&!(trap&&trap.age>1.25&&dist(trap,p)<trap.r)){
  if(p.charge>=1)burst()
  if(p.cool<=0)cast()
  }
@@ -469,7 +469,8 @@ function step(dt){
  trap.age+=dt
  if(trap.age>1.25){
  if(dist(trap,p)<trap.r)harm()
- particles(trap.x,trap.y,'#ff683e',19);trap=null
+ if(trap.age-dt<=1.25)particles(trap.x,trap.y,'#ff683e',19)
+ if(trap.age>2.65)trap=null
  }
  }
  for(const e of foes)enemy(e,dt)
@@ -515,7 +516,7 @@ function step(dt){
  clearing+=dt
  if(pending>0){
  pending-=dt
- if(pending<=0){pending=0;clearing=0;wave++;nextTrap=elapsed+4.4;spawn()}
+ if(pending<=0){pending=0;clearing=0;wave++;nextTrap=elapsed+1.7;spawn()}
  }else if(wave===waves){
  portal+=dt
  if(portal>.85&&portal-dt<=.85)save()
@@ -572,8 +573,12 @@ function paint(){
  if(trap){
  dot(trap.x,trap.y,trap.r,'#fc1f435e')
  ring(trap.x,trap.y,trap.r,'#ff394e',3)
- ring(trap.x,trap.y,trap.r*trap.age/1.25,'#ffe5a4',2)
- text('MOVE!',trap.x,trap.y-trap.r-13,14,'#ffdd7b')
+ if(trap.age<1.25)ring(trap.x,trap.y,trap.r*trap.age/1.25,'#ffe5a4',2)
+ else {
+ dot(trap.x,trap.y,trap.r,'#ff512bb0')
+ for(let i=0;i<9;i++)star(trap.x+cos(i*2.4+t)*i*4,trap.y+sin(i*2.4+t)*i*4,5,'#ffdc6b',t)
+ }
+ if(dist(p,trap)<trap.r)text('MOVE!',trap.x,trap.y-trap.r-13,14,'#ffdd7b')
  }
  for(const a of loot){
  const Y=a.y-min(24,abs(sin(a.age*13))*16)
