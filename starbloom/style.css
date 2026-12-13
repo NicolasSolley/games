@@ -43,3 +43,10 @@ footer{left:72%;width:45%;bottom:46%;transform:translate(-50%,50%);gap:7px}
 article{width:min(80%,650px);padding:10px 14px}article h2{font-size:22px}article p{margin:4px}
 article button.pick{padding:6px;margin-top:6px} .pick i{height:35px;width:38px;font-size:20px}
 }
+#record{font-size:13px;background:#112544b8;color:#fff0b7;min-height:34px;border-color:#e6c98188}
+.stop{display:inline-block;width:50%;padding:4px 0;text-align:left;font-size:clamp(11px,3.3vw,14px)}
+.done{color:#89faca}
+button:disabled{filter:grayscale(.85);opacity:.64}
+article button.gold{margin:10px auto;font-size:17px;min-height:44px}
+article{overscroll-behavior:contain}
+@media(max-height:630px){footer{gap:3px}#record,#forge{min-height:30px;font-size:12px}}
