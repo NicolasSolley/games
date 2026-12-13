@@ -241,7 +241,7 @@ const motes=Array.from({length:700},()=>[rand(),rand(),rand()])
 const rain=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xddfaff,transparent:true,opacity:.25,depthWrite:false}))
 rain.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(motes.length*6),3))
 rain.frustumCulled=false;scene.add(rain)
-let audio,volume
+let audio,volume,ambience,stepTime=0
 function tone(freq,duration,loud=.06){
  if(!audio)return
  const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime
@@ -255,6 +255,13 @@ $('sound').onclick=()=>{
  const o=audio.createOscillator(),v=audio.createGain()
  v.gain.value=.021;o.frequency.value=f;o.connect(v).connect(volume);o.start()
  }
+ const buffer=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate)
+ const data=buffer.getChannelData(0)
+ for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
+ const noise=audio.createBufferSource(),filter=audio.createBiquadFilter()
+ noise.buffer=buffer;noise.loop=true;filter.type='lowpass';filter.frequency.value=2300
+ ambience=audio.createGain();ambience.gain.value=0
+ noise.connect(filter).connect(ambience).connect(volume);noise.start()
  volume.gain.value=0
  }
  audio.resume();const on=!volume.gain.value;volume.gain.value=on?1:0
@@ -440,11 +447,16 @@ function drawMap(){
  if(map.hidden)return
  const dx=player.x/48,dz=player.z/56
  pen.clearRect(0,0,276,276);pen.save();pen.translate(138,138)
- for(let a=cellX-3;a<=cellX+3;a++)for(let b=cellZ-3;b<=cellZ+3;b++){
+ const mx=Math.round(dx),mz=Math.round(dz)
+ for(let a=mx-3;a<=mx+3;a++)for(let b=mz-3;b<=mz+3;b++){
  const x=(a-dx)*53,y=(b-dz)*53
  pen.fillStyle='#6589b8';pen.fillRect(x-27,y-1,54,2);pen.fillRect(x-1,y-27,2,54)
- pen.fillStyle=!a&&!b?'#ffbd54':discovered.has(a+','+b)?'#4fdcd9':'#354572'
- pen.fillRect(x-11,y-14,22,28)
+ pen.fillStyle=!a&&!b?'#ffbd54':(down?blocks:discovered).has(a+','+b)?'#4fdcd9':'#354572'
+ if(down)pen.fillRect(x-4,y-4,8,8);else pen.fillRect(x-11,y-14,22,28)
+ }
+ if(down&&town.agents[stage]){
+ const goal=town.agents[stage]
+ pen.fillStyle='#ffd264';pen.beginPath();pen.arc((goal.x/48-dx)*53,(goal.z/56-dz)*53,7,0,Math.PI*2);pen.fill()
  }
  pen.rotate(-yaw);pen.fillStyle='#fff';pen.strokeStyle='#131339';pen.lineWidth=3
  pen.beginPath();pen.moveTo(0,-15);pen.lineTo(10,11);pen.lineTo(0,6);pen.lineTo(-10,11);pen.closePath();pen.stroke();pen.fill();pen.restore()
@@ -469,8 +481,96 @@ function walk(v,dt){
  $('home').hidden=!i&&!j;drawMap()
 }
 $('home').onclick=()=>{land();player.set(0,1.68,12.8);stream(0,0)}
+import {city} from './streets.js?v=1'
+let town,down=false,changing=false,tipTimer
+const blocks=new Set(),lift=$('lift'),expand=$('expand')
+function tip(message){
+ clearTimeout(tipTimer);$('tip').textContent=message;$('tip').hidden=false
+ tipTimer=setTimeout(()=>$('tip').hidden=true,4200)
+}
+const root=document.documentElement
+const supported=!!(root.requestFullscreen||root.webkitRequestFullscreen)
+let rotated=false
+matchMedia('(orientation: landscape)').addEventListener('change',e=>{rotated=e.matches})
+canvas.addEventListener('pointerup',()=>{
+ if(rotated&&supported&&!document.fullscreenElement&&!document.webkitFullscreenElement&&!navigator.standalone)fullscreen()
+ rotated=false
+})
+function screenState(){
+ expand.hidden=!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)
+ expand.textContent=document.fullscreenElement||document.webkitFullscreenElement?'↙':'⛶'
+ resize()
+}
+async function fullscreen(){
+ try{
+ if(document.fullscreenElement||document.webkitFullscreenElement)await (document.exitFullscreen||document.webkitExitFullscreen).call(document)
+ else if(supported)await (root.requestFullscreen||root.webkitRequestFullscreen).call(root)
+ else throw Error()
+ }catch{tip('For full screen, use Safari → Share → Add to Home Screen, then open Vesper from its icon.')}
+}
+expand.onclick=()=>{rotated=false;fullscreen()}
+for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,screenState)
+window.addEventListener('orientationchange',()=>setTimeout(resize,300))
+window.visualViewport?.addEventListener('resize',resize)
+screenState()
+lift.onclick=()=>{
+ if(changing||flight>=0)return
+ changing=true;release(viewId);release(moveId);keys.clear()
+ const curtain=$('curtain')
+ curtain.textContent=down?'↑   SKY DECK':'↓   STREET LEVEL'
+ curtain.classList.add('active');tone(196,.85)
+ setTimeout(()=>{
+ if(!town)town=city({texture,windows,flare,target,clock,sky,cube,rod,rain})
+ down=!down;mission.hidden=!down;closeTalk();if(stage===3)town.reward()
+ const i=down?cellX:Math.round(player.x/48),j=down?cellZ:Math.round(player.z/56)
+ player.set(i*48+(down?-1.58:0),1.68,j*56+(down?12.5:12.8))
+ yaw=down?.014:0;pitch=down?.095:.055
+ if(!down)stream(i,j)
+ lift.textContent=down?'↑ Rooftops':'↓ Streets'
+ $('markers').hidden=down;hint.hidden=true;action.hidden=true
+ setTimeout(()=>{curtain.classList.remove('active');changing=false;tone(523,.8)},330)
+ },250)
+}
+let stage=0,conversation=null
+const mission=$('mission'),dialog=$('dialog')
+try{stage=Math.max(0,Math.min(3,parseInt(localStorage.getItem('vesper-delivery'))||0))}catch{}
+function closeTalk(){dialog.hidden=true;conversation=null}
+dialog.onclick=closeTalk
+function talk(person){
+ if(conversation===person){closeTalk();return}
+ conversation=person
+ const index=town.agents.indexOf(person)
+ let line=person.line
+ if(index===stage){
+ stage++
+ try{localStorage.setItem('vesper-delivery',String(stage))}catch{}
+ tone(740,.6)
+ if(stage===3){town.reward();setTimeout(()=>tone(989,1.5),180)}
+ }else if(stage===3)line='The nursery is glowing. Look for the green lanterns above the east junction.'
+ else if(index>stage)line='Looking for a job? Find '+town.agents[stage].name+'. Follow the gold arrow.'
+ dialog.innerHTML='<b>'+person.name.toUpperCase()+'</b><br>'+line
+ dialog.hidden=false
+}
+function guide(){
+ const goal=town.agents[stage]
+ const distance=a=>Math.hypot(a.x-player.x,a.z-player.z)
+ if(goal){
+ const angle=Math.atan2(goal.x-player.x,player.z-goal.z)+yaw%tau
+ const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle*4/Math.PI)+8)%8]
+ const label=arrow+'  '+goal.name+' · '+Math.round(distance(goal))+' m'
+ if(mission.textContent!==label)mission.textContent=label
+ }else mission.textContent='✓  Seed run complete'
+ const nearby=town.agents.find(a=>distance(a)<4.7)
+ if(conversation&&nearby!==conversation)closeTalk()
+ action.hidden=!nearby
+ if(nearby){
+ const label=conversation?'Close':'Talk to '+nearby.name
+ if(action.textContent!==label){action.textContent=label;action.onclick=()=>talk(nearby)}
+ }
+}
 function update(dt){
  petals.position.set(player.x,0,player.z);rain.position.copy(petals.position)
+ if(audio)ambience.gain.setTargetAtTime(down?.073:weather?.043:0,audio.currentTime,.16)
  clock.value=time
  dusk+=(weather-dusk)*(1-Math.exp(-dt*1.4))
  sky.material.uniforms.dusk.value=dusk;scene.fog.color.copy(haze).lerp(sunset,dusk*.65)
@@ -504,6 +604,7 @@ function update(dt){
  }
  const dir=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
  yaw+=dir('ArrowLeft','ArrowRight')*dt*1.8
+ lift.hidden=flight>=0
  if(flight>=0){
  flight+=dt/20
  if(flight>=1)land()
@@ -513,16 +614,34 @@ function update(dt){
  cam.rotation.set(pitch-Math.sin(PI*flight)*.51,yaw-tau*flight,0,'YXZ')
  }else{
  const v=new V(stick.x+dir('KeyD','KeyA'),0,stick.y+dir('KeyS','KeyW')+dir('ArrowDown','ArrowUp')).clampLength(0,1)
- v.applyAxisAngle(new V(0,1,0),yaw);walk(v,dt*6.6)
+ v.applyAxisAngle(new V(0,1,0),yaw);if(down){
+ if(v.lengthSq()>.1&&time>stepTime){
+ stepTime=time+.34
+ if(audio&&volume.gain.value)tone(82+Math.random()*14,.155,.032)
+ }
+ const step=dt*5.3
+ if(town.open(player.x+v.x*step,player.z))player.x+=v.x*step
+ if(town.open(player.x,player.z+v.z*step))player.z+=v.z*step
+ }else{
+ walk(v,dt*6.6)
  for(const [x,z,r] of solids.concat(nearSolids)){
  const dx=player.x-x,dz=player.z-z,len=Math.hypot(dx,dz)
  if(len<r&&len>0){player.x=x+dx*r/len;player.z=z+dz*r/len}
  }
 
+ }
  cam.position.copy(player);cam.position.y+=Math.sin(time*9)*.035*v.length()
  cam.rotation.set(pitch,yaw,0,'YXZ')
  }
  sky.position.copy(cam.position);cam.updateMatrixWorld()
+ if(down){
+ const [i,j,label]=town.update(player,cam,time)
+ guide();blocks.add(i+','+j)
+ $('district').textContent=label;$('district').style.color='#87faff'
+ $('address').textContent=i+' / '+(-j)+' · '+blocks.size+(blocks.size===1?' block':' blocks')
+ $('home').hidden=true;drawMap()
+ return
+ }
  let near=-1;const visible=[]
  stations.forEach(([x,z,label],i)=>{
  const a=new V(x,1.55,z),d=a.distanceTo(player),b=markers[i]
@@ -552,10 +671,11 @@ function loop(now){
  }
  update(dt)
  mirror.copy(cam);mirror.layers.set(0);mirror.position.y*=-1;mirror.rotation.x*=-1
- floor.visible=false
- renderer.setRenderTarget(target);renderer.render(scene,mirror)
- floor.visible=true
- renderer.setRenderTarget(null);renderer.render(scene,cam)
+ const world=down?town.scene:scene,ground=down?town.road:floor
+ ground.visible=false
+ renderer.setRenderTarget(target);renderer.render(world,mirror)
+ ground.visible=true
+ renderer.setRenderTarget(null);renderer.render(world,cam)
  $('load').hidden=true
  requestAnimationFrame(loop)
 }
