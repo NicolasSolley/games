@@ -170,7 +170,8 @@
         <button id="startBtn" type="button">Start</button>
     </div>
 
-    <script>
+    <script src="../arcade/play.js?v=2" data-game="bow-breaker"></script>
+<script>
       "use strict";
 
       // ---------- Canvas setup ----------
@@ -266,7 +267,7 @@
       function initAudio() {
         if (AC) { if (AC.resume) AC.resume(); return; }
         try {
-          AC = new (window.AudioContext || window.webkitAudioContext)();
+          AC = Arcade.context();
           var len = AC.sampleRate * 0.3;
           noiseBuf = AC.createBuffer(1, len, AC.sampleRate);
           var d = noiseBuf.getChannelData(0);
@@ -282,7 +283,7 @@
         o.frequency.exponentialRampToValueAtTime(Math.max(freqB, 1), t + dur);
         g.gain.setValueAtTime(vol, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        o.connect(g); g.connect(AC.destination);
+        o.connect(g); g.connect(Arcade.bus);
         o.start(t); o.stop(t + dur + 0.02);
       }
       function noiseHit(dur, vol, freq) {
@@ -293,7 +294,7 @@
         var g = AC.createGain();
         g.gain.setValueAtTime(vol, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        src.connect(f); f.connect(g); g.connect(AC.destination);
+        src.connect(f); f.connect(g); g.connect(Arcade.bus);
         src.start(t); src.stop(t + dur + 0.02);
       }
       var lastPop = 0;
@@ -344,7 +345,7 @@
           var ng = AC.createGain();
           ng.gain.setValueAtTime(0.28 * v, t);
           ng.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
-          src.connect(f); f.connect(ng); ng.connect(AC.destination);
+          src.connect(f); f.connect(ng); ng.connect(Arcade.bus);
           src.start(t); src.stop(t + 0.06);
         }
         // 2) The bouncy string voice.
@@ -373,7 +374,7 @@
         g.gain.setValueAtTime(0.34 * v, t);
         g.gain.exponentialRampToValueAtTime(0.5 * v, t + 0.05);
         g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        o.connect(g); g.connect(AC.destination);
+        o.connect(g); g.connect(Arcade.bus);
         o.start(t); o.stop(t + dur + 0.03);
         lfo.start(t); lfo.stop(t + dur + 0.03);
         // 3a) Sub-octave body: same sproing and wobble at half pitch,
@@ -391,7 +392,7 @@
         var gs = AC.createGain();
         gs.gain.setValueAtTime(0.22 * v, t);
         gs.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.8);
-        os.connect(gs); gs.connect(AC.destination);
+        os.connect(gs); gs.connect(Arcade.bus);
         os.start(t); os.stop(t + dur * 0.85);
         lfoS.start(t); lfoS.stop(t + dur * 0.85);
         // 3b) Quiet octave-up harmonic for plucked-string body.
@@ -401,7 +402,7 @@
         var g2 = AC.createGain();
         g2.gain.setValueAtTime(0.10 * v, t);
         g2.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.55);
-        o2.connect(g2); g2.connect(AC.destination);
+        o2.connect(g2); g2.connect(Arcade.bus);
         o2.start(t); o2.stop(t + dur * 0.6);
       }
       // String tension sound: a very low, faint hum while the bow is
@@ -421,7 +422,7 @@
         var g = AC.createGain();
         g.gain.setValueAtTime(0.0001, t);
         g.gain.exponentialRampToValueAtTime(0.045, t + 0.18);
-        g.connect(AC.destination);
+        g.connect(Arcade.bus);
         var o = AC.createOscillator(); o.type = "sine"; o.frequency.value = 58;
         var o2 = AC.createOscillator(); o2.type = "sine"; o2.frequency.value = 87;
         var g2 = AC.createGain(); g2.gain.value = 0.35;
@@ -502,7 +503,7 @@
         var master = AC.createGain();
         master.gain.setValueAtTime(0.0001, t);
         master.gain.exponentialRampToValueAtTime(0.03, t + 0.25);
-        master.connect(AC.destination);
+        master.connect(Arcade.bus);
         var nodes = [];
         // Warm low voices: Bb2, F3, Bb3 — the same key family as
         // the 58Hz pull hum — plus a Bb2 detuned a hair so the
@@ -1042,6 +1043,9 @@
         G.spamTarget = 1;
         G.cooldownT = 0;
         G.cooldownDur = 0;
+        G.rings=[];
+        G.chain = G.peakChain = 0;
+        G.lastBreak = -10;
         G.heat = 0;
         G.redT = 0;
         G.lastShotT = -99;
@@ -1075,7 +1079,7 @@
         G.pulling = false;
         stopCreak();
         stopAura();
-        sfxLose();
+        Arcade.play("loss");
       }
 
       // ---------- HUD ----------
@@ -1204,7 +1208,7 @@
         if (pullId !== null || e.button !== 0) return;
         e.preventDefault();
         if (AC && AC.resume) AC.resume();
-        if (G.state === "over") { startGame(); return; }
+        if (G.state === "over") { if (T - G.overAt > .28) startGame(); return; }
         if (G.state !== "play") return;
         if (G.restringT > 0) return; // string is snapped — nothing to grab
         pullId = e.pointerId;
@@ -1306,6 +1310,7 @@
       canvas.addEventListener("pointercancel", cancelPull);
       canvas.addEventListener("lostpointercapture", cancelPull);
       window.addEventListener("blur", cancelPull);
+      window.addEventListener("arcadepause", cancelPull);
 
       // One release fires the WHOLE volley: every ball resting on the
       // string launches at once in a tight fan, and a fresh set is
@@ -1393,7 +1398,7 @@
 
       // ---------- Physics ----------
       function burst(x, y, color, n, round) {
-        var count = n || 10;
+        var count = Math.min(n || 10,360-G.particles.length);
         for (var i = 0; i < count; i++) {
           var a = Math.random() * Math.PI * 2;
           var s = rand(60, 260);
@@ -1408,6 +1413,19 @@
         }
       }
 
+      function countBreak() {
+        G.destroyed++;
+        G.chain = T-G.lastBreak < .85 ? G.chain+1 : 1;
+        G.peakChain = Math.max(G.peakChain,G.chain);
+        G.lastBreak = T;
+        if (G.chain%6 === 0) {
+          G.heat = Math.max(0,G.heat-.32);
+          G.redT = 0;
+          Arcade.announce(G.chain+" in a row", "String cooled",850);
+          Arcade.play("bell",8);
+        } else Arcade.play("glass", Math.min(8,G.chain-1),.09);
+      }
+
       function hitBlock(b, idx, hx, hy) {
         // No lives: the first touch breaks the block — one quick
         // particle pop and it's gone.
@@ -1415,9 +1433,11 @@
         var wasBomb = !!b.isBomb;
         var wasMissile = !!b.isMissile;
         var bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
-        burst(bcx, bcy, b.color, wasPower || wasBomb || wasMissile ? 26 : 18);
+        const tint=wasPower?"#ffdc75":wasBomb?"#ff647f":wasMissile?"#ff9d52":"#92dafe";
+        G.rings.push({x:hx,y:hy,start:T,tint,r:wasBomb?Math.max(96,W*.30):b.w*.88});
+        burst(bcx,bcy,tint,wasPower||wasBomb||wasMissile?26:13);
         G.blocks.splice(idx, 1);
-        G.destroyed++;
+        countBreak();
         if (wasBomb) {
           // Bomb blast: every block within reach blows up with it —
           // one hit can clear a whole clump, with a screen shake and
@@ -1435,7 +1455,7 @@
               if (ob2.isPower) caughtPower = true;
               if (ob2.isMissile) caughtMissile = true;
               G.blocks.splice(bi2, 1);
-              G.destroyed++;
+              countBreak();
             }
           }
           G.shake = 13;
@@ -1499,7 +1519,7 @@
             if (ob.isPower) caughtPower = true;
             if (ob.isMissile) caughtMissile = true;
             G.blocks.splice(i, 1);
-            G.destroyed++;
+            countBreak();
           }
         }
         G.shake = 15;
@@ -1706,8 +1726,8 @@
           for (var k = G.balls.length - 1; k >= 0; k--) {
             var ball = G.balls[k];
             if (ball.sq) ball.sq = Math.max(0, ball.sq - dt * 5); // squash springs back
-            ball.trail.unshift({ x: ball.x, y: ball.y });
-            if (ball.trail.length > 9) ball.trail.pop();
+            ball.trail.unshift({ x:ball.x,y:ball.y,t:T });
+            while(ball.trail.length && T-ball.trail[ball.trail.length-1].t>.128)ball.trail.pop();
             stepBall(ball, dt);
             if (ball.dead) {
               // A missile that just detonated is already gone.
@@ -1906,6 +1926,7 @@
         //    seam keep the mass reading as individual tiles.
         var x = b.x, y = b.y, w = b.w, h = b.h;
         var toneShift = Math.sin(b.seed || 0) * 0.045;
+        var crystal = ["#494098","#365695","#305c80","#6d4391"][Math.abs(Math.floor((b.seed||0)*.77))%4];
         var occ = G.occ || {};
         var tcol = Math.round(x / colW()), trow = Math.round(y / rowH());
         var topOpen = !occ[tcol + "," + (trow - 1)];
@@ -1921,9 +1942,9 @@
         }
         // Face: single-hue vertical gradient
         var grad = ctx.createLinearGradient(x, y, x, y + h);
-        grad.addColorStop(0, shade(b.color, 0.32 + toneShift));
-        grad.addColorStop(0.45, shade(b.color, 0.09 + toneShift));
-        grad.addColorStop(1, shade(b.color, -0.16 + toneShift));
+        grad.addColorStop(0, shade(crystal, 0.32 + toneShift));
+        grad.addColorStop(0.45, shade(crystal, 0.09 + toneShift));
+        grad.addColorStop(1, shade(crystal, -0.16 + toneShift));
         rr(x, y, w, h, 3);
         ctx.fillStyle = grad;
         ctx.fill();
@@ -2474,17 +2495,18 @@
       }
 
       function drawTrail(ball) {
-        var r = ballR();
-        var fade = ballFade(ball);
-        for (var i = ball.trail.length - 1; i >= 1; i--) {
-          var p = ball.trail[i];
-          ctx.globalAlpha = 0.20 * (1 - i / ball.trail.length) * fade;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, r * (1 - i / (ball.trail.length + 2)), 0, Math.PI * 2);
-          ctx.fillStyle = G.missileT > 0 ? "#ff9f43" : (ball.pierce > 0 ? "#ffd166" : "#ffffff");
-          ctx.fill();
+        const col=G.missileT>0?"#ff9f43":ball.pierce>0?"#ffd166":"#89eaff";
+        ctx.save();ctx.lineCap="round";
+        let from=ball;
+        for(const point of ball.trail){
+          const alpha=Math.max(0,1-(T-point.t)/.13);
+          ctx.lineWidth=Math.max(.1,ballR()*1.55*alpha);
+          ctx.strokeStyle=col;
+          ctx.globalAlpha=alpha*.7;
+          ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(point.x,point.y);ctx.stroke();
+          from=point;
         }
-        ctx.globalAlpha = 1;
+        ctx.restore();
       }
 
       function draw() {
@@ -2517,6 +2539,27 @@
         ctx.fillStyle = vig;
         ctx.fillRect(0, 0, W, H);
         drawMotes();
+        // Thin orbital rings around a crescent, below the action.
+        ctx.save();
+        ctx.translate(W*.76,H*.68);
+        ctx.rotate(-.32);
+        var radius = Math.min(W*.14,H*.075);
+        ctx.strokeStyle = "rgba(179,152,255,.21)";
+        ctx.lineWidth = 1.4;
+        for (var band=0;band<3;band++) {
+          ctx.beginPath();
+          ctx.ellipse(0,0,radius*(1.6+.11*band),radius*(.22+.035*band),0,Math.PI,2*Math.PI);
+          ctx.stroke();
+        }
+        var planet=ctx.createRadialGradient(-radius*.5,-radius*.85,0,0,0,radius);
+        planet.addColorStop(0,"#8e71be");
+        planet.addColorStop(.35,"#593782");
+        planet.addColorStop(1,"#241641");
+        ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fillStyle=planet;ctx.fill();
+        for (var ring=0;ring<3;ring++) {
+          ctx.beginPath();ctx.ellipse(0,0,radius*(1.6+.11*ring),radius*(.22+.035*ring),0,0,Math.PI);ctx.stroke();
+        }
+        ctx.restore();
         if (G.state === "start") return;
 
         // Bomb blasts shake the whole field (background stays put).
@@ -2533,6 +2576,15 @@
         }
         for (var i = 0; i < G.blocks.length; i++) drawBlock(G.blocks[i]);
 
+        ctx.save();
+        G.rings=G.rings.filter(ring=>T-ring.start<.29);
+        for(const ring of G.rings){
+          const pct=(T-ring.start)/.29;
+          ctx.beginPath();ctx.arc(ring.x,ring.y,ring.r*(1-(1-pct)**3),0,Math.PI*2);
+          ctx.strokeStyle=ring.tint;ctx.lineWidth=4*(1-pct);ctx.globalAlpha=(1-pct)**2;
+          ctx.stroke();
+        }
+        ctx.restore();
         for (var j = 0; j < G.particles.length; j++) {
           var p = G.particles[j];
           ctx.globalAlpha = 1 - p.t / p.life;
@@ -2546,7 +2598,10 @@
             ctx.save();
             ctx.translate(p.x, p.y);
             ctx.rotate(p.rot || 0);
-            ctx.fillRect(-p.size / 2, -p.size * 0.35, p.size, p.size * 0.7);
+            ctx.scale(1-p.t/p.life,1-p.t/p.life);
+            ctx.beginPath();ctx.moveTo(-p.size,-p.size*.45);
+            ctx.lineTo(p.size*.6,-p.size*.24);ctx.lineTo(0,p.size);ctx.closePath();ctx.fill();
+            ctx.fillStyle="#ffffff9c";ctx.fillRect(-p.size,-p.size*.45,p.size,1);
             ctx.restore();
           }
         }
@@ -2672,7 +2727,19 @@
 
         ctx.restore();
 
-        // No heat overlay in the play area: heat is read off the string colour + HUD warning.
+        if(G.state==="play"){
+          ctx.save();
+          const y=H-Math.max(42,H*.071);
+          const charge=Math.min(1,G.chargeT/CHARGE_TIME);
+          const color=G.restringT>0?"#fb8397":charge>=1?"#ffdf78":"#b0efff";
+          ctx.textAlign="center";ctx.fillStyle=color;
+          ctx.font="bold 13px system-ui";
+          ctx.fillText(G.restringT>0?"Cooling down":G.pulling?(charge>=1?"Piercing shot ready":"Charging"):G.destroyed===0?"Hold the pull to charge":"String heat",W/2,y-13);
+          ctx.fillStyle="#ffffff28";ctx.fillRect(W/2-72,y,144,4);
+          ctx.fillStyle=G.pulling?color:G.heat>.72?"#ff746a":"#ffc565";
+          ctx.fillRect(W/2-72,y,144*(G.pulling?charge:G.heat),4);
+          ctx.restore();
+        }
 
         if (G.state === "over") {
           // The game-over screen fades in instead of snapping on.
@@ -2687,7 +2754,7 @@
           ctx.font = "600 16px ui-rounded, system-ui, sans-serif";
           ctx.fillStyle = "rgba(255,255,255,.85)";
           ctx.fillText("You survived " + fmtTime(G.elapsed), W / 2, H * 0.42 + 34);
-          ctx.fillText(G.destroyed + " blocks destroyed", W / 2, H * 0.42 + 60);
+          ctx.fillText(G.destroyed + " blocks  ·  Best chain " + G.peakChain, W / 2, H * 0.42 + 60);
           ctx.fillText("Tap to restart", W / 2, H * 0.42 + 88);
           ctx.globalAlpha = 1;
         }
@@ -2697,11 +2764,15 @@
       var lastT = 0;
       var T = 0; // global animation clock — always advances, even when a run is over
       function frame(ts) {
+        if (Arcade.paused) { lastT = ts; requestAnimationFrame(frame); return; }
         if (!lastT) lastT = ts;
         var dt = Math.min((ts - lastT) / 1000, 0.033);
         lastT = ts;
-        T += dt;
-        if (G.state !== "start") update(dt);
+        const steps=Math.max(1,Math.ceil(dt*90));
+        for(let i=0;i<steps;i++){
+          T += dt/steps;
+          if(G.state!=="start")update(dt/steps);
+        }
         draw();
         syncHotHud();
         requestAnimationFrame(frame);

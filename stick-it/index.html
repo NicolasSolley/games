@@ -48,8 +48,9 @@
 <body>
 <canvas id="game" role="button" aria-label="Shoot pin" tabindex="0">Stick It: tap to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck.</canvas>
 <div id="hudBest"></div>
-<p class="sr-only">Stick It. Tap anywhere to shoot the next pin into the spinning circle. Don't hit a pin that's already stuck. One tap fires one pin. The wheel spins at one steady speed for the whole level — it only gets faster on the next level. When the last pin of a level sticks, it lands with a deeper stick sound and a soft chime, and the finished wheel holds for a beat while that sound rings out in full before the next level starts; hitting a stuck pin restarts at level 1. Every level starts with at least one pin already stuck in the wheel as part of its difficulty — just one on level 1, climbing to around six on the deepest levels. Every level is procedurally generated: its pin counts, speed, spin direction and its whole theme — palette mood, background pattern, wheel design, pin shapes and typeface — are all generated for that level, so every level is a different world. On ordinary levels the pins already stuck in the wheel are not fixed in place: each one slowly slides back and forth along a short track around the wheel while you aim, easing to a stop at each end of its track before swinging back, so the gaps between pins keep opening and closing and the shot you lined up a moment ago is never quite the shot you get. A faint arc under each pin shows the stretch of wheel it slides along. Each pin only ever slides within its own stretch — never more than halfway toward its neighbours — so pins never cross or overlap each other, and a pin is always exactly where it looks: hits are judged on the position you can see. Every new run deals a completely fresh set of levels, so the same level number never plays the same way twice, and every level is dealt on a difficulty floor that climbs with its number — no level comes out empty for its depth. From one level to the next the wheel's pace is dealt fresh around a curve that climbs with the level number: some levels spin slow, some spin fast, though the pace never changes during a level. Now and then a level deals a big queue of pins, up around thirty to shoot, where the challenge is fitting them all in by placing them close together. Every fifth level is a boss battle, and the boss is different every time, drawn from a rotating roster that never repeats back to back. One boss is a big spiked wheel in three phases: each phase flips its spin, speeds it up, and makes its stuck pins drift so the gaps move, and some of its pins are armoured and bigger. Another has a glowing socket circling the wheel — land a pin in the socket to crack a layer off it, three hits to win, and if your pins run out first you lose. The socket never sits on or over a pin that is already stuck: it is always placed in a clear gap between pins, and if a pin lands too close to it, it moves to the nearest clear gap, so there is always a fair shot at it. Another is layered armour: beat through the outer shell, then the inner layer, then the core, each layer smaller, denser and faster. The last has blocker pins circling the wheel the wrong way on their own orbit, threading your shots through the gaps. The arcs around a boss wheel are its sections, and a numbered badge on each arc shows how many pins are left to break that section — not just the total left for the whole boss. A badge showing a check mark means that section is already broken. Small markers above a boss wheel count down how many pins are left before it reverses direction, and just before it reverses the wheel slows down and shudders for a beat, then turns the other way — the flip never lands mid-shot. The first boss, on level 5, is a gentler fight than the bosses after it: slower, sparser and judged at normal tightness.</p>
+<p class="sr-only">Tap to shoot pins into the gaps. Each run includes one retry. Every fifth level is a boss.</p>
 
+<script src="../arcade/play.js?v=2" data-game="stick-it"></script>
 <script>
 (function () {
   'use strict';
@@ -109,111 +110,17 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  function hsl(h, s, l) {
-    h = ((h % 360) + 360) % 360;
-    s /= 100; l /= 100;
-    var c = (1 - Math.abs(2 * l - 1)) * s;
-    var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-    var m = l - c / 2, r = 0, g = 0, b = 0;
-    if (h < 60) { r = c; g = x; }
-    else if (h < 120) { r = x; g = c; }
-    else if (h < 180) { g = c; b = x; }
-    else if (h < 240) { g = x; b = c; }
-    else if (h < 300) { r = x; b = c; }
-    else { r = c; b = x; }
-    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
-  }
-  function rgbStr(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }
-  function rgbaStr(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
-  var PATTERNS = ['none', 'grid', 'dots', 'rays', 'diag', 'rings', 'cross', 'polka', 'waves', 'checker', 'tri'];
-  var WHEELS = ['solid', 'ring', 'double', 'gear', 'hex', 'dashed', 'halo', 'ticks', 'sun'];
-  var PIN_SHAPES = ['circle', 'square', 'diamond', 'hex', 'triangle', 'star', 'donut'];
-  var THEME_FONTS = [
-    'Arial, Helvetica, sans-serif',
-    "'Courier New', Courier, monospace",
-    'Georgia, "Times New Roman", serif',
-    "'Trebuchet MS', Verdana, sans-serif",
-    'Verdana, Geneva, sans-serif',
-    'Palatino, Georgia, serif'
-  ];
-  function pickFrom(rng, arr) { return arr[Math.floor(rng() * arr.length)]; }
-  function rawTheme(L) {
-    var rng = mulberry32(((L * 2654435761) ^ runSeed) >>> 0);
-    var arch = pickFrom(rng, ['paper', 'ink', 'vivid', 'mono', 'candy', 'noir']);
-    var hue = Math.floor(rng() * 360);
-    // Boss levels wear a red wheel — keep the backdrop off red so it reads.
-    if (L % 5 === 0 && (hue < 28 || hue > 332)) hue = (hue + 80) % 360;
-    var inkHue = rng() < 0.35 ? (hue + 130 + Math.floor(rng() * 90)) % 360 : hue;
-    var bgHSL, inkHSL, hudHSL, dark = false, glow = false;
-    if (arch === 'ink') {           // deep coloured dark, bright ink, often glowing
-      bgHSL = [hue, 45 + rng() * 25, 7 + rng() * 6];
-      inkHSL = [inkHue, 80 + rng() * 20, 64 + rng() * 14];
-      hudHSL = [inkHue, 35, 60];
-      dark = true; glow = rng() < 0.65;
-    } else if (arch === 'noir') {   // near-black, near-white, almost no colour
-      bgHSL = [hue, 8 + rng() * 10, 6 + rng() * 5];
-      inkHSL = [inkHue, 6 + rng() * 8, 86 + rng() * 8];
-      hudHSL = [inkHue, 8, 55];
-      dark = true;
-    } else if (arch === 'vivid') {  // saturated field, pale ink on top
-      bgHSL = [hue, 68 + rng() * 24, 40 + rng() * 10];
-      inkHSL = [inkHue, 25 + rng() * 20, 94 + rng() * 4];
-      hudHSL = [inkHue, 45, 86];
-    } else if (arch === 'mono') {   // a single hue, light and dark shades of it
-      bgHSL = [hue, 30 + rng() * 20, 84 + rng() * 8];
-      inkHSL = [hue, 62 + rng() * 24, 20 + rng() * 10];
-      hudHSL = [hue, 30, 50];
-    } else if (arch === 'candy') {  // pastel field, deep saturated ink
-      bgHSL = [hue, 55 + rng() * 25, 79 + rng() * 8];
-      inkHSL = [inkHue, 65 + rng() * 25, 28 + rng() * 10];
-      hudHSL = [inkHue, 35, 46];
-    } else {                        // paper: soft light, classic dark ink
-      bgHSL = [hue, 30 + rng() * 28, 86 + rng() * 8];
-      inkHSL = [inkHue, 55 + rng() * 30, 18 + rng() * 12];
-      hudHSL = [inkHue, 26, 52];
-    }
-    var bgC = hsl(bgHSL[0], bgHSL[1], bgHSL[2]);
-    var inkC = hsl(inkHSL[0], inkHSL[1], inkHSL[2]);
-    var accC = hsl((inkHue + 150) % 360, 72, dark ? 66 : 46);
-    // a slightly lifted copy of the background for the radial glow
-    // behind the wheel, so the field has depth instead of one flat wash
-    var bgHiC = hsl(bgHSL[0], bgHSL[1], Math.min(bgHSL[2] + (dark ? 10 : 6), 97));
-    return {
-      arch: arch,
-      bg: rgbStr(bgC),
-      bgHi: rgbStr(bgHiC),
-      ink: rgbStr(inkC),
-      accent: rgbStr(accC),
-      hud: rgbStr(hsl(hudHSL[0], hudHSL[1], hudHSL[2])),
-      pattern: pickFrom(rng, PATTERNS),
-      pat: rgbaStr(inkC, dark ? 0.14 : 0.09),
-      pat2: rgbaStr(accC, dark ? 0.20 : 0.13),
-      inkSoft: rgbaStr(inkC, 0.30),
-      wheel: pickFrom(rng, WHEELS),
-      pin: pickFrom(rng, PIN_SHAPES),
-      spokeW: 2 + Math.floor(rng() * 4) * 0.5,
-      spokeDash: rng() < 0.3 ? [6 + Math.floor(rng() * 7), 4 + Math.floor(rng() * 5)] : null,
-      glow: glow,
-      rim: rng() < 0.45,
-      patScale: 0.85 + rng() * 0.5,
-      font: pickFrom(rng, THEME_FONTS)
-    };
-  }
+  // Each level has a paired luminous foreground and dark backdrop.
   function genTheme(L) {
-    var t = rawTheme(L);
-    if (L > 1) {
-      // never deal the same world as the level before
-      var prev = rawTheme(L - 1);
-      if (t.pattern === prev.pattern && t.wheel === prev.wheel && t.pin === prev.pin) {
-        t.pattern = PATTERNS[(PATTERNS.indexOf(t.pattern) + 3) % PATTERNS.length];
-        t.wheel = WHEELS[(WHEELS.indexOf(t.wheel) + 2) % WHEELS.length];
-      } else if (t.arch === prev.arch && t.pattern === prev.pattern) {
-        t.pattern = PATTERNS[(PATTERNS.indexOf(t.pattern) + 1) % PATTERNS.length];
-      } else if (t.wheel === prev.wheel && t.pin === prev.pin) {
-        t.pin = PIN_SHAPES[(PIN_SHAPES.indexOf(t.pin) + 1) % PIN_SHAPES.length];
-      }
-    }
-    return t;
+    const colors = [
+      ['#07182b','#103852','#73f8df','#ffd276'],
+      ['#1e1038','#492555','#ffc98f','#90f8ff'],
+      ['#071e2d','#07475b','#a6e7ff','#ff9aaa'],
+      ['#181334','#383065','#deb4ff','#7affd8'],
+      ['#261025','#4b1f41','#fff2c2','#ffb497']
+    ][(L-1)%5];
+    const [bg,bgHi,ink,accent]=colors;
+    return {bg,bgHi,ink,accent,hud:ink,inkSoft:ink+'55',spokeW:2.6,font:'system-ui, sans-serif'};
   }
   var BOSS_FILL = '#A31621';       // boss wheel colour, whatever the theme
   var BOSS_RING = '#5E0B12';
@@ -252,7 +159,7 @@
     try { localStorage.setItem('stickItBest', String(best)); } catch (e) {}
   }
   function refreshBestLabels() {
-    hudBest.textContent = best > 0 ? 'Best · Level ' + best : '';
+    hudBest.textContent = 'BEST  '+best+'   /   '+(spare?'1 RETRY':'LAST LIFE');
   }
   refreshBestLabels();
 
@@ -260,7 +167,7 @@
   var AC = null;
   function audio() {
     if (!AC) {
-      try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; }
+      try { AC = Arcade.context(); } catch (e) { AC = null; }
     }
     if (AC && AC.state === 'suspended') { AC.resume(); }
     return AC;
@@ -275,10 +182,10 @@
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol || 0.22, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(ac.destination);
+    o.connect(g); g.connect(Arcade.bus);
     o.start(t); o.stop(t + dur + 0.05);
   }
-  function sndShoot() { tone(300, 0.06, 'square', 0.10, 0, 520); }
+  function sndShoot() { Arcade.play('felt',3,.13); }
   // Pin landing: a weighty, satisfying thunk — a low sine body that
   // drops 180→52 Hz (the mass of the pin seating), a short woody
   // knock on top, a bright metallic ring off the pin head (the
@@ -289,39 +196,9 @@
   // sounds finished. All synthesized, no samples.
   var noiseBuf = null;
   function sndStick(final) {
-    var ac = audio(); if (!ac) return;
-    var t = ac.currentTime;
-    var o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(180, t);
-    o.frequency.exponentialRampToValueAtTime(52, t + 0.11);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(final ? 0.55 : 0.46, t + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + (final ? 0.22 : 0.16));
-    o.connect(g); g.connect(ac.destination);
-    o.start(t); o.stop(t + (final ? 0.26 : 0.20));
-    tone(430, 0.05, 'triangle', 0.20, 0, 180);
-    tone(2093, final ? 0.34 : 0.09, 'sine', final ? 0.10 : 0.055);
-    tone(2960, final ? 0.22 : 0.06, 'sine', final ? 0.05 : 0.028, 0.004);
-    if (final) {
-      tone(784, 0.16, 'triangle', 0.10, 0.10);
-      tone(1175, 0.30, 'triangle', 0.09, 0.19);
-    }
-    try {
-      if (!noiseBuf) {
-        var len = Math.floor(ac.sampleRate * 0.03);
-        noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
-        var d = noiseBuf.getChannelData(0);
-        for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-      }
-      var src = ac.createBufferSource(); src.buffer = noiseBuf;
-      var hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
-      var ng = ac.createGain(); ng.gain.value = final ? 0.26 : 0.22;
-      src.connect(hp); hp.connect(ng); ng.connect(ac.destination);
-      src.start(t);
-    } catch (e) {}
+    Arcade.play(final?'win':'bell',3+stuck%5,.19);
   }
-  function sndFail()  { tone(220, 0.28, 'sawtooth', 0.16, 0, 70); }
+  function sndFail() { Arcade.play('loss'); }
   // Boss phase / layer change: a low thud so the escalation is heard coming.
   function sndPhase() { tone(110, 0.16, 'triangle', 0.26, 0, 55); tone(660, 0.05, 'square', 0.06, 0.02); }
   // Socket hit on the hole boss: a deep seat-thud with a bright ring on
@@ -507,6 +384,7 @@
 
   // ---------- Game state ----------
   var state = 'playing'; // always playing — no menus, no interstitial states
+  var spare = true, recoil=0, retry=0, queueMotion=0;
   var level = 1;
   var cfg = levelConfig(1);
   var rotation = 0;        // wheel rotation (rad)
@@ -896,26 +774,24 @@
   // can never put two pins in flight and a flying pin is never
   // joined by a second one.
   function shoot() {
+    if(retry>0)return;
+    Arcade.dismiss();
     // shooting is held during a flip wind-up, so a reversal can
     // never catch a pin in the air — and during the level-clear
     // hold, while the last pin's sound rings out
     if (queue.length === 0 || flies.length > 0 || windUp > 0 || clearPending) return;
+    queueMotion=1;
     var num = queue.shift();
     flies.push({ t: 0, dur: FLY_TIME, num: num, fromY: QUEUE_TOP });
     sndShoot();
   }
 
-  // Death: straight back to level 1, instantly — no fail state, no
-  // waiting. The new run rolls a fresh run seed first, so the levels
-  // it deals are a brand-new set, never a replay of the run that
-  // just ended. The red flash and shake are set after the reset so
-  // they play over the fresh level 1.
   function failRun() {
     sndFail();
-    runSeed = (Math.random() * 4294967296) >>> 0;
-    setupLevel(1);
-    shake = 14;
-    flashRed = 1;
+    retry=.54;
+    flashRed=.8;
+    shake=7;
+    Arcade.announce(spare?'Second chance':'Run complete',spare?'Retry level '+level:'Reached level '+level,1750);
   }
 
   // ---------- Level clear: let the last pin's sound ring out ----------
@@ -931,7 +807,8 @@
   var clearPending = false;
   var clearTimer = 0;
   function beginClear() {
-    if (level > best) { best = level; saveBest(); }
+    if (level > best) { best = level; saveBest(); refreshBestLabels(); }
+    Arcade.announce('Level '+level+' clear',level%5===4?'Boss next':'',860);
     clearPending = true;
     clearTimer = CLEAR_HOLD;
     shake = Math.max(shake, 5);
@@ -959,6 +836,7 @@
   }
 
   function landPin(f) {
+    recoil=1;
     var num = f.num;
     // The pin lands at the bottom of the wheel: world angle +90deg.
     // Its angle relative to the wheel is what gets stored.
@@ -1083,323 +961,62 @@
   // hexagon, triangle, star or donut. r defaults to headR; armoured
   // boss pins pass a bigger r and get an inner ring so they read as
   // heavier.
-  function drawPinHead(x, y, num, isBad, r) {
-    r = r || headR;
-    var shape = theme.pin;
-    ctx.beginPath();
-    if (shape === 'square') {
-      var s = r * 0.88, rad = r * 0.38;
-      ctx.moveTo(x - s + rad, y - s);
-      ctx.arcTo(x + s, y - s, x + s, y + s, rad);
-      ctx.arcTo(x + s, y + s, x - s, y + s, rad);
-      ctx.arcTo(x - s, y + s, x - s, y - s, rad);
-      ctx.arcTo(x - s, y - s, x + s, y - s, rad);
-      ctx.closePath();
-    } else if (shape === 'diamond') {
-      var d = r * 1.08;
-      ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y);
-      ctx.closePath();
-    } else if (shape === 'hex') {
-      for (var h = 0; h < 6; h++) {
-        var ha = Math.PI / 6 + h * Math.PI / 3;
-        var hx = x + Math.cos(ha) * r, hy = y + Math.sin(ha) * r;
-        if (h === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+  function ring(x,y,r,stroke,width,start=0,end=Math.PI*2){
+    ctx.beginPath();ctx.arc(x,y,r,start,end);
+    ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();
+  }
+  function orb(x,y,r,color) {
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fillStyle=color;ctx.fill();
+  }
+  function drawPinHead(x,y,num,isBad,r=headR){
+    const col=isBad?'#ff6d83':num==null?theme.accent:INK;
+    const g=ctx.createRadialGradient(x-r*.28,y-r*.5,0,x,y,r);
+    g.addColorStop(0,'#ffffff');g.addColorStop(.46,col);g.addColorStop(1,col+'ac');
+    orb(x,y,r+1.5,BG);orb(x,y,r,g);
+    ring(x,y,r,col,1.35);
+    if(num!=null){
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='900 '+Math.max(8,r*(num>9?.82:1.04))+'px system-ui';
+      ctx.fillStyle=BG;
+      ctx.fillText(num,x,y+.6);
+    }else orb(x,y,r*.38,BG);
+  }
+  function drawPattern(){
+    ctx.save();
+    for(let j=0;j<85;j++){
+      const a=j*2.399+elapsed*.022,r=65+((j*73)%500);
+      ctx.globalAlpha=.15+.12*Math.sin(elapsed*1.5+j);
+      orb(CX+r*Math.cos(a),CY+r*Math.sin(a),j%3?.9:1.6,INK);
+    }
+    ctx.globalAlpha=1;
+    ring(CX,CY,orbitR,INK+'33',1.25);
+    ring(CX,CY,orbitR+30,INK+'16',1);
+    if(recoil>0){
+      ctx.globalAlpha=recoil;
+      ring(CX,CY+orbitR,headR+(1-recoil)*39,theme.accent,2.5*recoil);
+    }
+    ctx.restore();
+  }
+  function drawWheel(wr){
+    ctx.save();
+    ctx.translate(CX,CY);ctx.rotate(rotation);
+    const radius=wr+Math.sin(recoil*Math.PI)*2;
+    const color=isBoss?'#fb566d':INK;
+    ctx.shadowColor=color;ctx.shadowBlur=14;
+    orb(0,0,radius,color);ctx.shadowBlur=0;
+    for(let i=0;i<12;i++){
+      ctx.rotate(Math.PI/6);
+      ring(0,0,radius+5,color,2,.07,.40);
+      if(isBoss){
+        ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-7,-radius+1);
+        ctx.lineTo(0,-radius-13);ctx.lineTo(7,-radius+1);ctx.fill();
       }
-      ctx.closePath();
-    } else if (shape === 'triangle') {
-      for (var t = 0; t < 3; t++) {
-        var ta = -Math.PI / 2 + t * (Math.PI * 2 / 3);
-        var tx = x + Math.cos(ta) * r * 1.18, ty = y + Math.sin(ta) * r * 1.18;
-        if (t === 0) ctx.moveTo(tx, ty); else ctx.lineTo(tx, ty);
-      }
-      ctx.closePath();
-    } else if (shape === 'star') {
-      for (var st = 0; st < 10; st++) {
-        var sa = -Math.PI / 2 + st * Math.PI / 5;
-        var sr = (st % 2 === 0) ? r * 1.16 : r * 0.56;
-        var sx = x + Math.cos(sa) * sr, sy = y + Math.sin(sa) * sr;
-        if (st === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-      }
-      ctx.closePath();
-    } else {
-      ctx.arc(x, y, r, 0, Math.PI * 2);
     }
-    if (theme.glow) { ctx.shadowColor = INK; ctx.shadowBlur = 10; }
-    ctx.fillStyle = isBad ? RED : INK;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    var bevel = ctx.createLinearGradient(x, y-r, x, y+r);
-    bevel.addColorStop(0, 'rgba(255,255,255,.4)');
-    bevel.addColorStop(.4, 'rgba(255,255,255,0)');
-    bevel.addColorStop(1, 'rgba(0,0,35,.19)');
-    ctx.fillStyle = bevel;
-    ctx.fill();
-    if (shape === 'donut') {
-      // punched centre in the background colour; the number sits in it
-      ctx.beginPath();
-      ctx.arc(x, y, r * 0.54, 0, Math.PI * 2);
-      ctx.fillStyle = isBad ? '#fff' : BG;
-      ctx.fill();
-    }
-    if (r > headR) {
-      // armoured pin: inner ring in the background colour
-      ctx.beginPath();
-      ctx.arc(x, y, r - 5.5, 0, Math.PI * 2);
-      ctx.strokeStyle = isBad ? '#fff' : BG;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    if (num !== null && num !== undefined) {
-      ctx.fillStyle = isBad ? '#fff' : (shape === 'donut' ? INK : BG);
-      var fs = (shape === 'triangle' || shape === 'star') ? Math.max(8, (num >= 10 ? 9 : 10.5) * (r / HEAD_R))
-             : Math.max(11, (num >= 10 ? 13 : 15) * (r / HEAD_R));
-      ctx.font = '900 ' + fs + 'px ' + theme.font;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(num), x, y + (shape === 'triangle' ? 2.5 : 0.5));
-    }
+    if(!isBoss)ring(0,0,wr-6,BG+'4a',2);
+    ctx.restore();
   }
 
-  // Background pattern for the theme, drawn in logical space. Most
-  // patterns are one tone; dots, polka and the checkerboard get a
-  // second tone in the theme's accent colour.
-  function drawPattern() {
-    if (theme.pattern === 'none') return;
-    var ps = theme.patScale;
-    ctx.strokeStyle = theme.pat;
-    ctx.fillStyle = theme.pat;
-    var x, y, i;
-    if (theme.pattern === 'grid') {
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (x = 0; x <= LW; x += 40 * ps) { ctx.moveTo(x, -30); ctx.lineTo(x, LH + 30); }
-      for (y = 0; y <= LH; y += 40 * ps) { ctx.moveTo(-30, y); ctx.lineTo(LW + 30, y); }
-      ctx.stroke();
-    } else if (theme.pattern === 'dots' || theme.pattern === 'polka') {
-      var gap = (theme.pattern === 'polka' ? 92 : 38) * ps;
-      var rr = theme.pattern === 'polka' ? 13 : 2;
-      var row = 0, n = 0;
-      for (y = 10; y < LH + 30; y += gap, row++) {
-        for (x = (row % 2 ? gap / 2 : 0) + 8; x < LW + 30; x += gap, n++) {
-          ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2);
-          if (n % 5 === 4) { ctx.fillStyle = theme.pat2; ctx.fill(); ctx.fillStyle = theme.pat; }
-          else ctx.fill();
-        }
-      }
-    } else if (theme.pattern === 'rays') {
-      ctx.lineWidth = 10;
-      ctx.beginPath();
-      for (i = 0; i < 24; i++) {
-        var ra = (i / 24) * Math.PI * 2;
-        ctx.moveTo(CX + Math.cos(ra) * (wheelR + 46), CY + Math.sin(ra) * (wheelR + 46));
-        ctx.lineTo(CX + Math.cos(ra) * 560, CY + Math.sin(ra) * 560);
-      }
-      ctx.stroke();
-    } else if (theme.pattern === 'diag' || theme.pattern === 'cross') {
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (i = -LH; i < LW + LH; i += 34 * ps) {
-        ctx.moveTo(i, -30); ctx.lineTo(i + LH + 60, LH + 30);
-        if (theme.pattern === 'cross') { ctx.moveTo(i, -30); ctx.lineTo(i - LH - 60, LH + 30); }
-      }
-      ctx.stroke();
-    } else if (theme.pattern === 'rings') {
-      ctx.lineWidth = 2;
-      for (i = 0; i < 9; i++) {
-        ctx.beginPath();
-        ctx.arc(CX, CY, wheelR + 52 + i * 48 * ps, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else if (theme.pattern === 'waves') {
-      ctx.lineWidth = 2;
-      for (y = 8; y < LH + 30; y += 34 * ps) {
-        ctx.beginPath();
-        for (x = -12; x <= LW + 12; x += 12) {
-          var wy = y + Math.sin(x * 0.045 + y * 0.6) * 5;
-          if (x === -12) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
-        }
-        ctx.stroke();
-      }
-    } else if (theme.pattern === 'checker') {
-      var cs = 46 * ps, gx, gy;
-      for (gy = 0; gy * cs < LH + cs; gy++) {
-        for (gx = 0; gx * cs < LW + cs; gx++) {
-          if ((gx + gy) % 2 === 0) {
-            ctx.fillStyle = ((gx * 7 + gy * 3) % 11 === 0) ? theme.pat2 : theme.pat;
-            ctx.fillRect(gx * cs, gy * cs, cs, cs);
-          }
-        }
-      }
-      ctx.fillStyle = theme.pat;
-    } else if (theme.pattern === 'tri') {
-      var ts2 = 44 * ps;
-      ctx.lineWidth = 1.5;
-      for (y = 6; y < LH + ts2; y += ts2 * 0.88) {
-        for (x = 4; x < LW + ts2; x += ts2) {
-          ctx.beginPath();
-          ctx.moveTo(x, y - ts2 * 0.42);
-          ctx.lineTo(x + ts2 * 0.46, y + ts2 * 0.36);
-          ctx.lineTo(x - ts2 * 0.46, y + ts2 * 0.36);
-          ctx.closePath();
-          ctx.stroke();
-        }
-      }
-    }
-  }
-
-  // The wheel itself, built to the theme's construction. Boss wheels
-  // override: a spiked gear in deep red that visibly turns (the
-  // layered boss darkens toward its core as layers break).
-  function drawWheel(wr) {
-    var style = isBoss ? 'gear' : theme.wheel;
-    var fill = isBoss ? (bossType === 'layers' ? LAYER_FILL[bossPhase] : BOSS_FILL) : INK;
-    if (theme.glow || isBoss) { ctx.shadowColor = fill; ctx.shadowBlur = isBoss ? 16 : 14; }
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = fill;
-    if (style === 'gear') {
-      // spoked gear: teeth rotate with the wheel so the spin reads
-      var teeth = 14, root = wr - 2, tip = wr + 8;
-      ctx.beginPath();
-      for (var i = 0; i < teeth; i++) {
-        var a0 = rotation + (i / teeth) * Math.PI * 2;
-        var step = Math.PI * 2 / teeth;
-        var pts = [
-          [a0, root], [a0 + step * 0.22, tip], [a0 + step * 0.52, tip], [a0 + step * 0.74, root]
-        ];
-        for (var k = 0; k < pts.length; k++) {
-          var px = CX + Math.cos(pts[k][0]) * pts[k][1];
-          var py = CY + Math.sin(pts[k][0]) * pts[k][1];
-          if (i === 0 && k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        }
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr - 13, 0, Math.PI * 2);
-      ctx.strokeStyle = isBoss ? BOSS_RING : BG;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    } else if (style === 'hex') {
-      ctx.beginPath();
-      for (var h = 0; h < 6; h++) {
-        var ha = rotation + h * Math.PI / 3;
-        var hx = CX + Math.cos(ha) * (wr + 4), hy = CY + Math.sin(ha) * (wr + 4);
-        if (h === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.beginPath();
-      for (var h2 = 0; h2 < 6; h2++) {
-        var hb = rotation + h2 * Math.PI / 3;
-        var hbx = CX + Math.cos(hb) * (wr - 11), hby = CY + Math.sin(hb) * (wr - 11);
-        if (h2 === 0) ctx.moveTo(hbx, hby); else ctx.lineTo(hbx, hby);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = BG;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    } else if (style === 'ring') {
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr - 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr - 4, 0, Math.PI * 2);
-      ctx.lineWidth = 9;
-      ctx.stroke();
-    } else if (style === 'double') {
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr - 10, 0, Math.PI * 2);
-      ctx.strokeStyle = BG;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr + 9, 0, Math.PI * 2);
-      ctx.strokeStyle = fill;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    } else if (style === 'dashed') {
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr + 9, 0, Math.PI * 2);
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash([10, 8]);
-      ctx.lineDashOffset = -rotation * 30;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    } else if (style === 'halo') {
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr + 10, 0, Math.PI * 2);
-      ctx.lineWidth = 4;
-      ctx.stroke();
-    } else if (style === 'ticks') {
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      // tick marks cut into the rim, rotating with the wheel
-      ctx.strokeStyle = BG;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (var ti = 0; ti < 28; ti++) {
-        var ta2 = rotation + (ti / 28) * Math.PI * 2;
-        ctx.moveTo(CX + Math.cos(ta2) * (wr - 3), CY + Math.sin(ta2) * (wr - 3));
-        ctx.lineTo(CX + Math.cos(ta2) * (wr - 12), CY + Math.sin(ta2) * (wr - 12));
-      }
-      ctx.stroke();
-    } else if (style === 'sun') {
-      // triangular rays around the disc, rotating with the wheel
-      ctx.beginPath();
-      for (var ri = 0; ri < 12; ri++) {
-        var ra2 = rotation + (ri / 12) * Math.PI * 2;
-        var rsp = Math.PI * 2 / 12;
-        ctx.moveTo(CX + Math.cos(ra2 - rsp * 0.20) * (wr - 2), CY + Math.sin(ra2 - rsp * 0.20) * (wr - 2));
-        ctx.lineTo(CX + Math.cos(ra2) * (wr + 16), CY + Math.sin(ra2) * (wr + 16));
-        ctx.lineTo(CX + Math.cos(ra2 + rsp * 0.20) * (wr - 2), CY + Math.sin(ra2 + rsp * 0.20) * (wr - 2));
-        ctx.closePath();
-      }
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    } else { // solid
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-    ctx.shadowBlur = 0;
-    // some themes ring the wheel with a fine accent rim
-    if (!isBoss && theme.rim && (style === 'solid' || style === 'ticks' || style === 'sun' || style === 'hex')) {
-      ctx.beginPath();
-      ctx.arc(CX, CY, wr + 13, 0, Math.PI * 2);
-      ctx.strokeStyle = theme.accent;
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  // Flip countdown markers: one small pip per pin left before the
-  // boss reverses direction, in a row above the wheel. The count
-  // itself is the tell — no numbers, no labels. When a single pin
-  // is left, its pip pulses and a soft ring breathes around the
-  // wheel: the next pin you land flips it.
   function drawFlipCountdown() {
     var n = pinsUntilFlip();
     if (n <= 0) return;
@@ -1714,20 +1331,25 @@
         var fl = flies[fi];
         var targetY = CY + orbitR;
         var p = Math.min(fl.t / fl.dur, 1);
-        var fy = fl.fromY + (targetY - fl.fromY) * p;
+        var fy = fl.fromY + (targetY - fl.fromY) * p*p;
+        ctx.fillStyle=INK+'55';
+        ctx.fillRect(QUEUE_X-2,fy,4,Math.min(fl.fromY-fy,38));
         drawPinHead(QUEUE_X, fy, fl.num, false, headR);
       }
 
-      // queue (next pin at the top, numbers descending, like the screenshot)
-      // No stem: the queue pins are bare dots with no line up to the wheel,
-      // and flying pins are bare dots too — a pin only gets its spoke
-      // once it sticks. Pins already in the air have left the queue.
-      var show = queue;
-      for (var q = 0; q < show.length; q++) {
-        var qy = QUEUE_TOP + q * QUEUE_GAP;
-        if (qy > LH + headR) break;
-        drawPinHead(QUEUE_X, qy, (pinNums || q === 0) ? show[q] : null, false, headR);
+      // A fixed launch socket and a compact magazine, even for 30 pins.
+      ring(CX,QUEUE_TOP,headR+9,INK+'70',2);
+      const lift=Math.pow(queueMotion,3);
+      for(let q=Math.min(3,queue.length-1);q>=0;q--){
+        const pos=q+lift;
+        ctx.globalAlpha=Math.max(0,1-pos*.26);
+        drawPinHead(CX,QUEUE_TOP+pos*44,queue[q],false,headR*(1-.10*pos));
       }
+      ctx.globalAlpha=1;ctx.fillStyle=INK;ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='800 15px system-ui';
+      ctx.fillText(isBoss?({hole:'Hit the glowing socket',layers:'Crack the layers',counter:'Avoid the orbiters',phases:'Watch the reversal'})[bossType]:'Tap to fire',CX,675);
+      ctx.fillStyle='#e2efff';ctx.font='600 12px system-ui';
+      ctx.fillText(queue.length+' remaining',CX,699);
     }
 
     // red failure flash
@@ -1741,9 +1363,20 @@
   // ---------- Main loop ----------
   var last = performance.now();
   function frame(now) {
+    if (Arcade.paused) { last = now; requestAnimationFrame(frame); return; }
     var dt = Math.min((now - last) / 1000, 0.05);
     last = now;
 
+    recoil=Math.max(0,recoil-dt*4);
+    queueMotion=Math.max(0,queueMotion-dt*7);
+    if(retry>0) {
+      retry-=dt;flashRed=Math.max(0,flashRed-dt*2);shake=Math.max(0,shake-35*dt);
+      if(retry<=0){
+        if(spare){spare=false;setupLevel(level);}
+        else {spare=true;runSeed=Math.floor(Math.random()*4294967296);setupLevel(1);}
+      }
+      draw();requestAnimationFrame(frame);return;
+    }
     elapsed += dt;
     // flip wind-up clock: when the beat runs out, the pending flip
     // applies and the wheel starts turning the other way
