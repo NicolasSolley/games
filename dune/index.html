@@ -64,7 +64,7 @@
       // downslope ahead; a little wooden dock juts off the edge of
       // that hill and the stick-bow's post stands on the dock.
       var LAUNCH_WX = 441;
-      var AIM_DEF = -0.84; // default launch angle, rad (~48 deg up)
+      var AIM_DEF = -0.635; // A tap clears the opening valley and meets the next descent.
 
       var canvas = document.getElementById('game');
       var ctx = canvas.getContext('2d');
@@ -175,46 +175,13 @@
       }
 
       // ---------- Terrain: smooth layered sine dunes ----------
-      function terrainBase(wx) {
-        return 452
-          + 55 * Math.sin(wx * 0.0036 + 1.7)
-          + 38 * Math.sin(wx * 0.0072 + 2.3)
-          + 9 * Math.sin(wx * 0.0135 + 5.1);
-      }
+      // Smoothly varying wavelength keeps connected valleys free of steps.
+      const GRAVITY = 690, DIVE = 2380, MAX_ROLL = 1100;
       function groundY(wx) {
-        // DRAMATIC hills on the same smooth layered-sine shape: the
-        // whole terrain is amplified x1.85 in height and stretched
-        // x1.22 in length around the launch crest (LAUNCH_WX stays a
-        // crest, slope 0 there). Crests stand ~twice as tall and the
-        // faces run far steeper (max slope ~0.85, was ~0.56), so a
-        // held dive down a face builds serious speed and a fast crest
-        // crossing launches the ball way up. The stretch keeps every
-        // hill WIDE even as it grows: the downslope landing stretches
-        // are longer than before, with big butter zones — and the
-        // landing verdict thresholds in land() are scaled to the
-        // steeper slopes, so landings stay just as forgiving.
-        // Dramatic where it launches you, forgiving where you land.
-        var base = 452 + 1.85 * (terrainBase(LAUNCH_WX + (wx - LAUNCH_WX) / 1.22) - 452);
-        // ROLLING HILLS past the start (Nick, Dec 7): the base sines
-        // cancel in places, leaving flat stretches, and add in others
-        // into sheer kickers. This extra layer fades in past the
-        // starting stretch (nothing changes before ~1400px out, so
-        // the opening map is EXACTLY as it was) and guarantees a
-        // regular crest-and-downslope rhythm everywhere after — a
-        // hill every ~620px to dive into and launch off, so there is
-        // always a next slope to hit. Smooth sines only: rolling,
-        // never sheer. Bigger and more frequent Dec 7 (was 30/14px
-        // at ~776/~385px periods — the map still felt flat and it
-        // was hard to keep speed up): now 50/24px at ~616/~308px
-        // periods, so faces run steeper, dives build speed faster,
-        // and there are more launch ramps and downslope butter
-        // zones to keep flow going.
-        var dx = wx - LAUNCH_WX;
-        var fade = Math.max(0, Math.min(1, (dx - 1400) / 1600));
-        if (fade > 0) {
-          base += fade * (50 * Math.sin(wx * 0.0102 + 0.9) + 24 * Math.sin(wx * 0.0204 + 3.7));
-        }
-        return base;
+        const d = wx - LAUNCH_WX;
+        const phase = d * .0094 + .44 * Math.sin(.0026*d);
+        return 438 - (85 + 13*Math.sin(.0033*d))*Math.cos(phase)
+          + 20*Math.sin(.002*d) + 7*Math.sin(.005*d);
       }
       function groundSlope(wx) {
         var e = 2.5;
@@ -409,7 +376,7 @@
           firePull: 0,            // the bow's snap animation afterwards
           snapT: 99,              // time since the shot (bow snap)
           kick: 0,                // camera kick from the release
-          camX: LAUNCH_WX - BALL_X,
+          camX: LAUNCH_WX - BALL_X, look:0,
           speed: 0,
           waveX: LAUNCH_WX - 900,  // chasing wave front (world x) — the way to lose: it rolls in from behind and never stops
           waveT: 0,              // seconds the wave has been chasing (its speed grows with this)
@@ -538,7 +505,7 @@
       }
       function release() {
         if (!S) return;
-        if (S.state === 'aim') { launch(); return; }
+        if (S.state === "aim") { if(S.aimHeld) launch(); return; }
         S.holding = false;
       }
       function launch() {
@@ -561,17 +528,10 @@
         S.fireAng = ang; S.firePull = pull; S.snapT = 0;
         S.kick = 0.3 + pullF * 0.75;
         S.shake = Math.max(S.shake, 0.18 + pullF * 0.3);
-        // BIGGER PULL (Nick, Dec 7): the draw is deeper now — max
-        // 340px, power 470 + pull*2.2, topping out at ~1218. A full
-        // pull is a proper big launch again (still well under the old
-        // 1580 rocket), while a plain tap stays the same modest hop —
-        // the big heights are earned by chaining held dives until the
-        // ball is carrying serious speed (see the gravity note in
-        // flight). The string pulls visibly farther and trembles
-        // harder at full draw, so the big pull READS big too.
-        var power = 470 + pull * 2.2;
+        var power = 660 + pull * .82;
         S.speed = Math.max(300, Math.min(1100, power * Math.cos(ang)));
-        S.vy = -power * Math.sin(-ang);
+        S.ballY = bowGeom(BALL_X).cy;
+        S.vy = power * Math.sin(ang);
         S.maxHeight = 0; S.airTime = 0; S.pending = 0;
         sndLaunch(pullF);
         // dust and splinters kicked up off the dock as it fires
@@ -687,247 +647,70 @@
         if (S.kick > 0) S.kick = Math.max(0, S.kick - dt * 3.0);
         if (S.state === 'play' && S.shake > 0) S.shake = Math.max(0, S.shake - dt * 2.6);
 
-        var wx = S.camX + BALL_X;
-        var gy = groundY(wx);
-
+        let wx = S.camX + BALL_X;
         if (S.grounded) {
-          // Riding the terrain, Tiny Wings / Pony-Wings style: the
-          // ball's velocity is projected onto the slope tangent, so it
-          // hugs the surface exactly and can NEVER bounce or hop on
-          // its own. And ALL drive is input-driven — there is no
-          // auto-roll; the only floor on speed is the slow forward
-          // creep a held press guarantees (see below):
-          //  - HOLD presses the ball into the hill: strong gravity
-          //    along the slope, so it dives down hills fast, drags
-          //    uphill, and stays glued over crests. Holding NEVER
-          //    applies any upward force, anywhere.
-          //  - NO INPUT: friction bleeds the speed away until the
-          //    ball settles and sticks on the hill, exactly like the
-          //    bird in Tiny Wings sitting still until you dive. The
-          //    ball can sit still safely — the chasing wave is what
-          //    ends the run now, not stopping.
-          var slope = groundSlope(wx);
-          if (S.holding) {
-            S.dove = true;
-            // PORTED (haqu/tiny-wings, MIT): the dive is ONE downward
-            // acceleration — world gravity 9.8 m/s² plus the dive
-            // force 40 N on the 0.60 kg hero (radius 14 pt at 32 pt/m,
-            // density 1) = 66.5 m/s² — total 76.3 m/s² = 2442 px/s²
-            // at our 32 px/m. Its along-slope effect on the forward
-            // speed is A·slope/(1+slope²) (sinθ·cosθ), exactly the
-            // shape this formula already had; only the constant is
-            // now the references' number, not a tuned one.
-            // FLOW (Nick, Dec 7): speed is earned by consistently
-            // hitting slopes — the perfect-takeoff streak (combo)
-            // scales the dive, up to +50% at a 5-streak, so chained
-            // good play genuinely feels faster. The 2442 base is
-            // still the ported haqu/tiny-wings constant.
-            var flowMul = 1 + 0.10 * Math.min(5, S.combo);
-            // Downhill holds are FASTER (Nick, Dec 7): skating down
-            // a slope should feel powerful — the dive drive is 3200
-            // going down, 2442 going up, so holding down a face
-            // builds speed noticeably quicker. Uphill behaviour is
-            // unchanged (the wave catches grinders); only the
-            // downhill fun is boosted.
-            var diveA = slope > 0 ? 3200 : 2442;
-            S.speed += diveA * flowMul * slope / (1 + slope * slope) * dt;
-            // Missed-landing mercy (Nick): while held, the ball
-            // ALWAYS keeps creeping slowly forward — the slope drag
-            // above can slow the creep but never cancel it, so a bad
-            // touchdown that bleeds the ball's speed to nothing (an
-            // upslope or flat landing instead of the downslope) can
-            // never strand it. A stalled ball is safe until the
-            // chasing wave catches it.
-            if (S.speed < 52) S.speed = 52;
-          } else {
-            S.speed -= (35 + S.speed * 0.5) * dt;
-            if (S.speed < 6) S.speed = 0;
-            // Post-landing grace (Nick, Dec 7): for a few seconds
-            // after any touchdown the ball keeps rolling forward at
-            // a good clip (150 px/s) on its own, so the flow never
-            // dies on touchdown and an uphill landing can never
-            // strand it. The chasing wave is the only thing that
-            // can end the run.
-            if (S.graceT > 0) {
-              S.graceT -= dt;
-              if (S.speed < 150) S.speed = 150;
-            }
-          }
-          S.speed = Math.max(0, Math.min(1350, S.speed));
-          S.camX += S.speed * dt;
-          wx = S.camX + BALL_X;
-          gy = groundY(wx);
-          slope = groundSlope(wx);
-          S.ballY = gy - BALL_R;
-          // velocity follows the surface exactly (tangent projection)
-          S.vy = S.speed * slope;
-          // Stopping dead no longer ends the run by itself (Nick,
-          // Dec 7): the chasing wave is the pressure now. Dawdle
-          // and it catches you; keep chaining slopes and you pull
-          // away. The ball can sit still on the hill until the
-          // wave arrives.
-          // rolling sparkle, occasionally
-          if (S.speed > 40 && Math.random() < dt * 6) {
-            S.particles.push({ x: BALL_X - 8, y: S.ballY + BALL_R - 2, vx: -40 - Math.random() * 40, vy: -20 - Math.random() * 30, r: 1 + Math.random() * 1.6, life: 0.6, color: '#fff7cf' });
-          }
-          // Leaving the ground — COPIED from the references: NEITHER
-          // repo gives the ball ANY lift at a crest. In haqu the hero
-          // is a plain Box2D circle (restitution 0) and in Pony-Wings
-          // the velocity is simply projected onto the slope; contact
-          // ends when the terrain curves away faster than gravity can
-          // hold the body on it, and the ball leaves with EXACTLY its
-          // tangent velocity — no boost, no forward surge. Flight
-          // height is then purely v²/2g: one slide or a few can only
-          // buy a modest hop, and the big air comes only after many
-          // held dives have compounded the speed, run over run of
-          // hills. (Our old +620 lift bonus is deleted for exactly
-          // this reason — it rocketed the ball sky-high off a single
-          // dive.) The separation test is that same contact-loss
-          // condition: required centripetal pull v_t²·curvature vs
-          // gravity into the surface, g·cosθ with g = 460 px/s² (the
-          // firmer gravity below — it takes more built-up speed to
-          // break contact now, which is the point).
-          // It can only happen with speed the PLAYER built by holding
-          // a dive (S.dove, spent by the launch); while held, the
-          // press keeps it glued at any speed; the ball can never
-          // jump on its own.
-          if (!S.holding && S.dove && S.speed > 0) {
-            var curv = groundCurve(wx);
-            if (curv > 0 && slope > -0.62 && slope < 0.55) {
-              var vt = S.speed * Math.sqrt(1 + slope * slope);
-              var need = vt * vt * curv;
-              var avail = 460 / Math.sqrt(1 + slope * slope);
-              if (need > avail) {
-                S.vy = S.speed * slope; // tangent velocity only — no lift
-                S.grounded = false;
-                S.dove = false;
-                S.maxHeight = 0; S.airTime = 0; S.pending = 0;
-                // Perfect slide, judged AT TAKEOFF exactly as in
-                // haqu (Hero.tookOff): leaving the ground with upward
-                // velocity over kPerfectTakeOffVelocityY = 2.0 m/s
-                // (= 64 px/s at 32 px/m) stacks the streak; the 4th
-                // straight perfect takeoff lights FRENZY (our FEVER).
-                // A slow takeoff neither stacks nor resets — only a
-                // HIT at landing (see land()) resets the streak.
-                if (-S.vy > 64) {
-                  S.combo++;
-                  if (S.combo >= 4 && !S.fever) {
-                    S.fever = true;
-                    S.banner = { text: 'FEVER!', life: 1 };
-                    burst(BALL_X, S.ballY - 6, 10, '#ffe98a', 170);
-                  } else if (S.combo === 2 || S.combo === 3) {
-                    S.banner = { text: 'SMOOTH!', life: 1 };
-                  }
-                }
-                whoosh();
-              }
-            }
+          const slope = groundSlope(wx);
+          const gravity = S.holding ? DIVE : GRAVITY;
+          // Integrate speed along the arc. Gravity does work only through
+          // the change in height. Changing slope rotates that velocity.
+          const speed = S.speed * Math.hypot(1,slope);
+          const mid = groundSlope(wx + S.speed*dt*.5);
+          const dx = speed * dt / Math.hypot(1,mid);
+          const drop = groundY(wx+dx) - groundY(wx);
+          const roll = Math.min(MAX_ROLL, Math.sqrt(Math.max(180**2,
+            speed*speed + 2*gravity*drop)) * Math.exp(-(S.holding && mid<0 ? .34 : .052)*dt));
+          S.camX += dx;
+          wx += dx;
+          const next = groundSlope(wx);
+          S.speed = roll / Math.hypot(1,next);
+          S.ballY = groundY(wx) - BALL_R;
+          S.vy = S.speed * next;
+          // In screen coordinates a convex crest curves down. Release
+          // when the hill falls away faster than free flight would.
+          if (!S.holding && S.speed*S.speed*groundCurve(wx) > GRAVITY) {
+            S.grounded = false;
+            S.airTime = S.maxHeight = S.pending = 0;
+            if (S.vy < -100) whoosh();
           }
         } else {
-          // Ballistic flight — based on the PORTED NUMBERS
-          // (haqu/tiny-wings) with ONE deliberate change (Nick): the
-          // references' released gravity (9.8 m/s² = 314 px/s²) let a
-          // single launch or dive throw the ball ~1,400px+ into the
-          // sky — way too high, way too easily. Released gravity is
-          // firmed up to 460 px/s², so flight height (v²/2g) stays
-          // modest until the player has chained many held dives and
-          // is carrying real speed; only then does the ball climb
-          // high enough for the sky to turn to space. HOLD still adds
-          // the dive force: total 2442 px/s², the same constant as
-          // the ground dive. Fall speed clamps at haqu's
-          // minVelocityY, 40 m/s = 1280 px/s, and the hero's
-          // linearDamping 0.05 bleeds both velocity components ~5%/s
-          // in the air. No input ever pushes the ball up.
-          var grav = S.holding ? 2442 : 460;
-          S.vy += grav * dt;
-          if (S.vy > 1280) S.vy = 1280;
-          var dampF = 1 / (1 + 0.05 * dt); // haqu linearDamping = 0.05
-          S.speed *= dampF; S.vy *= dampF;
-          S.camX += S.speed * dt;
+          const acceleration = S.holding ? DIVE : GRAVITY;
+          S.camX += S.speed*dt;
           wx = S.camX + BALL_X;
-          gy = groundY(wx);
-          S.ballY += S.vy * dt;
+          S.ballY += (S.vy + .5*acceleration*dt)*dt;
+          S.vy = Math.min(1500,S.vy + acceleration*dt);
           S.airTime += dt;
-          var h = Math.max(0, gy - BALL_R - S.ballY);
-          if (h > S.maxHeight) S.maxHeight = h;
-          if (h > 34) {
-            var gain = dt * (h / 26);
+          const floor = groundY(wx);
+          const clearance = floor - BALL_R - S.ballY;
+          S.maxHeight = Math.max(S.maxHeight, clearance);
+          if (clearance > 34) {
+            const gain = dt * clearance / 26;
             S.score += gain; S.pending += gain;
           }
-          // trail
-          S.trail.unshift({ x: BALL_X, y: S.ballY, life: 1 });
-          // landing: touching the slope while closing on it (not in the
-          // first frames after leaving a crest, while it separates)
-          if (S.ballY + BALL_R >= gy &&
-              S.vy - S.speed * groundSlope(wx) > -30 &&
-              (S.airTime > 0.07 || S.ballY + BALL_R > gy + 5)) {
-            land(wx, gy);
-          }
+          if (clearance <= 0) land(wx, floor);
         }
-        // Dynamic camera zoom: the higher the ball flies above the
-        // terrain, the further the camera pulls back, so big air stays
-        // readable and the landing stays in view; it eases smoothly
-        // back to the 0.86 baseline as the ball comes down. The pull-back is
-        // deliberately STRONG (Nick: at height he couldn't see where
-        // to land or what was in front of him): it now bottoms out at
-        // 0.30 instead of 0.42 and gets there sooner, so at altitude
-        // roughly 40% more of the terrain ahead — the landing slope
-        // included — is on screen. The zoom stays anchored on the
-        // bottom edge (see draw()), so all of that extra view opens
-        // upward into the sky and forward over the hills, never down
-        // under the map, and the ball stays on screen throughout.
-        // The baseline is 0.86, not 1 (Nick, Dec 7): the camera sits
-        // a little zoomed out at all times, so the next slope is
-        // readable and chaining slopes feels easy — roughly 16% more
-        // terrain ahead on screen at ground level. The altitude
-        // pull-back still bottoms out at 0.30.
-        var airH = S.grounded ? 0 : Math.max(0, gy - BALL_R - S.ballY);
-        // smoothed altitude for the sky: eases toward the true height
-        // so the darkening / birds / stars fade in and out smoothly
-        // instead of snapping as the ball bobs
+        const gy = groundY(wx);
+        const airH = Math.max(0, gy - BALL_R - S.ballY);
+        if (Math.floor(S.score)>best) { best = Math.floor(S.score); saveBest(); }
         S.skyAlt += (airH - (S.skyAlt || 0)) * Math.min(1, dt * 2.4);
-        var zoomT = 0.86 - Math.min(0.56, airH * 0.0023);
-        S.zoom += (zoomT - S.zoom) * Math.min(1, dt * 4.2);
-        // Chasing wave (Nick, Dec 7): the way to lose. A wall of
-        // water rolls in from behind and never stops — go fast and
-        // you pull away, dawdle and it catches you. It starts 900px
-        // behind the ball and advances slowly at 65 px/s, speeding
-        // up +0.7/s to a 130 cap — and it HUNTS, gently: the
-        // slower the ball, the faster the wave closes, so a ball
-        // grinding uphill at the creep is still caught eventually
-        // while decent play (300+ px/s) pulls away forever. A
-        // dead-stopped ball survives ~6.5s at the starting gap
-        // (was ~2.3s — that was the instant-kill Nick felt), a
-        // creeping ball ~13s, and after a landing the 4s grace
-        // floor at 150 px/s actually pushes the wave back, so
-        // doing nothing after a landing buys ~12s total.
-        // Slowed way down Dec 7 (was 150 px/s +2.5/s to 260,
-        // hunt x1.2 to a 450 cap). The wave is the enforcer,
-        // not a timer — but a fair one now.
-        if (S.state === 'play') {
-          S.waveT += dt;
-          // The wave HUNTS a slow ball (Nick, Dec 7): its speed
-          // grows as the ball slows — base 65 px/s (+0.7/s to a
-          // 130 cap) plus up to +70 when the ball is crawling,
-          // capped at 170 total. A ball grinding uphill at the 52
-          // creep is caught in ~13s; a ball flowing at 300+
-          // pulls away. The wave is the enforcer, not a timer.
-          var waveSpeed = Math.min(130, 65 + S.waveT * 0.7) + Math.max(0, 200 - S.speed) * 0.35;
-          S.waveX += Math.min(170, waveSpeed) * dt;
-          var wGap = (S.camX + BALL_X) - S.waveX;
-          if (wGap < 260) S.shake = Math.max(S.shake, 0.15); // rumble as it nears
-          if (wGap <= BALL_R) {
-            burst(BALL_X, S.ballY, 26, '#7dd7ff', 260);
-            burst(BALL_X, S.ballY, 14, '#ffffff', 200);
-            sndCrash();
-            Arcade.announce('Wave caught you · '+Math.floor(S.score),'Hold downhill, release at the bottom',2650);
-            resetRun(); S.hint = 0; return;
-          }
+        // Look farther down the track as momentum builds. Do not pump
+        // the camera in and out as the ground passes beneath a jump.
+        const cameraScale = .78 - Math.min(.31, S.speed*.00041);
+        const zoomT = Math.min(cameraScale, 485/Math.max(1,700-S.ballY));
+        S.zoom += (zoomT-S.zoom)*(1-Math.exp(-3.8*dt));
+        S.look += (.17-S.look)*(1-Math.exp(-4*dt));
+        S.waveT += dt;
+        const chase = Math.min(545,265+S.waveT*5);
+        S.waveX = Math.max(S.waveX+chase*dt, wx-1100);
+        if (wx - S.waveX <= BALL_R) {
+          S.state = 'crashed'; S.crashT = 1.25;
+          S.holding = false;
+          burst(BALL_X,S.ballY,26,'#7dd7ff',260);
+          sndCrash();
+          Arcade.announce('Wave caught you · '+Math.floor(S.score),'Hold downhill, release at the bottom',2000);
+          return;
         }
+        S.trail.unshift({x:BALL_X,y:S.ballY,life:1});
         spawnCoinsAhead();
-        if (S.grounded) {
-          S.trail.unshift({ x: BALL_X, y: S.ballY, life: 1 });
-        }
         for (var i = S.trail.length - 1; i >= 0; i--) {
           S.trail[i].life -= dt * 2.6;
           S.trail[i].x -= S.speed * dt * (S.state === 'play' ? 1 : 0);
@@ -1081,160 +864,38 @@
       }
 
       function land(wx, gy) {
-        S.impact=Math.min(1,Math.max(0,S.vy)/950);
-        S.contact=S.time;
-        // First touchdown on a slope: the run is underway now, so
-        // heat may start building — never before (the opening bow
-        // flight shows a plain white ball, zero fire).
-        S.earned = true;
-        // Landing quality is judged by WHERE on the slope the ball touches
-        // down (the zones are never drawn — they only shape the physics).
-        // The zones are deliberately GENEROUS — the maps are meant to be
-        // easy to land on:
-        //  - butter zone: a wide band — any downslope, the flat valley,
-        //    and even a gentle upslope (slope >= -0.28) — with the
-        //    descent angle anywhere within a wide 1.00 rad of the slope:
-        //    a perfect slide, speed kept, the SMOOTH streak stacks up.
-        //  - upper orange: only a really steep fall (diff >= 1.00) onto
-        //    a downslope — no slide, the ball thuds down and stays
-        //    glued (it never bounces), streak resets.
-        //  - valley orange: everything else survivable — momentum kept,
-        //    but the streak resets.
-        //  - red zone: only a steep upslope (slope < -0.52), and even
-        //    there the speed cut is soft now.
-        // (The slope cut-offs are scaled up from the old gentler hills
-        // — -0.20 / -0.38 / 0.85 — in step with the dramatic terrain's
-        // steeper faces, so the same share of the hillside stays in
-        // each zone and landings stay just as forgiving.)
-        // No landing wrecks the run outright (Nick): even the most
-        // violent impact just slams the ball into the hill and bleeds
-        // most of its speed — the run ends only when the ball rolls
-        // to a complete stop.
-        var slope = groundSlope(wx);
-        var slopeAng = Math.atan2(slope, 1);
-        var velAng = Math.atan2(S.vy, S.speed);
-        var diff = Math.abs(velAng - slopeAng);
-        var pts = Math.round(S.pending);
-        var wasBig = S.maxHeight > 40 && S.airTime > 0.28;
-
-        S.ballY = gy - BALL_R;
-
-        // Touchdown: the velocity is projected onto the slope
-        // tangent (the terrain-follow the examples use) — the
-        // component along the surface is kept, the component into
-        // the surface is absorbed. The ball NEVER bounces: a clean
-        // downslope landing keeps its momentum, an upslope landing
-        // bleeds it. The zone verdicts below then adjust that
-        // projected speed.
-        var preSpeed = S.speed;
-        var vtan = (S.speed + S.vy * slope) / Math.sqrt(1 + slope * slope);
-        S.speed = Math.max(0, vtan / Math.sqrt(1 + slope * slope));
-        // Flow after landing (Nick, Dec 7): a touchdown must not dump
-        // the ball to a near-stop — the projected speed keeps at least
-        // half the incoming speed, so the run keeps moving quickly
-        // from slope to slope. Only a genuinely bad slam (the violent
-        // branch below) cuts it further.
-        S.speed = Math.max(S.speed, preSpeed * 0.5);
-        // a touchdown spends the dive: the ball cannot leave the
-        // ground again until the player holds to build speed anew
-        S.dove = false;
-        // HIT detection, mapped from haqu's HeroContactListener: a
-        // new contact whose velocity runs more than kMaxAngleDiff
-        // (2.4 rad) off the contact normal is a hit — equivalently a
-        // landing angle more than ~0.82 rad off the surface tangent.
-        // A hit is the ONLY thing that resets the perfect-slide
-        // streak, exactly as in the
-        // reference: soft landings of any zone keep the streak alive.
-        var isHit = wasBig && diff > 0.82;
-        if (isHit) { S.combo = 0; S.fever = false; S.heat = 0; }
-
-        if (wasBig && slope >= -0.52 && ((diff > 1.38 && S.vy > 1280) || (S.vy > 1750 && diff > 1.05))) {
-          // VIOLENT IMPACT — no longer a wreck (Nick): the ball
-          // slams into the hill and loses nearly half its speed, but
-          // the run goes on — only the chasing wave can end it.
-          // (This landing is always a hit by angle, so the streak
-          // reset already happened above.)
-          S.speed *= 0.55;
-          S.shake = Math.max(S.shake, 0.55);
-          burst(BALL_X, S.ballY, 22, '#ffffff', 230);
-          burst(BALL_X, S.ballY, 12, css(themeColor('glow')), 170);
-          sndCrash();
-          // falls through to the shared tail: grounded, glued, vy = 0
-        }
-
-        if (wasBig && slope < -0.52) {
-          // RED ZONE — only a genuinely steep upslope counts now
-          // (scaled from -0.38 for the steeper dramatic hills):
-          // gentler upslopes fall through to the
-          // butter/valley handling below instead of killing the run's
-          // pace. Even here the speed cut is far softer than before
-          // (keeps ~85%, was ~42%). The streak survives unless the
-          // landing was a hit (handled above).
-          S.speed = S.speed * 0.85;
-          if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 20, '#ffffff');
-          burst(BALL_X, gy - 2, 10, '#ffffff', 120);
-          S.pending = 0; S.maxHeight = 0; S.airTime = 0;
-          S.graceT = 4; // post-landing roll-on (see the shared tail)
-          S.grounded = true; S.vy = 0;
-          return;
-        }
-
-        if (wasBig && slope >= 0.07 && diff >= 1.00) {
-          // UPPER ORANGE — fell too steeply onto the shallow downslope.
-          // The ball NEVER bounces: it thuds down, stays glued to the
-          // slope, and rides on from there. Horizontal speed mostly
-          // carries. (This landing is always a hit by angle, so the
-          // streak reset already happened above.)
-          if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 21, '#ffffff');
-          burst(BALL_X, gy - 2, 7, '#fff3c4', 100);
-          S.speed *= 0.94;
-          // falls through to the shared tail: grounded, glued, vy = 0
-        }
-
-        if (wasBig && slope >= -0.28 && diff < 1.00) {
-          // BUTTER ZONE — a clean slide on the downslope: speed kept,
-          // and the flight's points are banked at the multiplier the
-          // TAKEOFF streak earned (the streak itself is counted at
-          // separation, haqu-style — landings no longer stack it).
-          // Speed compounds a little here too: every butter slide
-          // feeds a little extra pace into the next dive, so good
-          // play chains into bigger air over time, never all at once.
-          // FLOW: a butter slide banks speed that grows with the
-          // streak — +12 base, +8 per combo level up to +52 at a
-          // 5-streak, so consistent slope hits make the ball faster.
-          S.speed = Math.min(1350, S.speed + 12 + Math.min(S.combo, 5) * 8);
-          var mult = Math.pow(2, Math.min(S.combo, 3)); // 1, 2, 4, 8
-          var bonus = mult > 1 ? Math.max(2, Math.round(pts * (mult - 1) * 0.6 * (S.fever ? 1.5 : 1))) : 0;
-          S.score += bonus;
-          if (S.combo >= 1) {
-            S.banner = { text: S.fever ? 'FEVER! X8' : 'SMOOTH! X' + mult, life: 1 };
-            Arcade.play('bell', 3+Math.min(6,S.combo),.23);
+        const slope = groundSlope(wx), length = Math.hypot(1,slope);
+        const normal = Math.max(0,(S.vy - slope*S.speed)/length);
+        const tangent = (S.speed + slope*S.vy)/length;
+        const large = S.maxHeight > 32 && S.airTime > .2;
+        const smooth = slope > .11 && normal < Math.max(260,tangent*.88);
+        // A clean downhill catch carries momentum into the next valley.
+        // A nose-first hit costs speed, with enough roll left to recover.
+        let roll = Math.max(195, tangent, S.speed * .55);
+        if (large) {
+          S.combo = smooth ? S.combo+1 : 0;
+          S.fever = S.combo>=4;
+          if (smooth) {
+            roll += 22;
+            const bonus = Math.ceil(S.pending*.4*Math.min(5,S.combo));
+            S.score += bonus;
+            S.banner={text:(S.fever?'FEVER':'SMOOTH')+' +'+bonus,life:.8};
+            sndSmooth(Math.min(5,S.combo));
+          } else {
+            S.heat=0;
+            if (normal>470) {
+              S.shake=.24;
+              Arcade.play('wood',1,.2);
+            }
           }
-          addPopup(BALL_X + 26, S.ballY - 58, '+' + (pts + bonus), 24, '#ffffff');
-          burst(BALL_X, gy - 2, 12, '#ffffff', 130);
-          if (S.fever) {
-            S.speed = Math.min(1350, S.speed + 26);
-            burst(BALL_X, gy - 6, 9, '#ffe98a', 170);
-          }
-        } else if (wasBig) {
-          // VALLEY ORANGE — touchdown on the flat valley floor:
-          // momentum is kept and (unless it was a hit) so is the
-          // streak; only the multiplier payout is missed.
-          if (pts >= 3) addPopup(BALL_X + 24, S.ballY - 54, '+' + pts, 21, '#ffffff');
-          burst(BALL_X, gy - 2, 7, '#fff3c4', 100);
-        } else {
-          if (pts >= 3) addPopup(BALL_X + 22, S.ballY - 48, '+' + pts, 18, '#ffffff');
+          burst(BALL_X,gy-2,smooth?13:6,smooth?'#fff4a5':'#ffffff',125);
         }
-
-        S.pending = 0; S.maxHeight = 0; S.airTime = 0;
-        // Post-landing grace: 4 seconds of roll-on after ANY
-        // touchdown, so an uphill landing can never strand the ball
-        // — it keeps creeping forward even with no input until the
-        // player holds and takes over.
-        S.graceT = 4;
-        // However it came down, a landing ends on the ground, hugging the
-        // terrain — holding never bounces the ball back into the air.
-        S.grounded = true; S.vy = 0;
+        S.speed = Math.min(MAX_ROLL,roll)/length;
+        S.vy = S.speed*slope;
+        S.ballY = gy-BALL_R;
+        S.impact=Math.min(1,normal/900);
+        S.contact=S.time; S.grounded=true; S.earned=true;
+        S.maxHeight=S.airTime=S.pending=0;
       }
 
       function tickFx(dt) {
@@ -1353,8 +1014,10 @@
         // transform: its bottom is exactly anchorY (never anything
         // below the map), and its top reaches far up into the sky
         // as the zoom pulls back.
-        var wL = BALL_X + (visL - BALL_X) / zoom;
-        var wR = BALL_X + (visL + visW - BALL_X) / zoom;
+        var offset = visW*S.look/zoom;
+        ctx.translate(-offset,0);
+        var wL = offset + BALL_X + (visL - BALL_X) / zoom;
+        var wR = offset + BALL_X + (visL + visW - BALL_X) / zoom;
         var wT = anchorY + (visT - anchorY) / zoom;
         var wB = anchorY + (visT + visH - anchorY) / zoom;
         drawExt = Math.ceil(Math.max(-wL, wR - VW, 0)) + 24;
@@ -1841,11 +1504,11 @@
         if (S.state === 'aim') {
           drawBX = nockX; drawBY = nockY;
           // Match the release speed and the unheld gravity for the opening arc.
-          const force=470+aimPullNow*2.2;
+          const force=660+aimPullNow*.82;
           const vx=Math.max(300,Math.min(1100,force*dirX));
           for(let i=1;i<13;i++){
             const sec=i*.027;
-            const x=bgm.cx+vx*sec,y=bgm.cy+force*dirY*sec+230*sec*sec;
+            const x=bgm.cx+vx*sec,y=bgm.cy+force*dirY*sec+.5*GRAVITY*sec*sec;
             if(y>groundY(x+S.camX))break;
             ctx.beginPath();ctx.arc(x,y,3-i*.13,0,6.284);
             ctx.fillStyle='rgba(255,255,255,'+(1-i*.065)+')';ctx.fill();
@@ -1946,7 +1609,8 @@
         // before the wave itself comes into view.
         if (S.state === 'play') {
           var wvGap = (S.camX + BALL_X) - S.waveX;
-          if (S.waveX > wL - 340 && S.waveX < wR + 40) {
+          const waveScreen = S.waveX-S.camX;
+          if (waveScreen > wL - 340 && waveScreen < wR + 40) {
             // Crest follows the terrain (Dec 7 glitch fix): the old
             // flat top at groundY(waveX)-150 sliced through hills
             // and floated over valleys, so the wall looked broken
@@ -1955,10 +1619,10 @@
             // rolling over the dunes. It also fades in over the
             // first ~200px of visibility instead of popping into
             // existence at full opacity at the screen edge.
-            var wIn = Math.max(0, Math.min(1, (S.waveX - (wL - 340)) / 200));
-            var wTopAt = function (wx) { return groundY(wx) - 150 - Math.sin(t * 2.2) * 6; };
+            var wIn = Math.max(0, Math.min(1, (waveScreen - (wL - 340)) / 200));
+            var wTopAt = function (wx) { return groundY(wx+S.camX) - 150 - Math.sin(t * 2.2) * 6; };
             var wBot = wB + 120;
-            var wGrad = ctx.createLinearGradient(0, wTopAt(S.waveX), 0, wBot);
+            var wGrad = ctx.createLinearGradient(0, wTopAt(waveScreen), 0, wBot);
             wGrad.addColorStop(0, 'rgba(125,215,255,' + (0.95 * wIn).toFixed(3) + ')');
             wGrad.addColorStop(0.35, 'rgba(43,120,190,' + (0.92 * wIn).toFixed(3) + ')');
             wGrad.addColorStop(1, 'rgba(16,60,120,' + (0.95 * wIn).toFixed(3) + ')');
@@ -1966,21 +1630,21 @@
             ctx.beginPath();
             ctx.moveTo(wL - 40, wBot);
             ctx.lineTo(wL - 40, wTopAt(wL - 40) + 40);
-            for (var wxi = wL - 40; wxi <= S.waveX; wxi += 24) {
+            for (var wxi = wL - 40; wxi <= waveScreen; wxi += 24) {
               ctx.lineTo(wxi, wTopAt(wxi) + Math.sin(wxi * 0.05 + t * 3) * 8);
             }
-            ctx.lineTo(S.waveX, wBot);
+            ctx.lineTo(waveScreen, wBot);
             ctx.closePath();
             ctx.fillStyle = wGrad; ctx.fill();
             ctx.strokeStyle = 'rgba(255,255,255,' + (0.85 * wIn).toFixed(3) + ')';
             ctx.lineWidth = 4;
             ctx.beginPath();
-            for (var wfi = wL - 40; wfi <= S.waveX; wfi += 24) {
+            for (var wfi = wL - 40; wfi <= waveScreen; wfi += 24) {
               var wfy = wTopAt(wfi) + Math.sin(wfi * 0.05 + t * 3) * 8;
               if (wfi === wL - 40) ctx.moveTo(wfi, wfy); else ctx.lineTo(wfi, wfy);
             }
             ctx.stroke();
-            ctx.beginPath(); ctx.arc(S.waveX - 6, wTopAt(S.waveX) + 6, 16, 0, 6.284);
+            ctx.beginPath(); ctx.arc(waveScreen - 6, wTopAt(waveScreen) + 6, 16, 0, 6.284);
             ctx.fillStyle = 'rgba(255,255,255,' + (0.9 * wIn).toFixed(3) + ')'; ctx.fill();
             ctx.restore();
           }
@@ -2184,7 +1848,7 @@
           ctx.beginPath();ctx.roundRect(-width/2,-20,width,43,21);ctx.fill();
           ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='white';
           ctx.font='bold '+Math.min(15,viewW/21)+'px system-ui';
-          const msg=S.state==='aim'?(S.aimHeld?'Power  '+Math.round(S.aimPull/3.4)+'%':'Drag back · Release to fly'):'Hold downhill · Release to soar';
+          const msg=S.state==='aim'?(S.aimHeld?'Power  '+Math.round(S.aimPull/3.4)+'%':'Drag back · Release to fly'):'Hold downhill · Release in valley';
           ctx.fillText(msg,0,0);
           if(S.aimHeld){ctx.fillStyle='#ffdc6e';ctx.fillRect(-width*.39,14,width*.78*S.aimPull/340,3);}
           ctx.restore();
@@ -2198,13 +1862,13 @@
 
       // ---------- Main loop ----------
       resetRun();
-      var last = performance.now();
+      var last = performance.now(), carry=0;
       function frame(now) {
         if (Arcade.paused) { last = now; requestAnimationFrame(frame); return; }
         const dt=Math.min(.067,(now-last)*.001);
         last=now;
-        const steps=Math.max(1,Math.ceil(dt*90));
-        for(let i=0;i<steps;i++)update(dt/steps);
+        carry += dt;
+        while(carry+1e-10>=1/120){update(1/120);carry-=1/120;}
         draw();
         requestAnimationFrame(frame);
       }
