@@ -73,7 +73,7 @@ window.Arcade = (() => {
   }
   const style = document.createElement('link');
   style.rel='stylesheet';
-  style.href=new URL('play.css?v=3',script.src);
+  style.href=new URL('play.css?v=4',script.src);
   document.head.append(style);
   // Keep long presses on game surfaces from starting iOS selection or previews.
   const gestures = document.createElement('style');
@@ -147,6 +147,18 @@ window.Arcade = (() => {
     if(!muted && !paused) play('glass',4);
   };
   window.addEventListener('DOMContentLoaded',reflect);
+  // Installed games have no browser back button. Keep navigation inside the app.
+  if (navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
+    const home=document.createElement('a');
+    home.id='arcadeHome';
+    home.href='../';
+    home.setAttribute('aria-label','Back to games');
+    home.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3Z"/></svg>';
+    window.addEventListener('DOMContentLoaded',()=>{
+      if (puzzle) document.querySelector(game==='wordle'?'.header-left':'.btnrow').prepend(home);
+      else document.body.append(home);
+    });
+  }
   if(puzzle) {
     window.addEventListener('DOMContentLoaded',()=>{
       document.querySelector(game==='wordle'?'.header-left':'.btnrow').append(sound);

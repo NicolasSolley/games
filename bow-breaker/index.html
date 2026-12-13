@@ -3,6 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#091532">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Nick's Games">
+    <link rel="manifest" href="../manifest.webmanifest">
+    <link rel="apple-touch-icon" href="../arcade/icon-192.png">
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:," />
     <title>Bow Breaker</title>
@@ -21,7 +28,7 @@
         margin: 0; padding: 0;
         width: 100vw;
         height: 100%; height: 100vh; height: 100dvh;
-        background: #142452;
+        background: #091532;
         overflow: hidden;
         overscroll-behavior: none;
         font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -148,9 +155,9 @@
       #hudBest {color:#a5eeff}
       #hudCenter {background:#081239b8;border-radius:14px;padding:3px 15px;}
 
-      /* Keep the falling rows clear of the score and pause controls. */
-      #game { top:calc(56px + env(safe-area-inset-top,0px)); bottom:auto; }
-      body {background:#0d1232;}
+      /* Paint behind the score, keeping falling rows below it. */
+      #game { --safe-top:env(safe-area-inset-top,0px); }
+      body {background:#091532;}
       #hudCenter {flex-direction:row;gap:10px;min-height:40px;padding:0 10px;}
       #hudBlocks {font-size:24px;}
       #hudHot {position:absolute;left:calc(100% + 8px);letter-spacing:0;}
@@ -184,26 +191,27 @@
         <button id="startBtn" type="button">Start</button>
     </div>
 
-    <script src="../arcade/play.js?v=6" data-game="bow-breaker"></script>
+    <script src="../arcade/play.js?v=7" data-game="bow-breaker"></script>
 <script>
       "use strict";
 
       // ---------- Canvas setup ----------
       var canvas = document.getElementById("game");
       var ctx = canvas.getContext("2d");
-      var W = 0, H = 0;
+      var W = 0, H = 0, hudHeight = 0;
 
       function resize() {
         var oldW = W, oldH = H;
         var dpr = Math.min(window.devicePixelRatio || 1, 2);
         var vv = window.visualViewport;
         W = Math.round(vv ? vv.width : window.innerWidth);
-        H = Math.max(1, Math.round((vv ? vv.height : window.innerHeight) - canvas.offsetTop));
+        hudHeight = 56 + (parseFloat(getComputedStyle(canvas).getPropertyValue('--safe-top')) || 0);
+        H = Math.max(1, Math.round((vv ? vv.height : window.innerHeight) - hudHeight));
         canvas.width = Math.round(W * dpr);
-        canvas.height = Math.round(H * dpr);
+        canvas.height = Math.round((H+hudHeight) * dpr);
         canvas.style.width = W + "px";
-        canvas.style.height = H + "px";
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        canvas.style.height = (H+hudHeight) + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, hudHeight*dpr);
         if (oldW && oldH && (oldW !== W || oldH !== H)) {
           var sx = W / oldW, sy = H / oldH;
           for (var i = 0; i < G.blocks.length; i++) {
@@ -1148,7 +1156,7 @@
       // so it's just grab, pull back, and go. Only touches up in the
       // playfield, well above the string, do nothing.
       var GRAB_ABOVE = 144; // px above the string line that still counts as grabbing it; below the line, the whole rest of the screen counts
-      function pointerPos(e) { return { x: e.clientX, y: e.clientY - canvas.offsetTop }; }
+      function pointerPos(e) { return { x: e.clientX, y: e.clientY - hudHeight }; }
 
       // Notch position for a finger at (px, py): directly under the
       // finger, pulled down from the string line and clamped to the
@@ -1272,7 +1280,7 @@
       function endPull(e) {
         G.pendingGrab = false;
         if (!G.pulling) return;
-        if (e && e.clientX != null) { G.fingerX = e.clientX; G.fingerY = e.clientY - canvas.offsetTop; }
+        if (e && e.clientX != null) { G.fingerX = e.clientX; G.fingerY = e.clientY - hudHeight; }
         // Snapshot where the resting balls are BEFORE letting go — by
         // release they've snapped into the notch cluster, so the volley
         // launches from the notch itself.
@@ -2539,12 +2547,12 @@
         // Background: a deep violet that sits a touch lighter toward
         // the top of the field and darker down by the string, so the
         // dark structure stands forward of it. One gradient per frame.
-        var bg = ctx.createLinearGradient(0, 0, 0, H);
+        var bg = ctx.createLinearGradient(0, -hudHeight, 0, H);
         bg.addColorStop(0, "#091532");
         bg.addColorStop(0.6, "#251347");
         bg.addColorStop(1, "#0c0a26");
         ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, W, H);
+        ctx.fillRect(0, -hudHeight, W, H+hudHeight);
         // Two soft pools of coloured light behind the field — a
         // violet bloom up top, a faint warm glow low on the right —
         // plus a gentle vignette darkening the corners, so the
@@ -2553,20 +2561,20 @@
         glow1.addColorStop(0, "rgba(124,77,255,.15)");
         glow1.addColorStop(1, "rgba(124,77,255,0)");
         ctx.fillStyle = glow1;
-        ctx.fillRect(0, 0, W, H);
+        ctx.fillRect(0, -hudHeight, W, H+hudHeight);
         var glow2 = ctx.createRadialGradient(W * 0.88, H * 0.52, 0, W * 0.88, H * 0.52, W * 0.65);
         glow2.addColorStop(0, "rgba(255,120,90,.06)");
         glow2.addColorStop(1, "rgba(255,120,90,0)");
         ctx.fillStyle = glow2;
-        ctx.fillRect(0, 0, W, H);
+        ctx.fillRect(0, -hudHeight, W, H+hudHeight);
         var vig = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.42, W / 2, H * 0.45, Math.max(W, H) * 0.78);
         vig.addColorStop(0, "rgba(8,3,20,0)");
         vig.addColorStop(1, "rgba(8,3,20,.34)");
         ctx.fillStyle = vig;
-        ctx.fillRect(0, 0, W, H);
+        ctx.fillRect(0, -hudHeight, W, H+hudHeight);
         ctx.save();
         for(let i=0;i<98;i++){
-          const x=W*((i*67%101)/101),y=((i*179+T*(4+i%6))%H);
+          const x=W*((i*67%101)/101),y=((i*179+T*(4+i%6))%(H+hudHeight))-hudHeight;
           ctx.globalAlpha=.45+.31*Math.sin(i+T*2);
           ctx.fillStyle=i%3?'#f7dfff':'#72dfff';
           ctx.fillRect(x,y,1.6,1.6);
@@ -2599,6 +2607,7 @@
 
         // Bomb blasts shake the whole field (background stays put).
         ctx.save();
+        ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();
         if (G.shake > 0) ctx.translate(rand(-G.shake, G.shake) * 0.5, rand(-G.shake, G.shake) * 0.5);
 
         // Occupancy map for this frame: drawBlock uses it to tell
@@ -2780,7 +2789,7 @@
           // The game-over screen fades in instead of snapping on.
           var fade = Math.min(1, (T - G.overAt) / 0.4);
           ctx.fillStyle = "rgba(18,8,38," + (0.72 * fade) + ")";
-          ctx.fillRect(0, 0, W, H);
+          ctx.fillRect(0, -hudHeight, W, H+hudHeight);
           ctx.globalAlpha = fade;
           ctx.fillStyle = "#ffffff";
           ctx.textAlign = "center";

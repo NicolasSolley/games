@@ -1,7 +1,7 @@
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;background:#090d20;color:#fff}
-body{min-height:100vh;background:radial-gradient(ellipse 85% 610px at 50% 0,#29337b,transparent);padding:0 max(14px,env(safe-area-inset-left)) 40px}
+body{min-height:100vh;background:radial-gradient(ellipse 85% 610px at 50% 0,#29337b,transparent);padding:0 max(14px,env(safe-area-inset-left)) calc(40px + env(safe-area-inset-bottom))}
 header,main{max-width:1140px;margin:auto}
 header{padding-top:max(20px,env(safe-area-inset-top))}
 h1{border-radius:28px;overflow:hidden;box-shadow:0 12px 42px #01051d5e}

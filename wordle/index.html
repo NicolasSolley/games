@@ -3,10 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#233d4b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Nick's Games">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="apple-touch-icon" href="../arcade/icon-192.png">
 <title>Wordle</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { height:100%; overflow:hidden; background:#121213; }
+  html, body { height:100%; overflow:hidden; background:#233d4b; }
   body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; color:#fff;
     display:flex; flex-direction:column; align-items:center;
     height:100dvh; user-select:none; -webkit-user-select:none; touch-action:manipulation; }
@@ -161,6 +168,10 @@
   @media(max-height:690px){.brow,#board{gap:4px}#archiveLabel{font-size:10px}.tile {border-radius:7px}}
   @media(max-width:350px){header h1{font-size:22px}#newPuzzleBtn{padding:7px 9px}}
 
+  @media(max-width:370px){
+    .header-left:has(#arcadeHome){gap:0}
+    .header-left:has(#arcadeHome) > :is(#arcadeHome,#arcadeSound,.icon-btn){width:32px;height:32px}
+  }
 </style>
 </head>
 <body>
@@ -227,7 +238,7 @@
   </div>
 </div>
 
-<script src="../arcade/play.js?v=6" data-game="wordle"></script>
+<script src="../arcade/play.js?v=7" data-game="wordle"></script>
 <script>
 (function(){
 'use strict';
