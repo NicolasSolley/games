@@ -73,7 +73,7 @@ window.Arcade = (() => {
   }
   const style = document.createElement('link');
   style.rel='stylesheet';
-  style.href=new URL('play.css?v=4',script.src);
+  style.href=new URL('play.css?v=5',script.src);
   document.head.append(style);
   // Keep long presses on game surfaces from starting iOS selection or previews.
   const gestures = document.createElement('style');
@@ -147,16 +147,39 @@ window.Arcade = (() => {
     if(!muted && !paused) play('glass',4);
   };
   window.addEventListener('DOMContentLoaded',reflect);
-  // Installed games have no browser back button. Keep navigation inside the app.
-  if (navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
-    const home=document.createElement('a');
-    home.id='arcadeHome';
-    home.href='../';
-    home.setAttribute('aria-label','Back to games');
-    home.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3Z"/></svg>';
+  // One corner control. Installed apps need a way back, browser tabs can
+  // offer native fullscreen when the browser exposes it for HTML elements.
+  const installed=navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  if (installed || document.fullscreenEnabled) {
+    const control=document.createElement(installed?'a':'button');
+    control.className='arcadeView';
+    function icon(label,path){
+      control.setAttribute('aria-label',label);
+      control.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+    }
+    if(installed){
+      control.id='arcadeHome';
+      control.href='../';
+      icon('Back to games','M3 11 12 3l9 8v10h-6v-7H9v7H3Z');
+    } else {
+      control.type='button';
+      control.id='arcadeFullscreen';
+      const refresh=()=>{
+        if(document.fullscreenElement) icon('Exit full screen','M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6');
+        else icon('Enter full screen','M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6');
+      };
+      refresh();
+      document.addEventListener('fullscreenchange',refresh);
+      control.onclick=async()=>{
+        try {
+          if(document.fullscreenElement) await document.exitFullscreen();
+          else await document.documentElement.requestFullscreen({navigationUI:'hide'});
+        } catch { announce('Full screen unavailable','Open the hub from your Home Screen.'); }
+      };
+    }
     window.addEventListener('DOMContentLoaded',()=>{
-      if (puzzle) document.querySelector(game==='wordle'?'.header-left':'.btnrow').prepend(home);
-      else document.body.append(home);
+      if(puzzle) document.querySelector(game==='wordle'?'.header-left':'.btnrow').prepend(control);
+      else document.body.append(control);
     });
   }
   if(puzzle) {
@@ -197,7 +220,7 @@ window.Arcade = (() => {
       if(e.code==='Escape' || e.code==='KeyP') {
         e.preventDefault();e.stopImmediatePropagation();
         if(!e.repeat) toggle(!paused,true);
-      } else if(paused || e.target===sound) e.stopImmediatePropagation();
+      } else if(paused || e.target===sound || e.target.closest?.('.arcadeView')) e.stopImmediatePropagation();
     },true);
     // Only a keyboard pause needs an explicit resume.
     function syncVisibility() {

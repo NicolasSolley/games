@@ -59,3 +59,7 @@ aside img{width:56px;height:56px;border-radius:12px;object-position:top}
 @media(max-width:360px){button{padding:0 10px}#games div{padding-inline:9px}small{letter-spacing:.6px}}
 @media(prefers-reduced-motion:reduce){#games a{transition:none}}
 aside b:after{content:"";display:inline-block;width:14px;height:14px;margin-left:6px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2398cfff' stroke-width='2.5'%3E%3Cpath d='M4 16L16 4M5 4H16V15'/%3E%3C/svg%3E")}
+
+#install {margin:12px 0 -10px;text-align:center}
+#install summary {color:#aeeaff;font:700 14px/2 system-ui;cursor:pointer}
+#install p {margin:4px auto 12px;max-width:38em;line-height:1.5;color:#dbe2ff}

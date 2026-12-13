@@ -169,8 +169,8 @@
   @media(max-width:350px){header h1{font-size:22px}#newPuzzleBtn{padding:7px 9px}}
 
   @media(max-width:370px){
-    .header-left:has(#arcadeHome){gap:0}
-    .header-left:has(#arcadeHome) > :is(#arcadeHome,#arcadeSound,.icon-btn){width:32px;height:32px}
+    .header-left:has(.arcadeView){gap:0}
+    .header-left:has(.arcadeView) > :is(.arcadeView,#arcadeSound,.icon-btn){width:32px;height:32px}
   }
 </style>
 </head>
@@ -238,7 +238,7 @@
   </div>
 </div>
 
-<script src="../arcade/play.js?v=7" data-game="wordle"></script>
+<script src="../arcade/play.js?v=8" data-game="wordle"></script>
 <script>
 (function(){
 'use strict';

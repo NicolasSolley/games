@@ -25,14 +25,15 @@
     <style>
       * {box-sizing:border-box;-webkit-tap-highlight-color:transparent}
       html, body {margin:0; height:100%; overflow:hidden; overscroll-behavior:none}
-      body {height:100dvh;background:radial-gradient(ellipse,#274468,#0b1024);display:grid;place-items:center;color:white;font-family:system-ui}
+      html {background:#114657}
+      body {height:100dvh;background:#114657;display:grid;place-items:center;color:white;font-family:system-ui}
       #game {display:block;width:min(100vw,62vh);height:100vh;width:min(100vw,62dvh);height:100dvh;touch-action:none;cursor:pointer;box-shadow:0 0 90px #0005}
     </style>
   </head>
   <body>
     <canvas id="game" aria-label="Hold to rise, release to fall. Fly through gates and collect gold stars."></canvas>
 
-    <script src="../arcade/play.js?v=7" data-game="sky-tunnel"></script>
+    <script src="../arcade/play.js?v=8" data-game="sky-tunnel"></script>
     <script src="../arcade/stage.js?v=3"></script>
     <script src="game.js?v=5"></script>
   </body>

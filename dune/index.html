@@ -54,7 +54,7 @@
   <body>
     <canvas id="game" aria-label="Slopes" aria-describedby="controls"></canvas>
     <p class="sr-only" id="controls">Drag back or hold Space to charge the bow. Release to launch. Hold to dive and release in the valley to fly. Ride turquoise pads or fly through hoops for speed. Stay ahead of the wave.</p>
-    <script src="../arcade/play.js?v=7" data-game="dune"></script>
+    <script src="../arcade/play.js?v=8" data-game="dune"></script>
 <script>
     (function () {
       'use strict';
@@ -75,7 +75,7 @@
 
       var canvas = document.getElementById('game');
       var ctx = canvas.getContext('2d', {alpha:false});
-      let pixelBudget=860000, slowFrames=0;
+      let pixelBudget=600000, slowFrames=0;
 
       var safeTop = 0, viewW = 0, viewH = 0, viewScale = 1, viewOX = 0, viewOY = 0, dpr = 1;
       function resize() {
@@ -118,7 +118,7 @@
           // hills banded in shades of green
           skyTop: '#469fe2', skyMid: '#97dcf7', skyBot: '#ffe5ad',
           duneBack: '#9ebcdd', duneMid: '#366995', duneFront: '#76cb75',
-          trail: '#ffffff', glow: '#ffd94d',
+          glow: '#ffd94d',
           oceanC: '#5e9bc4', sunC: '#f7e463',
           stripes: ['#b3e66a', '#6dc553', '#35a663', '#187d66', '#114f55'],
           night: 0, ocean: 0, clouds: 1, stripeA: 0.95, sun: 0.94, sunY: 124, sunR: 37
@@ -126,7 +126,7 @@
         { // teal islands — solid deep-green hills over open water
           skyTop: '#b7e3e6', skyMid: '#cfeee9', skyBot: '#f2f8e8',
           duneBack: '#a5d3d2', duneMid: '#57b3a2', duneFront: '#1f8a70',
-          trail: '#ffffff', glow: '#ffd94d',
+          glow: '#ffd94d',
           oceanC: '#3d9dbd', sunC: '#f7e463',
           stripes: ['#17755e', '#146350', '#0f5142'],
           night: 0, ocean: 0.85, clouds: 0.9, stripeA: 0, sun: 0.8, sunY: 84, sunR: 28
@@ -134,7 +134,7 @@
         { // sunset dunes — dusty coral hills under a low sun
           skyTop: '#e3a58d', skyMid: '#efbfa4', skyBot: '#fbe3c2',
           duneBack: '#d99a8c', duneMid: '#cd7260', duneFront: '#c65a3a',
-          trail: '#ffe9d2', glow: '#ffcf9e',
+          glow: '#ffcf9e',
           oceanC: '#a08bb0', sunC: '#f9a03f',
           stripes: ['#d4694a', '#b84a32', '#a03e2e', '#84352c'],
           night: 0, ocean: 0.3, clouds: 0.5, stripeA: 0.5, sun: 1, sunY: 252, sunR: 50
@@ -142,7 +142,7 @@
         { // pink highlands — violet-banded hills, lavender sky
           skyTop: '#dfb9da', skyMid: '#eccfe6', skyBot: '#f9e8f2',
           duneBack: '#cfa0cc', duneMid: '#b565a7', duneFront: '#9b4d96',
-          trail: '#ffe3f4', glow: '#ffb3dd',
+          glow: '#ffb3dd',
           oceanC: '#88769e', sunC: '#f6c6da',
           stripes: ['#a95ba4', '#8e3f8f', '#752f78', '#5c2566'],
           night: 0, ocean: 0, clouds: 0.6, stripeA: 0.6, sun: 0.5, sunY: 118, sunR: 30
@@ -150,7 +150,7 @@
         { // olive meadow — soft gold-green hills, mostly solid
           skyTop: '#eee0ac', skyMid: '#f4e9c0', skyBot: '#fbf3da',
           duneBack: '#dcc98f', duneMid: '#b3a452', duneFront: '#8f9c3c',
-          trail: '#ffffff', glow: '#ffe98a',
+          glow: '#ffe98a',
           oceanC: '#7ba05b', sunC: '#f7d774',
           stripes: ['#7d8c34', '#6b7a2c', '#59682a'],
           night: 0, ocean: 0, clouds: 0.8, stripeA: 0.35, sun: 0.9, sunY: 90, sunR: 32
@@ -158,7 +158,7 @@
         { // night — dusty blue sky, purple hills, stars and the moon
           skyTop: '#5075a6', skyMid: '#5070a7', skyBot: '#2b4f97',
           duneBack: '#3d5a8c', duneMid: '#2b4f97', duneFront: '#523b9e',
-          trail: '#cfe0ff', glow: '#ffe9a8',
+          glow: '#ffe9a8',
           oceanC: '#2e6397', sunC: '#ead72b',
           stripes: ['#2b4f97', '#523b9e', '#3f4b55', '#525f64', '#606c30'],
           night: 1, ocean: 0.45, clouds: 0, stripeA: 0.55, sun: 0, sunY: 320, sunR: 30
@@ -405,16 +405,11 @@
           combo: 0,
           fever: false,
           runCoins: 0,
-          heat: 0, // smoothed speed for the flame and core
-          ringT: 0,               // timer for meteor shockwave rings
-          spiral: 0,              // orbiting spark angle at supernova stage
-          fireStage: 0,           // current fire stage 0..5
           zoom: 0.86,             // dynamic camera zoom: eases out as the ball climbs — baseline 0.86, a little zoomed out at all times (Nick, Dec 7)
           skyAlt: 0,              // smoothed height above the terrain (px) — drives the sky's climb from birds to stars to space
           coins: [],
           boostTime:0, boost:null, nextSave:0,
           nextCoinX: LAUNCH_WX - BALL_X + 620,
-          trail: Array.from({length:32},()=>({x:0,y:0})), head:0, count:0,
           particles: [],
           popups: [],
           banner: null,
@@ -789,11 +784,6 @@
           Arcade.announce('Wave caught you · '+Math.floor(S.score),'Hold downhill, release at the bottom',2000);
           return;
         }
-        // A small reusable ring records the actual flight path at 120 Hz.
-        const point = S.trail[S.head];
-        point.x = wx; point.y = S.ballY;
-        S.head = (S.head+1)%S.trail.length;
-        S.count = Math.min(S.count+1,S.trail.length);
         spawnCoinsAhead();
         // GLIDE (Nick, Dec 7): skating/drifting on a held downslope.
         // While the ball is held down on a good (descending) slope
@@ -818,88 +808,6 @@
             color: '#e6dfc2'
           });
         }
-        // Tangential speed stays stable over crests. Ease the flame separately
-        // from physics so fast landings and boosts never pop between colours.
-        const velocity = Math.hypot(S.speed, S.vy);
-        const targetHeat = Math.max(0, Math.min(1,(velocity-350)/1100));
-        S.heat += (targetHeat-S.heat)*(1-Math.exp(-dt*(targetHeat>S.heat?10:5)));
-        const fireF = S.heat;
-        const stage = fireF<.06?0:fireF<.24?1:fireF<.46?2:fireF<.69?3:fireF<.9?4:5;
-        S.fireStage = stage;
-        S.spiral += dt * (1.5 + fireF * 4);
-
-        if (S.state === 'play' && stage >= 1) {
-          // base embers — rate, size and throw all scale with stage
-          var emberRate = 6 + stage * 4;
-          if (Math.random() < dt * emberRate) {
-            var emberCols = stage >= 3
-              ? ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a', '#7dd7ff']
-              : ['#ff8a1e', '#ffc93c', '#ff5f00', '#ffe98a'];
-            S.particles.push({
-              type: 'ember',
-              x: BALL_X - BALL_R * 0.6, y: S.ballY + (Math.random() - 0.5) * (8 + stage * 2),
-              vx: -50 - Math.random() * 90 - S.speed * 0.15, vy: -20 - Math.random() * 35 - stage * 5,
-              r: 1.0 + Math.random() * (1.2 + stage * 0.2), life: 0.5 + Math.random() * 0.25,
-              color: emberCols[Math.floor(Math.random() * emberCols.length)]
-            });
-          }
-          // stage 2+: licking flame wisps that stretch and curl back
-          if (stage >= 2 && Math.random() < dt * (2 + stage)) {
-            S.particles.push({
-              type: 'wisp',
-              x: BALL_X - BALL_R * 0.4, y: S.ballY + (Math.random() - 0.5) * 10,
-              vx: -90 - Math.random() * 80 - S.speed * 0.18, vy: (Math.random() - 0.5) * 40,
-              r: 2.5 + Math.random() * 3 + stage * 0.6, life: 0.45 + Math.random() * 0.3,
-              color: stage >= 3 ? '#ff6a00' : '#ff9a1e'
-            });
-          }
-          // stage 3+: white-hot streak sparks shooting straight back
-          if (stage >= 3 && Math.random() < dt * 8) {
-            S.particles.push({
-              type: 'streak',
-              x: BALL_X - BALL_R, y: S.ballY + (Math.random() - 0.5) * 12,
-              vx: -200 - Math.random() * 150 - S.speed * 0.2, vy: (Math.random() - 0.5) * 22,
-              r: 1 + Math.random() * 1.4, life: 0.32 + Math.random() * 0.2,
-              color: Math.random() < 0.4 ? '#bfe9ff' : '#fff3b0'
-            });
-          }
-          // stage 4+: meteor shockwave rings pulsing off the ball
-          if (stage >= 4) {
-            S.ringT -= dt;
-            if (S.ringT <= 0) {
-              S.ringT = stage >= 5 ? 0.5 : 0.8;
-              S.particles.push({
-                type: 'ring',
-                x: BALL_X, y: S.ballY,
-                vx: -S.speed * 0.55, vy: 0,
-                r: BALL_R + 2, life: 0.55,
-                color: stage >= 5 ? '#aee9ff' : '#ffb03a'
-              });
-            }
-            // molten chunks tumbling off the meteor
-            if (Math.random() < dt * 6) {
-              S.particles.push({
-                type: 'chunk',
-                x: BALL_X + (Math.random() - 0.5) * 8, y: S.ballY + (Math.random() - 0.5) * 8,
-                vx: -60 - Math.random() * 90, vy: -40 - Math.random() * 70,
-                r: 1.5 + Math.random() * 2, life: 0.6 + Math.random() * 0.3,
-                color: Math.random() < 0.5 ? '#3a2418' : '#ff7a1a'
-              });
-            }
-          }
-          // stage 5: orbiting sparks that spiral around the ball, then shed
-          if (stage >= 5 && Math.random() < dt * 6) {
-            var oa = S.spiral + Math.random() * 0.8;
-            S.particles.push({
-              type: 'orbit',
-              x: BALL_X + Math.cos(oa) * 20, y: S.ballY + Math.sin(oa) * 14,
-              vx: -90 - Math.random() * 80, vy: Math.sin(oa) * 40,
-              r: 1.2 + Math.random() * 1.8, life: 0.6 + Math.random() * 0.3,
-              color: ['#aee9ff', '#ffd6ff', '#ffe98a', '#ffc93c'][Math.floor(Math.random() * 4)]
-            });
-          }
-        }
-
         // coins
         for (var c = 0; c < S.coins.length; c++) {
           var coin = S.coins[c];
@@ -961,24 +869,8 @@
       function tickFx(dt) {
         for (var i = S.particles.length - 1; i >= 0; i--) {
           var p = S.particles[i];
-          if (p.type === 'ring') {
-            p.life -= dt * 1.8;
-            p.r += dt * 95;
-            p.x += p.vx * dt; p.y += p.vy * dt;
-          } else if (p.type === 'streak') {
-            p.life -= dt * 2.2;
-            p.x += p.vx * dt; p.y += p.vy * dt;
-          } else if (p.type === 'wisp') {
-            p.life -= dt * 1.4;
-            p.x += p.vx * dt; p.y += p.vy * dt + Math.sin((S.time || 0) * 18 + p.x * 0.05) * 22 * dt;
-            p.r += dt * 7;
-          } else if (p.type === 'orbit') {
-            p.life -= dt * 1.3;
-            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt;
-          } else {
-            p.life -= dt * 1.5;
-            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt;
-          }
+          p.life -= dt * 1.5;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt;
           if (p.life <= 0) S.particles.splice(i, 1);
         }
         if (S.particles.length > 160) S.particles.splice(0, S.particles.length - 160);
@@ -1002,13 +894,13 @@
       // hills always cover the bottom of the screen and nothing
       // below the map ever shows.
       var drawBot = VH + 6;
-      function dunePath(baseFn, camOff, yOff) {
+      function dunePath(baseFn, camOff, left, right) {
         ctx.beginPath();
-        ctx.moveTo(-drawExt, drawBot);
-        for (var sx = -drawExt; sx <= VW + drawExt; sx += 7) {
-          ctx.lineTo(sx, baseFn(camOff + sx) + (yOff || 0));
+        ctx.moveTo(left, drawBot);
+        for (var sx = left; sx <= right; sx += 10) {
+          ctx.lineTo(sx, baseFn(camOff + sx));
         }
-        ctx.lineTo(VW + drawExt, drawBot);
+        ctx.lineTo(right, drawBot);
         ctx.closePath();
       }
 
@@ -1193,6 +1085,13 @@
         ctx.globalAlpha=1;
       }
 
+      const horizon=document.createElement('canvas');
+      horizon.width=horizon.height=192;
+      const light=horizon.getContext('2d');
+      const bloom=light.createRadialGradient(96,96,3,96,96,96);
+      bloom.addColorStop(0,'#fff9dc');bloom.addColorStop(1,'rgba(255,249,220,0)');
+      light.fillStyle=bloom;light.fillRect(0,0,192,192);
+
       function draw() {
         ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, dpr * viewOX, dpr * viewOY);
         if (S.shake > 0) {
@@ -1261,13 +1160,12 @@
         sky.addColorStop(1, css(mix(skyBotC, skyMidC, 0.3)));
         ctx.fillStyle = sky;
         ctx.fillRect(wL - 4, wT - 4, wR - wL + 8, wB - wT + 8);
-        // horizon bloom — a soft pool of light sitting on the dune line,
-        // thinning out as the ball leaves the daylight behind
-        var hg = ctx.createRadialGradient(200, 478, 10, 200, 478, 300);
-        hg.addColorStop(0, css(pale, 0.30 * (1 - altDark * 0.75)));
-        hg.addColorStop(1, css(pale, 0));
-        ctx.fillStyle = hg;
-        ctx.fillRect(wL - 4, wT - 4, wR - wL + 8, wB - wT + 8);
+        // Cover only the horizon with a pre-rendered wash of sunlight.
+        if(altDark<.98){
+          ctx.globalAlpha=.27*(1-altDark);
+          ctx.drawImage(horizon,-100,178,600,600);
+          ctx.globalAlpha=1;
+        }
 
         // altitude stars — a full starfield spread far above the hills
         // that fades in as the sky darkens; at the very top of a huge
@@ -1494,11 +1392,11 @@
         ctx.restore();
         // back + mid dune silhouettes — kept faint and quiet so the eye
         // stays on the playable course in front
-        dunePath(function (wx) { return backY(wx, 380, 66, 28); }, S.camX * 0.35, 0);
+        dunePath(function (wx) { return backY(wx, 380, 66, 28); }, S.camX * 0.35, wL-16, wR+16);
         ctx.globalAlpha = 0.5;
         ctx.fillStyle = css(themeColor('duneBack')); ctx.fill();
         ctx.globalAlpha = 1;
-        dunePath(function (wx) { return backY(wx, 415, 56, 24); }, S.camX * 0.62, 0);
+        dunePath(function (wx) { return backY(wx, 415, 56, 24); }, S.camX * 0.62, wL-16, wR+16);
         ctx.globalAlpha = 0.8;
         ctx.fillStyle = css(themeColor('duneMid')); ctx.fill();
         ctx.globalAlpha = 1;
@@ -1531,60 +1429,20 @@
           var cn = S.coins[ci];
           if(cn.got)continue;
           var cx = cn.wx - S.camX;
-          if (cx < -drawExt || cx > VW + drawExt) continue;
+          if (cx < wL-12 || cx > wR+12) continue;
           var cyy = groundY(cn.wx) - cn.h + Math.sin(t * 2.4 + cn.bob) * 3;
           drawCoin(cx, cyy, 10.5, t + cn.bob);
         }
 
         drawBoost(wL,wR);
-        // A single tapered ribbon bends with the last few tenths of flight.
-        if (S.count>2 && S.heat>.025 && S.state==='play') {
-          const length=S.trail.length, hot=S.heat;
-          const n=Math.min(S.count, 10+Math.floor(hot*22));
-          ctx.beginPath();
-          for (let side=-1;side<=1;side+=2) {
-            for(let j=0;j<n;j++){
-              const i=side<0?j:n-1-j;
-              const pt=S.trail[(S.head-1-i+length)%length];
-              const width=(1-i/(n-1))*(3+hot*7);
-              ctx.lineTo(pt.x-S.camX,pt.y+side*width);
-            }
-          }
-          ctx.closePath();
-          ctx.fillStyle=css(hot>.88?[120,222,255]:hot>.42?[255,171,52]:themeColor('trail'),.16+.35*hot);
-          ctx.fill();
+        // Dust and pickup bursts.
+        for (const pp of S.particles) {
+          ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(.3, pp.r*pp.life), 0, 6.284);
+          ctx.globalAlpha = Math.min(1,pp.life);
+          ctx.fillStyle = pp.color; ctx.fill();
         }
+        ctx.globalAlpha = 1;
 
-        // particles — embers, wisps, streaks, molten chunks, rings
-        for (var qi = 0; qi < S.particles.length; qi++) {
-          var pp = S.particles[qi];
-          var pa = Math.max(0, Math.min(1, pp.life));
-          if (pp.type === 'ring') {
-            ctx.beginPath(); ctx.arc(pp.x, pp.y, pp.r, 0, 6.284);
-            ctx.strokeStyle = pp.color; ctx.globalAlpha = pa * 0.35;
-            ctx.lineWidth = 2.2; ctx.stroke(); ctx.globalAlpha = 1;
-          } else if (pp.type === 'streak') {
-            ctx.save(); ctx.globalCompositeOperation = 'lighter';
-            ctx.beginPath(); ctx.moveTo(pp.x, pp.y); ctx.lineTo(pp.x - pp.vx * 0.055, pp.y - pp.vy * 0.055);
-            ctx.strokeStyle = pp.color; ctx.globalAlpha = pa * 0.8; ctx.lineWidth = pp.r; ctx.lineCap = 'round'; ctx.stroke();
-            ctx.restore(); ctx.globalAlpha = 1;
-          } else if (pp.type === 'wisp') {
-            ctx.save(); ctx.globalCompositeOperation = 'lighter';
-            ctx.beginPath(); ctx.arc(pp.x, pp.y, pp.r * pa, 0, 6.284);
-            ctx.globalAlpha = pa * 0.20; ctx.fillStyle = pp.color; ctx.fill();
-            ctx.restore(); ctx.globalAlpha = 1;
-          } else {
-            ctx.beginPath(); ctx.arc(pp.x, pp.y, Math.max(0.3, pp.r * pp.life), 0, 6.284);
-            ctx.globalAlpha = pa;
-            ctx.fillStyle = pp.color; ctx.fill();
-            ctx.globalAlpha = 1;
-          }
-        }
-
-        // ball — a plain white ball at a gentle pace, no glow at all. As
-        // speed builds it starts to catch fire: flickering flames stream
-        // behind it and a hot rim creeps in, both scaling with speed
-        // (the embers it sheds are spawned back in the update loop).
         // Before the launch it sits on the bowstring, drawn back with
         // the pull — straining and trembling a little at full draw.
         var bowSX = LAUNCH_WX - S.camX;
@@ -1713,63 +1571,9 @@
           }
         }
         if (S.state !== 'crashed') {
-          var fire = S.heat;
-          var fStage = S.fireStage || 0;
           var rf = zoom < 1 ? Math.min(1.75, Math.pow(1 / zoom, 0.5)) : 1;
           var BR = BALL_R * rf;
           if (S.state !== 'aim') drawBY = S.ballY + (BALL_R - BR);
-          if (fStage >= 1) {
-            var flick = 0.94 + 0.06 * Math.sin(t * 19) + 0.04 * Math.sin(t * 29 + 1.3) + (fStage >= 2 ? 0.03 * Math.sin(t * 41 + 2.1) : 0);
-            // Outer glow halo — appears at BLAZE, swells through METEOR
-            if (fStage >= 2) {
-              var haloR = BR * (1.55 + fStage * 0.25) * flick;
-              var halo = ctx.createRadialGradient(drawBX, drawBY, BR * 0.4, drawBX, drawBY, haloR);
-              halo.addColorStop(0, fStage >= 5 ? 'rgba(190,230,255,0.14)' : fStage >= 3 ? 'rgba(255,170,40,0.12)' : 'rgba(255,140,20,0.10)');
-              halo.addColorStop(1, 'rgba(255,90,0,0)');
-              ctx.save(); ctx.globalCompositeOperation = 'lighter';
-              ctx.beginPath(); ctx.arc(drawBX, drawBY, haloR, 0, 6.284); ctx.fillStyle = halo; ctx.fill();
-              ctx.restore();
-            }
-            // Stream the flame opposite the current velocity. The asymmetric
-            // lobes share a bright root so they stay attached through a dive.
-            ctx.save();
-            ctx.translate(drawBX,drawBY);
-            ctx.rotate(Math.atan2(S.vy,S.speed));
-            const len=BR*(1.35+fire*6)*flick;
-            const pulse=Math.sin(t*23)*BR*.33;
-            ctx.globalAlpha=Math.min(1,fire*5);
-            function tongue(size,width,bend,color) {
-              const x=-len*size, r=BR*width;
-              ctx.beginPath();ctx.moveTo(0,-r);
-              ctx.bezierCurveTo(x*.38,-r*1.4,x*.68,bend+r*.4,x,bend);
-              ctx.bezierCurveTo(x*.65,bend+r*.8,x*.44,r*1.35,0,r);
-              ctx.closePath();ctx.fillStyle=color;ctx.fill();
-            }
-            tongue(1,1.08,pulse,fStage===5?'#398aff':'#ff5026');
-            tongue(.74,.85,-pulse-BR*.65,fStage===5?'#44dbff':'#ff9323');
-            tongue(.82,.79,pulse+BR*.36,fStage===5?'#86faff':'#ffda45');
-            tongue(.58,.55,-pulse*.55,'#fffbe0');
-            ctx.restore();
-            ctx.save();
-            // SUPERNOVA corona — rotating spikes of light around the ball
-            if (fStage >= 5) {
-              ctx.strokeStyle = 'rgba(210,240,255,0.20)'; ctx.lineCap = 'round';
-              for (var sp = 0; sp < 6; sp++) {
-                var sa = (S.spiral || 0) * 0.7 + sp * 0.785 + Math.sin(t * 9 + sp) * 0.08;
-                var sLen = BR * (1.3 + 0.2 * Math.sin(t * 9 + sp * 2.3));
-                ctx.beginPath();
-                ctx.moveTo(drawBX + Math.cos(sa) * BR * 0.9, drawBY + Math.sin(sa) * BR * 0.9);
-                ctx.lineTo(drawBX + Math.cos(sa) * sLen, drawBY + Math.sin(sa) * sLen);
-                ctx.lineWidth = 1.1; ctx.stroke();
-              }
-            }
-            ctx.restore();
-          }
-          // GLIDE squash (Nick, Dec 7): on a held downslope the ball
-          // squashes into the slope and stretches along it, so a
-          // held slide reads as a proper drift. The squash eases in
-          // with S.glide and only touches the ball itself — the
-          // fire effects above are drawn unsquashed.
           var glide = S.glide || 0;
           ctx.save();
           if (glide > 0.02 && S.state === 'play') {
@@ -1779,43 +1583,17 @@
             ctx.scale(1 + 0.16 * glide, 1 - 0.13 * glide);
             ctx.translate(-drawBX, -drawBY);
           }
-          // Core: clean white at rest; heats through gold to white-hot;
-          // at METEOR it turns molten rock — dark crust, glowing cracks.
           const elapsed=S.time-(S.contact??-1);
           if(elapsed<.22 && elapsed>=0){
             const squash=Math.sin(elapsed*32)*Math.exp(-elapsed*12)*(S.impact||0)*.4;
             ctx.translate(drawBX,drawBY+BR);ctx.scale(1+squash,1-squash);ctx.translate(-drawBX,-drawBY-BR);
           }
           var core = ctx.createRadialGradient(drawBX - 2.5, drawBY - 3, 0.5, drawBX, drawBY, BR);
-          if (fStage >= 5) {
-            core.addColorStop(0, '#ffffff'); core.addColorStop(0.55, '#eaf6ff'); core.addColorStop(1, '#9fd8ff');
-          } else if (fStage === 4) {
-            core.addColorStop(0, '#ffd9a0'); core.addColorStop(0.45, '#8a4a22'); core.addColorStop(1, '#2e1a10');
-          } else if (fStage >= 1) {
-            core.addColorStop(0, '#ffffff');
-            core.addColorStop(0.7, '#fff2c8');
-            core.addColorStop(1, fire > 0.45 ? '#ff9a2e' : '#ccd3dc');
-          } else {
-            core.addColorStop(0, '#ffffff'); core.addColorStop(0.7, '#f4f6f8'); core.addColorStop(1, '#ccd3dc');
-          }
+          core.addColorStop(0, '#ffffff'); core.addColorStop(.7, '#f4f6f8'); core.addColorStop(1, '#ccd3dc');
           ctx.beginPath(); ctx.arc(drawBX, drawBY, BR, 0, 6.284);
           ctx.fillStyle = core; ctx.fill();
           ctx.lineWidth = 1;
           ctx.strokeStyle = 'rgba(30,40,60,0.18)'; ctx.stroke();
-          if (fStage === 4) {
-            // glowing cracks across the molten crust
-            ctx.save(); ctx.beginPath(); ctx.arc(drawBX, drawBY, BR, 0, 6.284); ctx.clip();
-            ctx.strokeStyle = 'rgba(255,150,30,0.6)'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(drawBX - BR * 0.7, drawBY - BR * 0.2); ctx.lineTo(drawBX - BR * 0.1, drawBY + BR * 0.1); ctx.lineTo(drawBX + BR * 0.5, drawBY - BR * 0.25);
-            ctx.moveTo(drawBX - BR * 0.3, drawBY + BR * 0.65); ctx.lineTo(drawBX + BR * 0.2, drawBY + BR * 0.3); ctx.lineTo(drawBX + BR * 0.75, drawBY + BR * 0.55);
-            ctx.stroke(); ctx.restore();
-          }
-          if (fStage >= 1) {
-            ctx.beginPath(); ctx.arc(drawBX, drawBY, BR + 0.5 + fStage * 0.35, 0, 6.284);
-            ctx.strokeStyle = fStage >= 5 ? 'rgba(180,230,255,' + (0.20 * fire).toFixed(3) + ')' : fStage >= 3 ? 'rgba(120,190,255,' + (0.15 * fire).toFixed(3) + ')' : 'rgba(255,130,20,' + (0.18 * fire).toFixed(3) + ')';
-            ctx.lineWidth = 1.1 + fStage * 0.15; ctx.stroke();
-          }
           ctx.beginPath(); ctx.arc(drawBX - 3 * rf, drawBY - 3.5 * rf, 2.4 * rf, 0, 6.284);
           ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
           ctx.restore(); // end GLIDE squash
@@ -1861,10 +1639,10 @@
         // big score
         ctx.textAlign = 'center';
         ctx.font = '800 ' + Math.round(58 * u) + 'px "Arial Rounded MT Bold","Helvetica Neue",Arial,sans-serif';
-        ctx.fillStyle = 'rgba(255,255,255,0.98)';
-        ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 2;
+        ctx.fillStyle='rgba(0,0,0,.22)';
+        ctx.fillText(String(Math.floor(S.score)), viewW / 2, topY + 58 * u + 2);
+        ctx.fillStyle='white';
         ctx.fillText(String(Math.floor(S.score)), viewW / 2, topY + 58 * u);
-        ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
 
         // FLOW tier — the earned speed level, visible while it lasts
         var flowTier = Math.min(5, S.combo);
@@ -1891,7 +1669,7 @@
 
         if(S.state==='aim' || (S.hint>0 && S.score<4)){
           ctx.save();
-          const width=Math.min(288,viewW-(navigator.standalone || document.getElementById("arcadeHome")?104:20));
+          const width=Math.min(288,viewW-(document.querySelector(".arcadeView")?104:20));
           ctx.translate(viewW/2,viewH-65);
           ctx.fillStyle='rgba(13,49,51,.74)';
           ctx.beginPath();ctx.roundRect(-width/2,-20,width,43,21);ctx.fill();
@@ -1912,23 +1690,41 @@
       // ---------- Main loop ----------
       resetRun();
       var last = performance.now(), carry=0;
+      const step=1/120;
+      let previousX, previousY, previousZoom, previousLook;
+      // Render between simulation samples. A one-tick timing difference used to
+      // move the entire landscape by up to 14 world units during a boost.
+      function renderFrame(){
+        if(S.state!=='play' || previousX===undefined){draw();return;}
+        const x=S.camX,y=S.ballY,z=S.zoom,look=S.look;
+        const f=Math.max(0,carry/step);
+        S.camX=previousX+(x-previousX)*f;
+        S.ballY=previousY+(y-previousY)*f;
+        S.zoom=previousZoom+(z-previousZoom)*f;
+        S.look=previousLook+(look-previousLook)*f;
+        draw();
+        S.camX=x; S.ballY=y; S.zoom=z; S.look=look;
+      }
       function frame(now) {
         if (Arcade.paused) { last = now; requestAnimationFrame(frame); return; }
         const dt=Math.max(0,Math.min(.067,(now-last)*.001));
         last=now;
         // Sustained missed frames lower raster cost without changing world
         // coordinates or simulation speed. Ignore isolated browser stalls.
-        if(S.state==='play' && dpr>1.05 && pixelBudget>440000){
+        if(S.state==='play' && dpr>1.05 && pixelBudget>350000){
           slowFrames=dt>.021?slowFrames+1:Math.max(0,slowFrames-1);
           if(slowFrames>=12){
-            pixelBudget=Math.max(440000,Math.min(pixelBudget,canvas.width*canvas.height)*.75);
+            pixelBudget=Math.max(350000,Math.min(pixelBudget,canvas.width*canvas.height)*.75);
             slowFrames=0;
             resize();
           }
         }
         carry += dt;
-        while(carry+1e-10>=1/120){update(1/120);carry-=1/120;}
-        draw();
+        while(carry+1e-10>=step){
+          previousX=S.camX;previousY=S.ballY;previousZoom=S.zoom;previousLook=S.look;
+          update(step);carry-=step;
+        }
+        renderFrame();
         requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
