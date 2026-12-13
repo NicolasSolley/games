@@ -21,7 +21,7 @@
         margin: 0; padding: 0;
         width: 100vw;
         height: 100%; height: 100vh; height: 100dvh;
-        background: #251347;
+        background: #142452;
         overflow: hidden;
         overscroll-behavior: none;
         font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -141,7 +141,14 @@
       #startBtn { margin:0; animation:none; }
       @media (prefers-reduced-motion:reduce) { #startBtn { animation:none; } }
 
-    </style>
+
+      #startScreen{background:linear-gradient(#0a124c8a,#070926ee);backdrop-filter:blur(1px)}
+      #startBtn {background:#ffdb78;color:#241039;}
+      #hudTime {border:1px solid #a4c0fe59;}
+      #hudBest {color:#a5eeff}
+      #hudCenter {background:#081239b8;border-radius:14px;padding:3px 15px;}
+
+</style>
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -170,7 +177,7 @@
         <button id="startBtn" type="button">Start</button>
     </div>
 
-    <script src="../arcade/play.js?v=2" data-game="bow-breaker"></script>
+    <script src="../arcade/play.js?v=3" data-game="bow-breaker"></script>
 <script>
       "use strict";
 
@@ -1926,7 +1933,7 @@
         //    seam keep the mass reading as individual tiles.
         var x = b.x, y = b.y, w = b.w, h = b.h;
         var toneShift = Math.sin(b.seed || 0) * 0.045;
-        var crystal = ["#494098","#365695","#305c80","#6d4391"][Math.abs(Math.floor((b.seed||0)*.77))%4];
+        var crystal = ["#734ee8","#266bd4","#1389ab","#b045b8"][Math.abs(Math.floor((b.seed||0)*.77))%4];
         var occ = G.occ || {};
         var tcol = Math.round(x / colW()), trow = Math.round(y / rowH());
         var topOpen = !occ[tcol + "," + (trow - 1)];
@@ -1943,11 +1950,16 @@
         // Face: single-hue vertical gradient
         var grad = ctx.createLinearGradient(x, y, x, y + h);
         grad.addColorStop(0, shade(crystal, 0.32 + toneShift));
-        grad.addColorStop(0.45, shade(crystal, 0.09 + toneShift));
+        grad.addColorStop(0.45, shade(crystal, 0.15 + toneShift));
         grad.addColorStop(1, shade(crystal, -0.16 + toneShift));
         rr(x, y, w, h, 3);
         ctx.fillStyle = grad;
         ctx.fill();
+        // Angled facets reflect the overhead light.
+        ctx.save();
+        rr(x,y,w,h,3);ctx.clip();
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+w*.67,y);ctx.lineTo(x+w*.31,y+h);ctx.lineTo(x,y+h);
+        ctx.fillStyle="#abedff21";ctx.fill();ctx.restore();
         // Recessed inner panel + etched motif, clipped to the face.
         ctx.save();
         rr(x, y, w, h, 3);
@@ -2514,9 +2526,9 @@
         // the top of the field and darker down by the string, so the
         // dark structure stands forward of it. One gradient per frame.
         var bg = ctx.createLinearGradient(0, 0, 0, H);
-        bg.addColorStop(0, "#2b1852");
+        bg.addColorStop(0, "#091532");
         bg.addColorStop(0.6, "#251347");
-        bg.addColorStop(1, "#1c0e36");
+        bg.addColorStop(1, "#0c0a26");
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, W, H);
         // Two soft pools of coloured light behind the field — a
@@ -2538,13 +2550,22 @@
         vig.addColorStop(1, "rgba(8,3,20,.34)");
         ctx.fillStyle = vig;
         ctx.fillRect(0, 0, W, H);
+        ctx.save();
+        for(let i=0;i<98;i++){
+          const x=W*((i*67%101)/101),y=((i*179+T*(4+i%6))%H);
+          ctx.globalAlpha=.45+.31*Math.sin(i+T*2);
+          ctx.fillStyle=i%3?'#f7dfff':'#72dfff';
+          ctx.fillRect(x,y,1.6,1.6);
+          if(i%14===1){ctx.fillRect(x-2,y,6,1);ctx.fillRect(x,y-2,1,6);}
+        }
+        ctx.restore();
         drawMotes();
         // Thin orbital rings around a crescent, below the action.
         ctx.save();
-        ctx.translate(W*.76,H*.68);
+        ctx.translate(W*.78,H*.55);
         ctx.rotate(-.32);
-        var radius = Math.min(W*.14,H*.075);
-        ctx.strokeStyle = "rgba(179,152,255,.21)";
+        var radius = Math.min(W*.195,H*.112);
+        ctx.strokeStyle = "rgba(255,188,164,.52)";
         ctx.lineWidth = 1.4;
         for (var band=0;band<3;band++) {
           ctx.beginPath();
@@ -2552,9 +2573,9 @@
           ctx.stroke();
         }
         var planet=ctx.createRadialGradient(-radius*.5,-radius*.85,0,0,0,radius);
-        planet.addColorStop(0,"#8e71be");
-        planet.addColorStop(.35,"#593782");
-        planet.addColorStop(1,"#241641");
+        planet.addColorStop(0,"#ffdb98");
+        planet.addColorStop(.35,"#dc687d");
+        planet.addColorStop(1,"#42265f");
         ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fillStyle=planet;ctx.fill();
         for (var ring=0;ring<3;ring++) {
           ctx.beginPath();ctx.ellipse(0,0,radius*(1.6+.11*ring),radius*(.22+.035*ring),0,0,Math.PI);ctx.stroke();

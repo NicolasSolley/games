@@ -22,7 +22,7 @@
       html, body {margin:0; height:100%; overflow:hidden; overscroll-behavior:none}
       body {background:radial-gradient(ellipse,#274468,#0b1024);display:grid;place-items:center;color:white;font-family:system-ui}
       #game {display:block;width:min(100vw,62vh);height:min(100vh,230vw);width:min(100vw,62dvh);height:min(100dvh,230vw);touch-action:none;cursor:pointer;box-shadow:0 0 90px #0005}
-      #startBtn {border:0;color:#161934;background:#ffda7d;box-shadow:0 5px #ce864a,0 12px 32px #0b102480;position:absolute;
+      #startBtn {border:0;color:#161934;background:#ffda7d;box-shadow:0 5px #ce864a,0 12px 32px #0b102480;position:absolute;left:50%;translate:-50% 0;
         font:900 clamp(16px,3dvh,21px) system-ui;padding:.75em 2.4em;border-radius:50px;top:48%;cursor:pointer}
       #startBtn:active {transform:translateY(3px)}
     </style>
@@ -30,8 +30,8 @@
   <body>
     <canvas id="game" aria-label="Stack the moving floors by tapping or pressing Space."></canvas>
     <button id="startBtn">Start</button>
-    <script src="../arcade/play.js?v=2" data-game="stack-up"></script>
-    <script src="../arcade/stage.js?v=2"></script>
-    <script src="game.js?v=2"></script>
+    <script src="../arcade/play.js?v=3" data-game="stack-up"></script>
+    <script src="../arcade/stage.js?v=3"></script>
+    <script src="game.js?v=3"></script>
   </body>
 </html>

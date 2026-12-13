@@ -72,7 +72,7 @@ window.Arcade = (() => {
   }
   const style = document.createElement('link');
   style.rel='stylesheet';
-  style.href=new URL('play.css?v=2',script.src);
+  style.href=new URL('play.css?v=3',script.src);
   document.head.append(style);
   const tip = document.createElement('div');
   tip.id='arcadeTip';

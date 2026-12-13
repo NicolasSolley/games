@@ -35,7 +35,7 @@
   .tile:active { transform:scale(.94); }
   .tile.green { background:#5fd68f; color:#10331f; box-shadow:0 3px 0 #2f7a4d; cursor:default; }
   .tile.yellow { background:#f5c542; color:#3a2c00; box-shadow:0 3px 0 #a67c00; }
-  .tile.grey { background:#55555f; color:#fff; }
+  .tile.grey { background:#fff9e9;border:1px solid #a59563; color:#fff; }
   .tile.sel { outline:3px solid #19c2c2; outline-offset:1px; }
   .dot { display:inline-block; width:10px; height:10px; border-radius:3px; vertical-align:-1px; margin:0 2px 0 6px; }
   button { background:#3a2170; color:#fff; border:1px solid #5b3a9e; border-radius:999px; padding:9px 18px;
@@ -105,6 +105,34 @@
   @media(orientation:landscape) and (max-height:540px){#progress{display:none}}
   @media(max-width:360px){.btnrow button{font-size:12px;padding:9px}.btnrow{gap:5px}}
 
+
+  html,body {background:#f7efdc;color:#183e38;}
+  body {background-image:radial-gradient(#b69d6836 1px,transparent 1px);background-size:16px 16px;}
+  h1 {font-family:Georgia,serif;letter-spacing:-1.3px;font-size:clamp(26px,8vw,39px);}
+  .sub,.diff,.card .lbl,.coord {color:#576755}
+  .streak,.diff-hard {color:#964122}
+  .diff-easy,.goalnum {color:#006448}
+  .diff-med {color:#885c0d}
+  .panel {gap:0;box-shadow:0 3px #d1c49f;background:#fffcf4;border:1px solid #d4c79f;border-radius:14px}
+  .card {background:transparent;box-shadow:none;border:none;border-radius:0}
+  .card+.card {border-left:1px solid #dacdac;}
+  #progress{background:#d8d2b8}
+  #progress div{background:#11785d}
+  .grid{background:#e9dfc2;padding:8px 9px 13px 4px;border-radius:16px;box-shadow:inset 0 1px 4px #98845970}
+  .blank {background:#d7cbaa6b;border:0;}
+  button.tile {font-family:Georgia,serif;border-radius:7px}
+  .tile.grey {background:#fff9e9;box-shadow:0 3px #beab78;color:#2e3d37;}
+  .tile.green {background:#19775e;color:white;box-shadow:0 3px #0d4a36;}
+  .tile.yellow {background:#fbbd46;color:#502f11;box-shadow:0 3px #bc7e21;}
+  .tile.sel {outline:3px solid #2765cf;box-shadow:0 4px 9px #2862ad44}
+  .btnrow button, #arcadeSound {color:#193f36;background:#fffaf0;border-color:#b9b297}
+  #newBtn,#gotItBtn,#winBtn {background:#156d56;color:white;border-color:#105943}
+  .modal-bg {background:#102e2799;}
+  .modal {background:#fffaf0;border:1px solid #cfbf96;color:#163f31}
+  .modal p,.modal .small {color:#345344}
+  .modal h2 {font-family:Georgia,serif;letter-spacing:0}
+  @media(max-height:760px){h1{font-size:24px}.btnrow{margin-top:12px}}
+
 </style>
 </head>
 <body>
@@ -125,9 +153,9 @@
   <div class="modal">
     <h2>HOW TO PLAY</h2>
     <p>Swap the tiles to make all words valid. If you finish in <b id="howGoal">13 swaps or less</b>, you win!</p>
-    <p><span class="dot" style="background:#5fd68f"></span> A <b>green</b> tile is in a valid word and in the correct position. Green tiles lock in place.</p>
+    <p><span class="dot" style="background:#19775e"></span> A <b>green</b> tile is in a valid word and in the correct position. Green tiles lock in place.</p>
     <p><span class="dot" style="background:#f5c542"></span> A <b>yellow</b> tile is in a valid word, but in the wrong position.</p>
-    <p><span class="dot" style="background:#55555f"></span> A <b>grey</b> tile is not in any valid word.</p>
+    <p><span class="dot" style="background:#55555f"></span> An <b>ivory</b> tile belongs in a different word.</p>
     <p>Tap a tile, then tap another tile to swap them. Green tiles are locked.</p>
     <button id="gotItBtn">Got It!</button>
   </div>
@@ -143,7 +171,7 @@
   </div>
 </div>
 
-<script src="../arcade/play.js?v=2" data-game="scrabblegrams"></script>
+<script src="../arcade/play.js?v=3" data-game="scrabblegrams"></script>
 <script>
 "use strict";
 // 4 board layouts ("maps") on the 7x7 grid. The layout changes every day,

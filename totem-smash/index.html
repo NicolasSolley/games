@@ -123,7 +123,19 @@
     padding:5px 18px 9px;
   }
   #best { color:#ffedc7; }
-    </style>
+
+  #topHud {left:14px;right:auto;transform:none;min-width:78px;padding:6px 12px 9px;
+    border-radius:13px;background:#271525de;border:1px solid #ffdf8caa;}
+  #score {font-size:clamp(30px,6dvh,48px);color:#ffdc80;-webkit-text-stroke:0;text-shadow:0 3px #8d471c;}
+  #pads {gap:10px;bottom:max(22px,env(safe-area-inset-bottom));justify-content:center;padding:0 14px}
+  #pads .pad {clip-path:none;width:min(42vw,190px);min-width:0;min-height:48px;padding:12px;
+    border-radius:16px;border:2px solid #ffe39a;background:linear-gradient(#974824,#632f25);
+    font:900 19px system-ui;letter-spacing:0;-webkit-text-stroke:0;}
+  #padL:before {content:"←  ";}
+  #padR:after {content:"  →";}
+  @media(max-height:500px){#pads{bottom:8px}#pads .pad{padding:7px;min-height:40px}}
+
+</style>
 </head>
 <body>
 <div id="bg"></div>
@@ -136,15 +148,15 @@
     </div>
 
     <div id="pads">
-      <button class="pad" id="padL" aria-label="Chop left">◀ TAP</button>
-      <button class="pad" id="padR" aria-label="Chop right">TAP ▶</button>
+      <button class="pad" id="padL" aria-label="Chop left">Left</button>
+      <button class="pad" id="padR" aria-label="Chop right">Right</button>
     </div>
 
     <div id="deathFlash"></div>
   </div>
 </div>
 
-<script src="../arcade/play.js?v=2" data-game="totem-smash"></script>
+<script src="../arcade/play.js?v=3" data-game="totem-smash"></script>
 <script>
 (function () {
   'use strict';
@@ -170,12 +182,12 @@
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     // the totem sits a little further back than a full close-up:
     // a smaller stack with more air around it
-    SEG_W = Math.max(105, Math.min(160, W * 0.34));
+    SEG_W = Math.max(68, Math.min(165, W * 0.34, H*.197));
     SEG_H = Math.round(SEG_W * 0.88);
     // raised like the trailer: the totem base and the viking stand at
     // ~70% of the stage, on the paintings' dirt clearing, with a clear
     // band of ground and foreground foliage below them
-    GROUND_Y = H - Math.max(150, H * 0.30);
+    GROUND_Y = H * .70;
     TOTEM_X = W / 2;
   }
   window.addEventListener('resize', resize);
@@ -980,7 +992,7 @@
   function startGame() {
     ensureAudio();
     runCount++;
-    theme = ['day', 'night', 'snow'][(runCount - 1) % 3]; // the trailer's three scenes, in turn
+    theme = ['night', 'snow', 'day'][(runCount - 1) % 3]; // the trailer's three scenes, in turn
     var themeBg = theme === 'night' ? '#131a3a' : (theme === 'snow' ? '#a9cbe8' : '#7ec8e8');
     var themeImg = theme === 'night' ? BG_NIGHT_IMG : (theme === 'snow' ? BG_SNOW_IMG : BG_DAY_IMG);
     var themeBgUrl = (themeImg && themeImg.src) ? 'url("' + themeImg.src + '")' : 'none';

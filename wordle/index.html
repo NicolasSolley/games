@@ -145,6 +145,22 @@
   @media(prefers-reduced-motion:reduce){.tile,.modal,.brow{animation:none!important}}
   @media(max-width:360px){header h1{font-size:21px}.text-btn{font-size:12px}}
 
+
+  body{background:radial-gradient(ellipse at 50% 10%,#233d4b 0,#11192b 56%,#09101d)}
+  header{background:transparent;border-bottom:0}
+  header h1 {font-size:28px;letter-spacing:-1.5px;color:#fff;font-family:Georgia,serif}
+  #archiveLabel{letter-spacing:1.1px;font:700 12px system-ui;padding:3px 0;color:#9bddcd;text-transform:uppercase}
+  #newPuzzleBtn{color:#a3f2dd;border:1px solid #82e5bd4a;border-radius:20px;padding:8px 11px;background:#63cdb81a;}
+  .tile {border-radius:12px;background:#1c2c41;border:1px solid #63798a70;box-shadow:inset 0 2px #ffffff08,0 3px #0003}
+  .tile.next {border:2px solid #69f6cc;box-shadow:0 0 0 3px #69f6cc21;}
+  .tile.filled {background:#374562;}
+  .brow,#board {gap:7px}
+  .key {background-color:#3a4b68;box-shadow:0 3px #050c17}
+  .key.wide{background-color:#56698b}
+  .key.wide:first-child {background:#80e3bf;color:#102432}
+  @media(max-height:690px){.brow,#board{gap:4px}#archiveLabel{font-size:10px}.tile {border-radius:7px}}
+  @media(max-width:350px){header h1{font-size:22px}#newPuzzleBtn{padding:7px 9px}}
+
 </style>
 </head>
 <body>
@@ -154,7 +170,7 @@
   </div>
   <h1>Wordle</h1>
   <div class="header-right">
-    <button class="text-btn" id="newPuzzleBtn">New Puzzle</button>
+    <button class="text-btn" id="newPuzzleBtn">Archive</button>
   </div>
 </header>
 <div id="archiveLabel"></div>
@@ -210,7 +226,7 @@
   </div>
 </div>
 
-<script src="../arcade/play.js?v=2" data-game="wordle"></script>
+<script src="../arcade/play.js?v=3" data-game="wordle"></script>
 <script>
 (function(){
 'use strict';
@@ -322,7 +338,7 @@ function syncEndUI(){
 function syncArchiveLabel(){
   var el = document.getElementById('archiveLabel');
   if (!el) return;
-  el.textContent = (viewDay !== today) ? ('Wordle #' + viewDay + ' · ' + fmtDate(viewDay)) : '';
+  el.textContent = (viewDay === today ? 'DAILY' : 'ARCHIVE') + '   /   ' + fmtDate(viewDay);
 }
 
 /* ---- dom ---- */

@@ -164,7 +164,17 @@
       #startBtn { margin:0; animation:none; }
       @media (prefers-reduced-motion:reduce) { #startBtn { animation:none; } }
 
-    </style>
+
+      #titleScreen {background:linear-gradient(#070e27ba,#1a1035a6);backdrop-filter:blur(2px)}
+      #startBtn {background:#61e6ff;box-shadow:0 5px #1381bd,0 8px 30px #05c7ff40;}
+      #hudTop,#dragBar {background:#111634df;border:1px solid #7edfff66;}
+      #hudTop #bestPill {color:#7eeaff;}
+      #dragBar .arrow {animation:guide 1.3s ease-in-out infinite alternate;}
+      @keyframes guide {to{transform:translateX(6px)}}
+      @media(prefers-reduced-motion: reduce){#dragBar .arrow{animation:none}}
+      @media(min-aspect-ratio: 4/5){#stage{width:70dvh;margin:auto}body{background:#0a0e20}}
+
+</style>
   </head>
   <body>
     <main id="stage">
@@ -193,14 +203,14 @@
             <path d="M12 83H48Q79 83 79 53" fill="none" stroke="#74baff" stroke-width="5" stroke-dasharray="5 6"/>
             <circle cx="80" cy="50" r="14" fill="#276bff"/><circle cx="76" cy="45" r="4" fill="#99edff"/></svg>
           <h1>Blue Dot</h1>
-          <p>Drag to steer. Stay clear of red.</p>
+          <p>Follow the track. Avoid neon red.</p>
         </div>
         <button id="startBtn" type="button">START</button>
       </section>
 
     </main>
 
-    <script src="../arcade/play.js?v=2" data-game="the-line-zen"></script>
+    <script src="../arcade/play.js?v=3" data-game="the-line-zen"></script>
 <script>
       "use strict";
       // ============================== setup ==============================
@@ -3149,13 +3159,13 @@
       function render() {
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
         var lava=ctx.createLinearGradient(0,0,W,H);
-        lava.addColorStop(0,"#a92152");
-        lava.addColorStop(.48,RED);
-        lava.addColorStop(1,"#c62244");
+        lava.addColorStop(0,"#290e32");
+        lava.addColorStop(.48,"#7b1345");
+        lava.addColorStop(1,"#300e3d");
         ctx.fillStyle=lava;
         ctx.fillRect(0,0,W,H);
         ctx.save();
-        ctx.strokeStyle="rgba(255,209,180,.15)";
+        ctx.strokeStyle="rgba(255,89,140,.15)";
         ctx.lineWidth=1.25;
         ctx.beginPath();
         for(var i=-W-80;i<H+80;i+=38) {
@@ -3181,14 +3191,25 @@
           }
           ctx.closePath();
           var pathLight=ctx.createLinearGradient(0,0,0,H);
-          pathLight.addColorStop(0,"#fff5d8");
-          pathLight.addColorStop(.62,CREAM);
-          pathLight.addColorStop(1,"#ffcf8b");
+          pathLight.addColorStop(0,"#100e33");
+          pathLight.addColorStop(.62,"#142447");
+          pathLight.addColorStop(1,"#0a102d");
           ctx.save();
           ctx.lineJoin="round";
-          ctx.lineWidth=10*SX;ctx.strokeStyle="#83143688";ctx.stroke();
-          ctx.lineWidth=4*SX;ctx.strokeStyle="#ff9575";ctx.stroke();
+          ctx.lineWidth=10*SX;ctx.strokeStyle="#ff2370a8";ctx.stroke();
+          ctx.lineWidth=4*SX;ctx.strokeStyle="#ff839f";ctx.stroke();
           ctx.fillStyle=pathLight;ctx.fill();
+          ctx.clip();
+          ctx.fillStyle='#81b6ff2a';
+          for(let row=(camY%32);row<H;row+=32){
+            for(let col=8;col<W;col+=32)ctx.fillRect(col,row,2,2);
+          }
+          ctx.beginPath();
+          for(let j=0;j<poly.left.length;j++){
+            let mid=poly.left[j],other=poly.right[j];
+            if(other)ctx.lineTo((mid.x+other.x)/2,w2sY((mid.y+other.y)/2));
+          }
+          ctx.strokeStyle='#86c5ff42';ctx.setLineDash([3,13]);ctx.lineWidth=2;ctx.stroke();
           ctx.restore();
         }
 
@@ -3243,7 +3264,7 @@
             // Tan, never red: confetti is ground dressing, not a
             // hazard — drawing it hazard-red made deaths near it
             // read as dying on a red thing that never kills.
-            ctx.fillStyle = "#dbad6559";
+            ctx.fillStyle = "#64bcff54";
             var s = dc.size;
             ctx.fillRect(-s / 2, -s / 2, s, s);
             ctx.restore();
@@ -3561,10 +3582,13 @@
           var bead = ctx.createRadialGradient(dot.x - dot.r*.32, cyDot - dot.r*.4, 0, dot.x, cyDot, dot.r);
           bead.addColorStop(0, "#c8f8ff");
           bead.addColorStop(.38, BLUE);
-          bead.addColorStop(1, "#1554cc");
+          bead.addColorStop(1, "#136eff");
+          ctx.save();
+          ctx.shadowColor="#31c8ff";ctx.shadowBlur=18;
           ctx.fillStyle = bead;
           ctx.arc(dot.x, cyDot, dot.r, 0, Math.PI * 2);
           ctx.fill();
+          ctx.strokeStyle="#b6f7ff";ctx.lineWidth=1.8;ctx.stroke();ctx.restore();
         }
 
         if(state==="dying"){
