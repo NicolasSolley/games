@@ -668,6 +668,7 @@
     // boss has its own drift and the hole boss's pins stay put.
     driftOn = !isBoss || bossType === 'layers' || bossType === 'counter';
     refreshDrift(true);
+    bufferedUntil=-1;
     queue = [];
     for (var n = cfg.toShoot; n >= 1; n--) queue.push(n);
     flies = [];
@@ -773,8 +774,15 @@
   // A tap only fires when no pin is already in the air, so one tap
   // can never put two pins in flight and a flying pin is never
   // joined by a second one.
+  let bufferedUntil=-1;
   function shoot() {
-    if(retry>0)return;
+    if(retry>0||clearPending||windUp>0||!queue.length)return;
+    // Accept a tap just before the previous pin lands, never an entire burst.
+    if(flies.length){
+      if(flies[0].dur-flies[0].t<.06)bufferedUntil=elapsed+.095;
+      return;
+    }
+    bufferedUntil=-1;
     Arcade.dismiss();
     // shooting is held during a flip wind-up, so a reversal can
     // never catch a pin in the air — and during the level-clear
@@ -946,6 +954,7 @@
   canvas.addEventListener('click', function (e) {
     if (e.detail === 0) onTap(e);
   });
+  window.addEventListener('arcadepause',()=>{bufferedUntil=-1;});
   window.addEventListener('keydown', function (e) {
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
       e.preventDefault(); audio(); shoot();
@@ -1246,6 +1255,11 @@
       // its radius.
       var wr = isBoss ? wheelR + Math.sin(elapsed * 2.4) * 1.8 : wheelR;
       drawWheel(wr);
+      if(!isBoss){
+        const progress=stuck/Math.max(1,cfg.toShoot);
+        ring(CX,CY,wr+7,INK+'40',3);
+        if(progress>0)ring(CX,CY,wr+7,INK,4,-Math.PI/2,Math.PI*(2*progress-.5));
+      }
       if (isBoss) {
         if (bossType === 'phases' || bossType === 'layers') {
           drawBossArcs(3, bossPhase);
@@ -1378,6 +1392,7 @@
       draw();requestAnimationFrame(frame);return;
     }
     elapsed += dt;
+    if(bufferedUntil>=elapsed&&!flies.length)shoot();
     // flip wind-up clock: when the beat runs out, the pending flip
     // applies and the wheel starts turning the other way
     if (windUp > 0) {

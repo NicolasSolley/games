@@ -208,6 +208,7 @@
     <div id="endAnswer" class="end-answer"></div>
     <div id="stats"></div>
     <div class="countdown" id="countdownWrap">NEXT WORDLE IN<b id="countdown">00:00:00</b></div>
+    <button class="big-btn" id="copyResult" type="button" style="margin-top:12px">Copy score grid</button>
     <button class="big-btn" id="backTodayBtn" style="display:none">BACK TO TODAY</button>
   </div>
 </div>
@@ -629,7 +630,21 @@ function closeOverlay(id){
   if (el) el.classList.remove('open');
   if (id === 'resultOverlay' && countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
 }
+const copyResult=document.getElementById('copyResult');
+copyResult.onclick=async()=>{
+  const cells={correct:'🟩',present:'🟨',absent:'⬛'};
+  const rows=state.guesses.map(g=>g.result.map(mark=>cells[mark]).join(''));
+  const outcome=state.status==='won'?rows.length:'X';
+  const text=['Wordle #'+viewDay+'  '+outcome+'/6',...rows,location.origin+location.pathname].join('\n');
+  try{
+    await navigator.clipboard.writeText(text);
+    copyResult.textContent='Copied!';
+  }catch{
+    window.prompt('Copy your spoiler-free score',text);
+  }
+};
 function openResult(){
+  copyResult.textContent='Copy score grid';
   const finished=Object.values(days).filter(d=>d && ['won','lost'].includes(d.status));
   const wins=finished.filter(d=>d.status==='won');
   const avg=wins.length?(wins.reduce((v,d)=>v+(d.guesses?.length||0),0)/wins.length).toFixed(1):'–';

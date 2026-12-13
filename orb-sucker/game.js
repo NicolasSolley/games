@@ -12,7 +12,7 @@ function save(){
   $('#record').textContent='Best level '+best+'  ·  '+record.toLocaleString()+' pts';
 }
 let W,H,unit,top,bottom,mode='title',time=0,level=1,score=0,hearts=3,left=0;
-let orbs=[],fx=[],rings=[],owner=null,chain=0,hold=0,wait=0,notice=0,hit=0;
+let orbs=[],fx=[],rings=[],rewards=[],owner=null,chain=0,hold=0,wait=0,notice=0,hit=0;
 const p={x:0,y:0,tx:0,ty:0},keys=new Set();
 function size(){
   const w=W,h=H,d=Math.min(devicePixelRatio||1,2);
@@ -53,7 +53,7 @@ function seed(){
 }
 function start(){
   $('#cover').hidden=true;$('header').hidden=false;
-  level=1;score=0;hearts=3;fx=[];rings=[];
+  level=1;score=0;hearts=3;fx=[];rings=[];rewards=[];
   seed();Arcade.play('glass',2);
 }
 $('#start').onclick=start;save();
@@ -130,7 +130,15 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{keys.delete(e.code);if(owner==='key'&&e.code==='Space')end(true)});
 function absorb(o){
   o.gone=true;left--;chain++;
-  score+=10*Math.min(12,chain);hud();save();
+  const points=10*Math.min(12,chain);
+  score+=points;hud();save();
+  if(!reduced){
+    // Combine rapid catches instead of covering the player's next target.
+    const prev=rewards.at(-1);
+    if(prev && time-prev.t<.17){
+      prev.points+=points;prev.t=time;
+    }else rewards.push({x:o.x,y:o.y,t:time,points});
+  }
   spark(o.x,o.y,Reef.shades[o.k][0],13);
   sound(315+chain*28,650+Math.min(chain,12)*78,.12,.08);
   Arcade.play('glass',Math.min(10,chain-1),.14);
@@ -232,6 +240,14 @@ function draw(){
     return;
   }
   const active=owner!==null,alert=orbs.some(o=>o.risk>.01);
+  if(active&&alert){
+    c.save();c.strokeStyle='#ffc286';c.lineWidth=3;
+    for(const o of orbs)if(o.risk>0){
+      const a=Math.atan2(o.y-p.y,o.x-p.x);
+      c.beginPath();c.arc(p.x,p.y,radius()+5,a-.36,a+.36);c.stroke();
+    }
+    c.restore();
+  }
   if(active)Reef.current(c,p.x,p.y,radius()*Math.min(1,.55+hold*5),t,alert);
   else Reef.circle(c,p.x,p.y,14*unit,'#65fbff32','#baffff95',2);
   for(const o of orbs){
@@ -255,6 +271,16 @@ function draw(){
     const label=alert?'RELEASE!':'×'+Math.min(12,chain);
     c.strokeText(label,x,y);c.fillText(label,x,y);c.restore();
   }
+  rewards=rewards.filter(a=>time-a.t<.56);
+  c.save();c.textAlign='center';c.lineWidth=3;c.strokeStyle='#092458';
+  c.font='900 '+Math.round(16*unit)+'px system-ui';c.fillStyle='#fff5ae';
+  for(const a of rewards){
+    const age=time-a.t;
+    c.globalAlpha=clamp((.56-age)*4,0,1);
+    const x=clamp(a.x,30*unit,W-30*unit),y=Math.max(top+16,a.y-(32+age*80)*unit);
+    c.strokeText('+'+a.points,x,y);c.fillText('+'+a.points,x,y);
+  }
+  c.restore();
   if(hit>0&&!reduced){c.fillStyle='rgba(255,40,60,'+hit*.6+')';c.fillRect(0,0,W,H)}
 }
 let last=performance.now(),carry=0;

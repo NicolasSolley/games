@@ -139,6 +139,7 @@
     .modal h2 {font-size:18px;margin-bottom:6px;}
     .modal p {font-size:14px;line-height:1.35;margin-bottom:6px;}
   }
+  .tile.related:not(.sel){outline:2px solid #165d4aaa;outline-offset:-3px}
 </style>
 </head>
 <body>
@@ -356,18 +357,26 @@ function onTile(r,c){
     Arcade.play('felt',4,.21);
     selected=[r,c];
     cellAt(r,c).classList.add('sel');
+    for(const path of wordsThrough(r,c)){
+      for(const [row,col] of path)cellAt(row,col).classList.add('related');
+    }
     return;
   }
   const k1=cellKey(selected[0],selected[1]), k2=cellKey(r,c);
   if(board[k1]===board[k2]){ selected=null; render(); return; }
   const first=selected;
+  const completed=WORD_PATHS.filter(path=>path.every(([y,x])=>colorOf(y,x)==="green"));
   const a=cellAt(...first).getBoundingClientRect(),b=cellAt(r,c).getBoundingClientRect();
   const t=board[k1]; board[k1]=board[k2]; board[k2]=t;
   swaps++; selected=null;
   render();save();
   const pair=[cellAt(...first),cellAt(r,c)];
   const matches=pair.filter(el=>el.disabled).length;
-  Arcade.play(matches?'bell':'wood',matches*2+2,.2);
+  const solved=allGreen();
+  const fresh=WORD_PATHS.filter(path=>!completed.includes(path)&&path.every(([y,x])=>colorOf(y,x)==="green"));
+  if(solved) Arcade.play('win');
+  else if(fresh.length) Arcade.play('bell',8,.24);
+  else Arcade.play(matches?'bell':'wood',matches*2+2,.2);
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
     pair.forEach((el,i)=>{
       const dir=i?-1:1,dx=(b.left-a.left)*dir,dy=(b.top-a.top)*dir;
@@ -378,7 +387,12 @@ function onTile(r,c){
       ],{duration:315,easing:'cubic-bezier(.25,.74,.32,1)'});
     });
   }
-  if(allGreen())Arcade.play('win');
+  if(!solved&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    for(const path of fresh)path.forEach(([y,x],i)=>{
+      cellAt(y,x).animate([{transform:'scale(1)'},{transform:'scale(1.09)',backgroundColor:'#32aa77'},{transform:'scale(1)'}],
+        {duration:310,delay:315+i*52});
+    });
+  }
   checkWin();
 }
 function allGreen(){
@@ -397,6 +411,7 @@ function checkWin(){
   document.getElementById("winTitle").textContent=won?"YOU DID IT!":"SOLVED!";
   document.getElementById("winSwaps").textContent=swaps+(swaps===1?" swap":" swaps");
   document.getElementById("winSub").textContent=won?("Finished inside the "+goal+"-swap goal. Streak: "+state.streak+" day"+(state.streak===1?"":"s")+"."):("Solved in "+swaps+" swaps — over the "+goal+"-swap goal, so no streak this time.");
+  if(practice)document.getElementById("winSub").textContent="Practice complete. Your daily streak stays the same.";
   document.getElementById("winWords").textContent=words;
   const result=document.getElementById("winModal");
   result.classList.remove("hidden");

@@ -3578,6 +3578,12 @@
             }
             ctx.restore();
           }
+          // Keep the actual steering target visible during fast corrections.
+          if(holding && Math.abs(dragTarget-dot.x)>dot.r*1.8){
+            ctx.save();ctx.strokeStyle='#affbffad';ctx.lineWidth=2;
+            ctx.beginPath();ctx.arc(dragTarget,cyDot,dot.r*.67,0,Math.PI*2);ctx.stroke();
+            ctx.restore();
+          }
           ctx.beginPath();
           var bead = ctx.createRadialGradient(dot.x - dot.r*.32, cyDot - dot.r*.4, 0, dot.x, cyDot, dot.r);
           bead.addColorStop(0, "#c8f8ff");
@@ -3697,8 +3703,9 @@
       var dragId = null, dragStartX = 0, dragDotStart = 0, dragTarget = 0;
 
       stage.addEventListener("pointerdown", function (e) {
-        if (state !== "playing" && state !== "ready") return;
         if (e.target.closest("button")) return;
+        if (state==="dying" && dieTimer<.69 && e.isPrimary) showGameOver();
+        if (state !== "playing" && state !== "ready") return;
         if (dragId !== null || e.button !== 0) return;
         dragId = e.pointerId;
         stage.setPointerCapture(dragId);
@@ -3713,7 +3720,10 @@
       });
       stage.addEventListener("pointermove", function (e) {
         if (dragId !== e.pointerId || state !== "playing") return;
-        dragTarget = clamp(dragDotStart + (e.clientX - dragStartX) * 1.2, dot.r * 0.4, W - dot.r * 0.4);
+        const next = dragDotStart + (e.clientX - dragStartX) * 1.2;
+        dragTarget = clamp(next, dot.r*.4, W-dot.r*.4);
+        // Reverse immediately after a swipe beyond the playfield edge.
+        if(next!==dragTarget){dragStartX=e.clientX;dragDotStart=dragTarget;}
       });
       function endDrag(e) {
         if (dragId === e.pointerId) { dragId = null; holding = false; }

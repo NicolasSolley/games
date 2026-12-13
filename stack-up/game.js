@@ -6,7 +6,8 @@
   try{best=Math.max(0,parseInt(localStorage.getItem('stackUp.best'),10)||0);}catch{}
   function spawn(){
     const prev=tower.at(-1),dir=tower.length%2?1:-1;
-    const w=Math.min(base,prev.w+(combo?10:0));
+    // Keep a sliver recoverable. The next floor still needs to overlap it.
+    const w=Math.min(base,Math.max(22,prev.w+(combo?10:0)));
     moving={x:dir===1?-w*.28:400-w*.72,w,dir,hue:(195+tower.length*9)%360,age:0};
   }
   function reset(){
@@ -30,7 +31,7 @@
     if(right<=left) {
       slice(m.x,m.w,Math.sign(offset));phase='miss';dead=0;Arcade.play('loss');return;
     }
-    let perfect=Math.abs(offset)<=Math.min(7,prev.w*.47);
+    let perfect=Math.abs(offset)<=Math.min(7,Math.max(4,prev.w*.47));
     const n=tower.length;
     if(perfect){
       combo++; peak=Math.max(combo,peak);
@@ -40,7 +41,8 @@
     } else {
       combo=0;
       slice(m.x,left-m.x,-1);slice(right,m.x+m.w-right,1);
-      m.x=left;m.w=right-left;
+      m.w=Math.max(5,right-left);
+      m.x=(left+right-m.w)/2;
       Arcade.play('wood',n%5,.3);
     }
     score+=Math.max(1,combo);
@@ -147,7 +149,16 @@
       const up=reduce?0:Math.max(0,1-m.age*5)**2*22;
       c.save();c.setLineDash([4,4]);c.strokeStyle='#fff9';c.lineWidth=1.6;
       c.strokeRect(prev.x,y,prev.w,floor);c.restore();
-      block(m.x,y-up,m.w,m.hue,false);
+      const center=prev.x+prev.w/2;
+      const linedUp=Math.abs(m.x+m.w/2-center)<=Math.min(7,Math.max(4,prev.w*.47));
+      block(m.x,y-up,m.w,m.hue,linedUp);
+      if(phase==='play'){
+        // Two center marks meet even when a recovery floor is wider than its support.
+        const ink=linedUp?'#fff27a':'#f4faff';
+        const mx=m.x+m.w/2;
+        shape(ink,mx-6,y-up-21,mx+6,y-up-21,mx,y-up-12);
+        shape(ink,center-6,y+floor+10,center+6,y+floor+10,center,y+floor+1);
+      }
     }
     for(const s of fragments){
       c.save();c.translate(s.x+s.w/2,baseY-s.y-floor/2);c.rotate(s.dir*s.age*3.8);
@@ -169,7 +180,7 @@
       if(phase==='miss'){
         c.fillStyle='rgba(12,11,44,'+Math.min(.65,dead*2)+')';c.fillRect(0,0,400,h);
         label(score+' points',200,h*.39,46);
-        label((tower.length-1)+' floors   ·   Best combo ×'+peak,200,h*.39+54,17,'#e4daff');
+        label((tower.length-1)+' floors'+(peak?'   ·   Best combo ×'+peak:''),200,h*.39+54,17,'#e4daff');
         if(dead>.32)label('Tap to rebuild',200,h*.59,21,'#ffda7d');
       }
     }

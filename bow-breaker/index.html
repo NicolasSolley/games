@@ -2389,23 +2389,39 @@
         var aim = getAim();
         var ux = aim.ux;
         var uy = aim.uy;
-        var step = 17, total = 15;
-        // The dots march outward along the aim line while you hold.
-        var march = (T * 46) % step;
-        var x = G.pullX + ux * march, y = G.pullY + uy * march;
-        // A charging or charged shot tints the guide gold.
-        ctx.fillStyle = G.chargeT >= CHARGE_TIME ? "rgba(255,209,102,.95)" : (G.chargeT > 0 ? "rgba(255,232,170,.85)" : "rgba(255,255,255,.8)");
-        for (var i = 1; i <= total; i++) {
-          x += ux * step; y += uy * step;
-          if (x < 6) { x = 6; ux = Math.abs(ux); }
-          if (x > W - 6) { x = W - 6; ux = -Math.abs(ux); }
-          if (y < 6) break;
-          ctx.globalAlpha = 0.75 * (1 - i / (total + 2));
-          ctx.beginPath();
-          ctx.arc(x, y, 3, 0, Math.PI * 2);
-          ctx.fill();
+        // Trace the center shot with the same radius and wall limits as play.
+        const r=ballR(), limit=Math.min(1350,H+W*.65);
+        let x=G.pullX,y=G.pullY;
+        let nextDot=T*52%18;
+        ctx.save();
+        ctx.fillStyle=G.chargeT>=CHARGE_TIME?'#ffcf62':'#fff4cd';
+        for(let distance=0;distance<limit;distance+=6){
+          x+=ux*6;y+=uy*6;
+          if(x<r||x>W-r){
+            x=x<r?2*r-x:2*(W-r)-x;
+            ux=-ux;
+          }
+          if(y<r)break;
+          const target=G.blocks.find(bl=>{
+            if(y>bl.y+bl.h+r||y<bl.y-r)return false;
+            const dx=x-Math.max(bl.x,Math.min(x,bl.x+bl.w));
+            const dy=y-Math.max(bl.y,Math.min(y,bl.y+bl.h));
+            return dx*dx+dy*dy<r*r;
+          });
+          if(target){
+            ctx.globalAlpha=.9;
+            ctx.strokeStyle=G.chargeT>=CHARGE_TIME?'#ffcf62':'#bcfbff';
+            ctx.lineWidth=2.5;ctx.beginPath();
+            ctx.roundRect(target.x+1,target.y+1,target.w-2,target.h-2,4);ctx.stroke();
+            break;
+          }
+          if(distance>=nextDot){
+            ctx.globalAlpha=.85-.66*distance/limit;
+            ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);ctx.fill();
+            nextDot+=18;
+          }
         }
-        ctx.globalAlpha = 1;
+        ctx.restore();
       }
 
       // Balls stay full-bright for their whole flight — they don't

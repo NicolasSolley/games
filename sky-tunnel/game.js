@@ -22,7 +22,11 @@
     if(S.gates[0]?.x<S.camX-40) S.gates.shift();
   }
   function press(id){
-    if(owner!==null||S.crash>0)return;
+    if(owner!==null)return;
+    if(S.crash>0){
+      if(S.crash>.32)return;
+      night=!night;reset();
+    }
     owner=id;
     if(S.atRest){S.atRest=false; S.vy=-74; Arcade.dismiss();Arcade.play('glass',3);}
     S.holding=true;
@@ -154,6 +158,19 @@
       for(let i=0;i<S.trail.length;i+=2){
         const f=i/S.trail.length;
         disk(X-(S.trail.length-i)*S.speed/120,S.trail[i],f*8,'rgba(255,255,255,'+(.42*f)+')');
+      }
+      // Short prediction uses exactly the same integration as flight.
+      if(!S.atRest&&!reduce){
+        let py=S.y,vy=S.vy;
+        for(let n=1;n<=36;n++){
+          vy+=((S.holding?-865:836)-vy*1.5)/120;
+          vy=Math.min(320,Math.max(-310,vy));py+=vy/120;
+          const dx=n*S.speed/120,wx=S.camX+X+dx;
+          const blocked=Math.abs(py-center(wx))+R>=half(wx)||
+            S.gates.some(g=>Math.abs(wx-g.x)<post+R&&Math.abs(py-g.y)>g.size-R);
+          if(blocked){disk(X+dx,py,4,'#ff896c');break;}
+          if(n%7===0)disk(X+dx,py,3-n*.045,'#fff9');
+        }
       }
       const y=S.y+(S.atRest?Math.sin(t*3)*4:0);
       if(S.atRest){
