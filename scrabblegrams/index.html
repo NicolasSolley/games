@@ -51,20 +51,75 @@
   .modal .big { font-size:28px; font-weight:800; margin:6px 0 2px; }
   .modal .small { font-size:13px; color:#b9a8d9; margin-bottom:12px; }
   .hidden { display:none !important; }
+
+  body { height:100dvh; overflow-y:auto; background:radial-gradient(ellipse at top,#321961,#120829 75%); }
+  body > * { flex-shrink:0; }
+  .board-wrap { max-width:clamp(262px,100dvh - 246px,430px); }
+  @media (orientation:landscape) and (max-height:540px) {
+    body {
+      display:grid; grid-template-columns: minmax(210px,360px) minmax(245px, min(46vw,100dvh - 32px));
+      grid-template-rows:auto auto auto; align-content:center; justify-content:center;
+      justify-items:center; column-gap:16px;
+    }
+    .board-wrap { grid-column:2; grid-row:1/4; max-width:100%; }
+    .top,.panel,.btnrow { grid-column:1; }
+    h1 { font-size:clamp(16px,3.6vw,24px); letter-spacing:1px; }
+    .btnrow button { padding:9px; font-size:13px; }
+  }
+  .tile:is(.green,.yellow,.grey) { background-image:linear-gradient(#ffffff26,transparent 70%,#0001);
+    border:1px solid #ffffff25; }
+  .tile.grey { background-color:#51486d; box-shadow:0 3px 0 #302543; }
+  .tile.sel { position:relative; z-index:1; transform:translateY(-3px); outline-color:#67ffff; box-shadow:0 5px 18px #00eaff52; }
+  .card { background:linear-gradient(135deg,#41266a,#27174c); border-color:#674491; }
+  .modal { max-height:100%; overflow-y:auto; }
+  .btnrow { flex-wrap:wrap; gap:8px; }
+  .btnrow button { padding:10px 13px; }
+  #newBtn { background:#7845cb; border-color:#a877f1; }
+  @media(max-height:620px) { .card { padding:4px; } .btnrow { margin-top:10px; } }
+
+
+  body {background:radial-gradient(ellipse at 25% 0,#33257b,transparent 58%),linear-gradient(#19143f,#0c1024);}
+  .top {padding-top:clamp(0px,100dvh - 750px,30px)}
+  h1 {font-family:system-ui; font-weight:950;letter-spacing:-1px;font-size:clamp(25px,7vw,34px)}
+  .sub {margin:6px 0 10px;color:#d7d4fa}
+  .panel {margin:14px 0 16px;align-items:center;gap:12px;}
+  .card {background:#ffffff09;border:1px solid #ffffff22;box-shadow:inset 0 1px #ffffff10;}
+  .card .lbl {color:#d2cef0;letter-spacing:1.3px}
+  .grid {gap:5px}
+  .blank {background:transparent;border:1px dashed #ffffff12}
+  button.tile {width:100%;min-width:0;padding:0;border-radius:9px;font:900 clamp(17px,5.6vw,26px) system-ui;}
+  .tile.green {background-color:#68e9b2;box-shadow:0 3px #238569}
+  .tile.yellow {background-color:#ffcd63}
+  .tile.grey {background-color:#4b507a}
+  .tile:focus-visible {outline:3px solid white;outline-offset:2px}
+  .btnrow {align-items:center; margin-top:22px;}
+  .btnrow button {background:#222147;border-color:#ffffff30;}
+  #newBtn {background:#8451e8}
+  #progress {height:5px;max-width:430px;width:95%;border-radius:8px;overflow:hidden;background:#ffffff20;margin:0 0 14px;}
+  #progress div {height:100%;background:#6ceab2;transition:width .35s ease}
+  @media(max-height:745px){
+    .top{padding:0}.panel{margin:6px 0}.btnrow{margin-top:11px}
+    #progress{margin-bottom:6px}.sub{margin:2px 0 5px}
+    h1{font-size:22px}
+  }
+  @media(orientation:landscape) and (max-height:540px){#progress{display:none}}
+  @media(max-width:360px){.btnrow button{font-size:12px;padding:9px}.btnrow{gap:5px}}
+
 </style>
 </head>
 <body>
 <div class="top">
-  <h1>SCRABBLEGRAMS</h1>
+  <h1>Scrabblegrams</h1>
   <div class="sub"><span id="dateLine"></span> &nbsp;•&nbsp; <span class="streak">🔥 <span id="streakNum">0</span> day streak</span></div>
   <div class="diff">Difficulty: <b id="diffWord" class="diff-med">Medium</b></div>
 </div>
 <div class="panel">
-  <div class="card"><div class="num goalnum" id="goalNum">13</div><div class="lbl">SWAPS GOAL</div></div>
+  <div class="card"><div class="num goalnum" id="goalNum">13</div><div class="lbl">SWAP GOAL</div></div>
   <div class="card"><div class="num" id="swapNum">0</div><div class="lbl">SWAPS</div></div>
 </div>
+<div id="progress" role="progressbar" aria-label="Correct letters" aria-valuemin="0" aria-valuemax="100"><div></div></div>
 <div class="board-wrap"><div class="grid" id="grid"></div></div>
-<div class="btnrow"><button id="howBtn">How to Play</button><button id="newBtn">New Puzzle</button></div>
+<div class="btnrow"><button id="howBtn">How to Play</button><button id="dailyBtn" hidden>Daily</button><button id="newBtn">Practice</button></div>
 
 <div class="modal-bg hidden" id="howModal">
   <div class="modal">
@@ -73,7 +128,7 @@
     <p><span class="dot" style="background:#5fd68f"></span> A <b>green</b> tile is in a valid word and in the correct position. Green tiles lock in place.</p>
     <p><span class="dot" style="background:#f5c542"></span> A <b>yellow</b> tile is in a valid word, but in the wrong position.</p>
     <p><span class="dot" style="background:#55555f"></span> A <b>grey</b> tile is not in any valid word.</p>
-    <p>Tap a tile, then tap another tile to swap them. Any two tiles can swap.</p>
+    <p>Tap a tile, then tap another tile to swap them. Green tiles are locked.</p>
     <button id="gotItBtn">Got It!</button>
   </div>
 </div>
@@ -88,6 +143,7 @@
   </div>
 </div>
 
+<script src="../arcade/play.js?v=2" data-game="scrabblegrams"></script>
 <script>
 "use strict";
 // 4 board layouts ("maps") on the 7x7 grid. The layout changes every day,
@@ -124,7 +180,23 @@ const LS_KEY = "scrabblegrams-v1";
 function hashStr(s){ let h=2166136261; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
 function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 function todayStr(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
-function dayNum(){ return Math.floor(Date.now()/86400000); }
+function dayNum(){
+  const d=new Date();
+  return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;
+}
+function yesterday(){
+  const d=new Date();
+  d.setDate(d.getDate()-1);
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+}
+const puzzleDate=todayStr();
+function changedDay(){
+  if(todayStr()===puzzleDate) return false;
+  location.reload();
+  return true;
+}
+window.addEventListener("focus",changedDay);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) changedDay(); });
 function rollTier(rng){ const r=rng(); return r<0.4 ? "Easy" : r<0.8 ? "Medium" : "Hard"; }
 
 let sol=null, solGrid={}, board={}, swaps=0, selected=null, over=false, practice=false;
@@ -203,19 +275,25 @@ function newPuzzle(seedStr, pi, tier){
   render();
 }
 function render(){
+  document.getElementById("dailyBtn").hidden=!practice;
+  document.getElementById("newBtn").textContent=practice?"Shuffle":"Practice";
+  document.getElementById("dateLine").textContent=practice?"Practice":new Date().toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"});
   const grid=document.getElementById("grid");
+  const focused=grid.contains(document.activeElement)?document.activeElement.dataset:null;
   grid.innerHTML="";
   const cols=["","A","B","C","D","E","F","G"];
   for(let c=0;c<8;c++){ const d=document.createElement("div"); d.className="coord"; d.textContent=cols[c]; grid.appendChild(d); }
   for(let r=0;r<7;r++){
     const lab=document.createElement("div"); lab.className="coord"; lab.textContent=r+1; grid.appendChild(lab);
     for(let c=0;c<7;c++){
-      const k=cellKey(r,c), cell=document.createElement("div");
+      const k=cellKey(r,c), cell=document.createElement(k in board?"button":"div");
       if(!(k in board)){ cell.className="cell blank"; }
       else{
         const col=colorOf(r,c);
         cell.className="cell tile "+col;
         cell.textContent=board[k];
+        cell.setAttribute('aria-label',cols[c+1]+(r+1)+' '+board[k]+' '+col);
+        cell.disabled=col==='green';
         cell.dataset.r=r; cell.dataset.c=c;
         if(selected && selected[0]===r && selected[1]===c) cell.classList.add("sel");
         cell.addEventListener("click",()=>onTile(r,c));
@@ -223,6 +301,10 @@ function render(){
       grid.appendChild(cell);
     }
   }
+  if(focused) cellAt(focused.r,focused.c)?.focus({preventScroll:true});
+  const pct=Math.round(100*grid.querySelectorAll('.green').length/SHAPE.length);
+  document.querySelector('#progress div').style.width=pct+'%';
+  document.querySelector('#progress').setAttribute('aria-valuenow',pct);
   document.getElementById("swapNum").textContent=swaps;
   document.getElementById("goalNum").textContent=goal;
   document.getElementById("howGoal").textContent=goal+" swaps or less";
@@ -231,15 +313,39 @@ function render(){
   dw.className=difficulty==="Easy"?"diff-easy":difficulty==="Hard"?"diff-hard":"diff-med";
   document.getElementById("streakNum").textContent=state.streak;
 }
+function cellAt(r,c){return document.querySelector('[data-r="'+r+'"][data-c="'+c+'"]');}
 function onTile(r,c){
-  if(over) return;
+  if(changedDay() || over) return;
   if(colorOf(r,c)==="green") return; // locked tiles do nothing
   if(selected && selected[0]===r && selected[1]===c){ selected=null; render(); return; }
-  if(!selected){ selected=[r,c]; render(); return; }
+  if(!selected){
+    Arcade.play('felt',4,.21);
+    selected=[r,c];
+    cellAt(r,c).classList.add('sel');
+    return;
+  }
   const k1=cellKey(selected[0],selected[1]), k2=cellKey(r,c);
+  if(board[k1]===board[k2]){ selected=null; render(); return; }
+  const first=selected;
+  const a=cellAt(...first).getBoundingClientRect(),b=cellAt(r,c).getBoundingClientRect();
   const t=board[k1]; board[k1]=board[k2]; board[k2]=t;
   swaps++; selected=null;
-  render(); save(); checkWin();
+  render();save();
+  const pair=[cellAt(...first),cellAt(r,c)];
+  const matches=pair.filter(el=>el.disabled).length;
+  Arcade.play(matches?'bell':'wood',matches*2+2,.2);
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    pair.forEach((el,i)=>{
+      const dir=i?-1:1,dx=(b.left-a.left)*dir,dy=(b.top-a.top)*dir;
+      el.animate([
+        {transform:'translate('+dx+'px,'+dy+'px)',zIndex:4},
+        {transform:'translate('+(dx*.5+dy*.1)+'px,'+(dy*.5-dx*.1)+'px) scale(1.13)',zIndex:5,offset:.48},
+        {transform:'translate(0,0)',zIndex:4}
+      ],{duration:315,easing:'cubic-bezier(.25,.74,.32,1)'});
+    });
+  }
+  if(allGreen())Arcade.play('win');
+  checkWin();
 }
 function allGreen(){
   return SHAPE.every(c=>board[cellKey(c[0],c[1])]===solGrid[cellKey(c[0],c[1])]);
@@ -248,11 +354,9 @@ function checkWin(){
   if(!allGreen()||over) return;
   over=true;
   const won=swaps<=goal;
-  if(won && !practice){
-    const y=new Date(Date.now()-86400000);
-    const yStr=y.getFullYear()+"-"+String(y.getMonth()+1).padStart(2,"0")+"-"+String(y.getDate()).padStart(2,"0");
-    state.streak=(state.lastWin===yStr)?state.streak+1:1;
-    state.lastWin=todayStr();
+  if(won && !practice && state.lastWin!==puzzleDate){
+    state.streak=state.lastWin===yesterday()?state.streak+1:1;
+    state.lastWin=puzzleDate;
   }
   save();
   const words=sol.join(" • ");
@@ -260,11 +364,16 @@ function checkWin(){
   document.getElementById("winSwaps").textContent=swaps+(swaps===1?" swap":" swaps");
   document.getElementById("winSub").textContent=won?("Finished inside the "+goal+"-swap goal. Streak: "+state.streak+" day"+(state.streak===1?"":"s")+"."):("Solved in "+swaps+" swaps — over the "+goal+"-swap goal, so no streak this time.");
   document.getElementById("winWords").textContent=words;
-  document.getElementById("winModal").classList.remove("hidden");
+  const result=document.getElementById("winModal");
+  result.classList.remove("hidden");
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    result.animate([{opacity:0},{opacity:1}],{delay:325,duration:210,fill:'backwards'});
+  if(practice) document.getElementById("winSub").textContent="Practice · "+swaps+" swaps · Goal "+goal;
   document.getElementById("streakNum").textContent=state.streak;
 }
 let state={streak:0,lastWin:null};
 function save(){
+  if(practice || changedDay()) return;
   try{ localStorage.setItem(LS_KEY,JSON.stringify({date:todayStr(),puzzleIdx,layoutIdx,solIdx,tier:difficulty,board,swaps,goal,difficulty,streak:state.streak,lastWin:state.lastWin,practice})); }catch(e){}
 }
 function load(){
@@ -272,6 +381,11 @@ function load(){
     const raw=localStorage.getItem(LS_KEY);
     if(!raw) return false;
     const s=JSON.parse(raw);
+    if(s.lastWin===yesterday() || s.lastWin===puzzleDate){
+      state.streak=Number(s.streak)||0;
+      state.lastWin=s.lastWin;
+    }
+    if(s.practice || !Number.isInteger(s.puzzleIdx)) return false;
     // Old saves (no puzzle index or no tier) are from before the tier-roll
     // redesign — discard them and start the daily puzzle fresh.
     if(s.date!==todayStr()||!s.board||s.puzzleIdx===undefined||!s.tier) return false;
@@ -280,9 +394,11 @@ function load(){
     layoutIdx=Math.floor(puzzleIdx/4); solIdx=puzzleIdx%4;
     difficulty=s.tier;
     selectLayout(layoutIdx, difficulty);
-    board=s.board; swaps=s.swaps||0; goal=s.goal||13; state.streak=s.streak||0; state.lastWin=s.lastWin||null; practice=!!s.practice;
+    board=s.board; swaps=s.swaps||0; goal=s.goal||13; practice=false;
     sol=LAYOUTS[layoutIdx].solutions[solIdx]; solGrid=buildSolGrid(sol);
-    selected=null; over=allGreen();
+    const lettersOf=obj=>SHAPE.map(([r,c])=>obj[cellKey(r,c)]).sort().join("");
+    if(lettersOf(board)!==lettersOf(solGrid)) return false;
+    selected=null; over=false;
     return true;
   }catch(e){ return false; }
 }
@@ -295,31 +411,27 @@ function startDaily(){
     const pi=dayNum()%16;
     const tier=rollTier(mulberry32(hashStr("tier-"+todayStr())));
     newPuzzle("daily-"+todayStr(), pi, tier);
+    save();
   }
   render();
-  if(over) checkWin();
+  checkWin();
 }
 document.getElementById("gotItBtn").addEventListener("click",()=>{
   document.getElementById("howModal").classList.add("hidden");
   try{ localStorage.setItem("scrabblegrams-seen","1"); }catch(e){}
 });
 document.getElementById("howBtn").addEventListener("click",()=>document.getElementById("howModal").classList.remove("hidden"));
-document.getElementById("newBtn").addEventListener("click",()=>{
-  practice=true;
-  const pi=Math.floor(Math.random()*16);
-  const tier=rollTier(Math.random);
-  newPuzzle("practice-"+Date.now(), pi, tier); save();
-});
-document.getElementById("winBtn").addEventListener("click",()=>{
+function startPractice(){
+  Arcade.play("glass",3);
+  if(changedDay()) return;
   document.getElementById("winModal").classList.add("hidden");
   practice=true;
-  const pi=Math.floor(Math.random()*16);
-  const tier=rollTier(Math.random);
-  newPuzzle("practice-"+Date.now(), pi, tier); save();
-});
+  newPuzzle("practice-"+Date.now(), Math.floor(Math.random()*16), rollTier(Math.random));
+}
+document.getElementById("newBtn").addEventListener("click",startPractice);
+document.getElementById("winBtn").addEventListener("click",startPractice);
+document.getElementById("dailyBtn").addEventListener("click",startDaily);
 (function init(){
-  const d=new Date();
-  document.getElementById("dateLine").textContent=d.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   startDaily();
   let seen=false; try{ seen=!!localStorage.getItem("scrabblegrams-seen"); }catch(e){}
   if(!seen) document.getElementById("howModal").classList.remove("hidden");

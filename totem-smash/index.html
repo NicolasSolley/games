@@ -114,7 +114,16 @@
      toolbars, tinted flat #7ec8e8 by the theme-color meta — browser
      chrome no page CSS can paint. Removing the meta stops Safari
      tinting its chrome blue; it falls back to its default chrome. */
-</style>
+
+  #topHud {
+    left:50%; right:auto; transform:translateX(-50%);
+    background:linear-gradient(#341707eb,#4a210cd6);
+    border:2px solid #ffc562; border-radius:20px;
+    box-shadow:0 4px 0 #36190a99, inset 0 2px 0 #ffe4aa55;
+    padding:5px 18px 9px;
+  }
+  #best { color:#ffedc7; }
+    </style>
 </head>
 <body>
 <div id="bg"></div>
@@ -135,6 +144,7 @@
   </div>
 </div>
 
+<script src="../arcade/play.js?v=2" data-game="totem-smash"></script>
 <script>
 (function () {
   'use strict';
@@ -177,7 +187,7 @@
   var AC = null, muted = false;
   function ensureAudio() {
     if (!AC) {
-      try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; }
+      try { AC = Arcade.context(); } catch (e) { AC = null; }
     }
     if (AC && AC.state === 'suspended') AC.resume();
   }
@@ -192,13 +202,13 @@
     var f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
     var g = AC.createGain();
     g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t);
+    src.connect(f); f.connect(g); g.connect(Arcade.bus); src.start(t);
     // low wooden thump
     var o = AC.createOscillator(), og = AC.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(160, t);
     o.frequency.exponentialRampToValueAtTime(70, t + 0.12);
     og.gain.setValueAtTime(0.35, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-    o.connect(og); og.connect(AC.destination); o.start(t); o.stop(t + 0.14);
+    o.connect(og); og.connect(Arcade.bus); o.start(t); o.stop(t + 0.14);
   }
   function thudSound() {
     if (!AC || muted) return;
@@ -207,12 +217,13 @@
     o.type = 'sine'; o.frequency.setValueAtTime(120, t);
     o.frequency.exponentialRampToValueAtTime(38, t + 0.35);
     g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.42);
+    o.connect(g); g.connect(Arcade.bus); o.start(t); o.stop(t + 0.42);
   }
   // ---------- Game state ----------
   var state = 'playing'; // playing | dead — no start screen: the game is live the moment it opens
   var segments = [];  // bottom -> top; each { wing: -1|0|1, face: int, hue: int }
   var playerSide = 1; // -1 left, 1 right
+  var streak=0, peak=0, lastHit=-2, dropVelocity=0, hitSide=1;
   var score = 0;
   var BEST_KEY = 'totem-smash-best';
   var bestScore = 0;
@@ -258,6 +269,7 @@
   }
   function reset() {
     segments = [];
+    streak=peak=dropVelocity=0;lastHit=-2;
     score = 0; // zeroed before generating so a fresh stack always starts at base wing odds
     for (var i = 0; i < VISIBLE + 3; i++) {
       var prevWing = segments.length ? segments[segments.length - 1].wing : 0;
@@ -279,6 +291,7 @@
   function chop(side) {
     if (state !== 'playing') return;
     ensureAudio();
+    Arcade.dismiss();
     padsEl.classList.add('gone'); // TAP pads disappear once the chopping starts
     if (side !== playerSide) { sideFrom = sidePos; sideAnim = 0; }
     playerSide = side;
@@ -295,6 +308,14 @@
     segments.push(newSegment(false, segments.length ? segments[segments.length - 1].wing : 0));
     dropOffset += SEG_H; // the slide in frame() eases the stack down
     score++;
+    hitSide=hit.side;
+    streak=time-lastHit<.65?streak+1:1;
+    peak=Math.max(peak,streak);
+    lastHit=time;
+    if(streak%8===0){
+      Arcade.play('win',0,.11);
+      Arcade.announce(streak+' in rhythm','',700);
+    }else Arcade.play('wood',streak%8,.17);
     if (score > bestScore) { bestScore = score; saveBest(); renderBest(); }
     scoreEl.textContent = score;
     scoreEl.classList.add('show');
@@ -320,7 +341,7 @@
     deathFlash.classList.remove('on');
     void deathFlash.offsetWidth; // restart the flash animation even on back-to-back deaths
     deathFlash.classList.add('on');
-    setTimeout(startGame, 800);
+    Arcade.announce(score+' chops','Best rhythm ×'+peak,2250);
   }
 
   // chunk colors per face (light / base / accent), matching the segment art
@@ -715,7 +736,9 @@
 
     ctx.save();
     ctx.translate(px, py);
-    if (dead) { ctx.rotate(dir * 0.5); ctx.globalAlpha = Math.max(0.35, 1 - deadT * 0.5); }
+    if (dead) {
+      ctx.translate(dir*deadT*VW*.8,Math.min(120,VH*(deadT*deadT*1.9-deadT*.7)));
+      ctx.rotate(dir * Math.min(.82,deadT*3)); ctx.globalAlpha = Math.max(0.35, 1 - deadT * 0.5); }
     ctx.scale(dir, 1);
     // He swings the axe himself: his whole body twists with the side
     // swing (see swingLean) — leaning back as he pulls the axe out to
@@ -734,6 +757,7 @@
   // ---------- Main loop ----------
   var lastTs = 0;
   function frame(ts) {
+    if (Arcade.paused) { lastTs = ts; requestAnimationFrame(frame); return; }
     requestAnimationFrame(frame);
     var dt = Math.min(0.05, lastTs ? (ts - lastTs) / 1000 : 0.016);
     lastTs = ts; time += dt;
@@ -746,26 +770,20 @@
       // side switch: a smooth glide across (ease-in-out, feet on the
       // ground the whole way) — no hop, no jump
       sideAnim = Math.min(1, sideAnim + dt / 0.18);
-      var se = sideAnim * sideAnim * (3 - 2 * sideAnim);
+      var se = 1 - Math.pow(1-sideAnim,3);
       sidePos = sideFrom + (playerSide - sideFrom) * se;
     }
-    if (state === 'dead') deadT += dt;
-    // The falling: after the break the whole stack SLIDES down one
-    // segment height, fast (~0.07s per segment at full pace, easing
-    // out only slightly as it lands) and starting the instant the
-    // chop lands — no pause. It has to settle before the next tap's
-    // hit lands (~0.128s later), otherwise the player reads the
-    // piece still in the air as the one being cut.
-    // Spam tapping queues extra distance into dropOffset: the slide
-    // speeds up in proportion to how far behind it is (catchUp), so
-    // a burst of rapid chops still settles in about the same time
-    // as a single one and never lags behind the tapping.
-    if (dropOffset > 0) {
-      var frac = Math.min(1, dropOffset / SEG_H);
-      var catchUp = Math.max(1, dropOffset / SEG_H);
-      var slideSpeed = (SEG_H / 0.07) * (0.45 + 0.55 * frac) * catchUp;
-      dropOffset = Math.max(0, dropOffset - slideSpeed * dt);
-      if (dropOffset < 0.75) dropOffset = 0; // snap the last sliver — fully settled, ready for the next tap
+    if (state === 'dead') {
+      deadT+=dt;
+      if(deadT>.9) startGame();
+    }
+    // Damped spring integrated in small steps, including rapid stacked strikes.
+    for(let remain=dt;remain>0;){
+      const tick=Math.min(1/180,remain);
+      dropVelocity+=(-2300*dropOffset-76*dropVelocity)*tick;
+      dropOffset+=dropVelocity*tick;
+      if(dropOffset<0){dropOffset=0;dropVelocity=0;}
+      remain-=tick;
     }
     if (shake > 0) shake = Math.max(0, shake - dt * 30);
 
@@ -789,8 +807,19 @@
     }
     // ----- draw -----
     ctx.save();
-    if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    if(shake>0)ctx.translate(Math.sin(time*73)*shake*.42,Math.cos(time*65)*shake*.47);
     drawBackground();
+
+    // Ground the column with a soft contact shadow.
+    ctx.save();
+    ctx.translate(TOTEM_X, GROUND_Y + 10);
+    ctx.scale(1, .17);
+    var shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, SEG_W);
+    shadow.addColorStop(0, 'rgba(38,12,5,.68)');
+    shadow.addColorStop(1, 'rgba(38,12,5,0)');
+    ctx.fillStyle = shadow;
+    ctx.fillRect(-SEG_W, -SEG_W, SEG_W*2, SEG_W*2);
+    ctx.restore();
 
     // totem base
     ctx.fillStyle = '#8a6136'; rr(TOTEM_X - SEG_W * 0.58, GROUND_Y - 4, SEG_W * 1.16, 18, 6); ctx.fill();
@@ -805,7 +834,9 @@
     for (var k = 0; k < segments.length; k++) {
       var bottomY = GROUND_Y - k * SEG_H - dropOffset;
       if (bottomY < -SEG_H) continue;
-      drawSegment(TOTEM_X, bottomY, segments[k]);
+      const settle=time-lastHit;
+      const lean=-hitSide*SEG_W*.039*Math.exp(-settle*14)*Math.sin(settle*31)*Math.min(1,k*.36);
+      drawSegment(TOTEM_X+lean, bottomY, segments[k]);
     }
     // shattered chunks of the chopped segment, tumbling away
     for (var c2 = 0; c2 < chunks.length; c2++) {
@@ -859,7 +890,27 @@
     }
     ctx.globalAlpha = 1;
 
+    // Sparks fan away from the exact side of contact.
+    const age=time-lastHit;
+    if(age<.29){
+      ctx.save();ctx.translate(TOTEM_X+hitSide*SEG_W*.46,GROUND_Y-SEG_H*.55);
+      ctx.globalAlpha=1-age/.29;
+      for(let i=0;i<12;i++){
+        const a=i*2.4,d=age*(185+i*34);
+        ctx.strokeStyle=i%2?'#fff5af':'#ffbd4f';ctx.lineWidth=3*(1-age/.29);
+        ctx.beginPath();ctx.moveTo(Math.cos(a)*d*.65,Math.sin(a)*d*.65);
+        ctx.lineTo(Math.cos(a)*d,Math.sin(a)*d+age*age*210);ctx.stroke();
+      }
+      ctx.restore();
+    }
     drawViking();
+    if(age<.65 && state==='playing'){
+      ctx.save();
+      ctx.translate(TOTEM_X,GROUND_Y+36);
+      ctx.fillStyle='#37170bc9';ctx.fillRect(-57,-3,114,7);
+      ctx.fillStyle='#ffe587';ctx.fillRect(-55,-1,110*(1-age/.65),3);
+      ctx.restore();
+    }
 
     drawVignette();
     ctx.restore();
@@ -881,8 +932,9 @@
   // single taps still work: each tap is its own pointerdown/pointerup.
   var activePointerId = null;
   function claimPointer(e) {
-    if (activePointerId !== null) return false; // another touch is already down
+    if (e.button !== 0 || activePointerId !== null) return false; // another touch is already down
     activePointerId = e.pointerId;
+    e.currentTarget.setPointerCapture(activePointerId);
     return true;
   }
   function releasePointer(e) {
@@ -890,6 +942,9 @@
   }
   window.addEventListener('pointerup', releasePointer);
   window.addEventListener('pointercancel', releasePointer);
+  window.addEventListener('lostpointercapture', releasePointer);
+  window.addEventListener('blur', function () { activePointerId = null; });
+  window.addEventListener('arcadepause', function () { activePointerId = null; });
   // TAP pads (pointerdown for zero delay; preventDefault stops double-firing)
   [['padL', -1], ['padR', 1]].forEach(function (pair) {
     var el = document.getElementById(pair[0]);
@@ -898,7 +953,11 @@
       if (!claimPointer(e)) return; // a touch is already active — ignore this finger
       press(pair[1]);
     });
-    el.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
+    el.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.detail === 0) press(pair[1]);
+    });
   });
   // tap anywhere on the field: left half chops left, right half chops right
   stage.addEventListener('pointerdown', function (e) {

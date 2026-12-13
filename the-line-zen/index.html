@@ -91,25 +91,19 @@
         opacity: 0.94;
       }
 
-      /* ---------- Drag hint bar ---------- */
       #dragBar {
-        position: absolute; left: 0; right: 0;
-        bottom: max(10px, env(safe-area-inset-bottom));
-        height: 74px;
-        background: var(--teal);
-        color: var(--cream);
-        display: flex; align-items: center; justify-content: space-between;
-        padding: 0 20px;
-        font-weight: 600; font-size: 19px; letter-spacing: 0.14em;
-        text-align: center; line-height: 1.25;
-        opacity: 0; pointer-events: none;
-        transition: opacity 0.35s ease;
-        z-index: 4;
+        position:absolute;left:50%;bottom:max(24px,env(safe-area-inset-bottom));
+        color:#fff;transform:translate(-50%,12px);opacity:0;
+        pointer-events:none;transition:.26s;z-index:4;
+        display:flex;align-items:center;justify-content:center;gap:18px;
+        white-space:nowrap;background:#251c42e0;padding:14px 21px;border-radius:36px;
+        font:700 16px system-ui;
       }
-      #dragBar.on { opacity: 1; }
-      #dragBar .arrow { font-size: 30px; line-height: 1; flex: 0 0 auto; }
-
-      /* ---------- Screens ---------- */
+      #dragBar.on {opacity:1;transform:translate(-50%,0);}
+      #dragBar .arrow {color:#8ae5ff;font-size:20px}
+      #hudTop {gap:0;background:#271b40dc;border-radius:28px;padding-right:14px;}
+      #hudTop .pill {background:none;color:#fff;height:40px;min-width:0;}
+      #hudTop #bestPill {font-size:12px;padding:0;color:#ffd989;}
       .screen {
         position: absolute; inset: 0;
         background: var(--red);
@@ -123,7 +117,7 @@
       }
       /* ---------- Start screen: frosted glass over the live game behind it ----------
          Translucent red tint + blur, so the map shows through softly blurred.
-         One START button and nothing else; the tap unlocks audio, same as before. */
+         One START button; the tap unlocks audio, same as before. */
       #titleScreen {
         justify-content: center;
         background: rgba(255, 34, 76, 0.45);
@@ -155,6 +149,21 @@
       @media (prefers-reduced-motion: reduce) {
         #startBtn { animation: none; }
       }
+
+      #titleScreen {
+        flex-direction: column;
+        background: radial-gradient(ellipse at 50% 37%, #b91a50bb,#550d40dc);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+      }
+      .intro { text-align:center; color:white; font-family:system-ui,sans-serif; }
+      .intro svg { display:block; width:min(45vw,23dvh,190px); margin:auto; }
+      .intro h1 { font-size:clamp(30px, min(11vw,9dvh),64px); font-weight:950;
+        letter-spacing:-.055em; line-height:1; margin:12px 0; text-shadow:0 4px 0 #170e363d; }
+      .intro p { font-size:clamp(14px,3.6vw,18px); font-weight:600; margin:0 0 min(4vh,32px); }
+      #startBtn { margin:0; animation:none; }
+      @media (prefers-reduced-motion:reduce) { #startBtn { animation:none; } }
+
     </style>
   </head>
   <body>
@@ -162,9 +171,9 @@
       <canvas id="game"></canvas>
 
       <div id="dragBar" aria-hidden="true">
-        <span class="arrow">&#9664;</span>
-        <span>TOUCH &amp; DRAG HERE<br />TO MOVE THE DOT</span>
-        <span class="arrow">&#9654;</span>
+        <span class="arrow">←</span>
+        <span>Drag to steer</span>
+        <span class="arrow">→</span>
       </div>
 
       <div id="hud">
@@ -178,12 +187,21 @@
 
       <!-- Start screen: one centred START button, like the other games -->
       <section class="screen" id="titleScreen">
+        <div class="intro">
+          <svg viewBox="0 0 160 106" aria-hidden="true">
+            <path d="M8 83H48Q79 83 79 53T110 23H152" fill="none" stroke="#ffedd0" stroke-width="39" stroke-linecap="round"/>
+            <path d="M12 83H48Q79 83 79 53" fill="none" stroke="#74baff" stroke-width="5" stroke-dasharray="5 6"/>
+            <circle cx="80" cy="50" r="14" fill="#276bff"/><circle cx="76" cy="45" r="4" fill="#99edff"/></svg>
+          <h1>Blue Dot</h1>
+          <p>Drag to steer. Stay clear of red.</p>
+        </div>
         <button id="startBtn" type="button">START</button>
       </section>
 
     </main>
 
-    <script>
+    <script src="../arcade/play.js?v=2" data-game="the-line-zen"></script>
+<script>
       "use strict";
       // ============================== setup ==============================
       var stage = document.getElementById("stage");
@@ -236,7 +254,7 @@
       // start of a run sounds on the very first frame.
       var musicPrimed = false, musicRunWanted = false;
       // Start fetching/decoding the song immediately at page load.
-      try { bgMusic.preload = "auto"; bgMusic.volume = 1; bgMusic.load(); } catch (e) {}
+      try { bgMusic.preload = "auto"; bgMusic.volume = .48; bgMusic.load(); } catch (e) {}
       // Unlock the song inside a user gesture (the START tap): a
       // play/pause in the same tick warms the decoder and clears
       // the browser's autoplay gate, so the run's play() is instant.
@@ -254,9 +272,9 @@
         } catch (e) {}
       }
       function startMusic(fromStart) {
-        if (!bgMusic) return;
+        if (!bgMusic || Arcade.paused) return;
         musicRunWanted = true;
-        try { bgMusic.volume = 1; } catch (e) {}
+        try { bgMusic.volume = .48; } catch (e) {}
         try {
           if (fromStart) {
             // A new run always starts the song from the very
@@ -286,7 +304,7 @@
       }
       function ensureAudio() {
         if (!audioCtx) {
-          try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+          try { audioCtx = Arcade.context(); } catch (e) { audioCtx = null; }
         }
         if (audioCtx && audioCtx.state === "suspended") { audioCtx.resume(); }
       }
@@ -303,7 +321,7 @@
         var t = audioCtx.currentTime;
         var master = audioCtx.createGain();
         master.gain.value = 1;
-        master.connect(audioCtx.destination);
+        master.connect(Arcade.bus);
 
         // 1. The pop: a sine that snaps up then collapses — reads as
         // a bubble bursting, not an error buzzer.
@@ -3130,8 +3148,22 @@
 
       function render() {
         ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-        ctx.fillStyle = RED;
-        ctx.fillRect(0, 0, W, H);
+        var lava=ctx.createLinearGradient(0,0,W,H);
+        lava.addColorStop(0,"#a92152");
+        lava.addColorStop(.48,RED);
+        lava.addColorStop(1,"#c62244");
+        ctx.fillStyle=lava;
+        ctx.fillRect(0,0,W,H);
+        ctx.save();
+        ctx.strokeStyle="rgba(255,209,180,.15)";
+        ctx.lineWidth=1.25;
+        ctx.beginPath();
+        for(var i=-W-80;i<H+80;i+=38) {
+          var line=i+(camY*.45)%38;
+          ctx.moveTo(0,line);ctx.lineTo(W,line+W);
+        }
+        ctx.stroke();
+        ctx.restore();
 
         // cream path
         var poly = getPoly();
@@ -3148,8 +3180,16 @@
             ctx.lineTo(p.x, w2sY(p.y));
           }
           ctx.closePath();
-          ctx.fillStyle = CREAM;
-          ctx.fill();
+          var pathLight=ctx.createLinearGradient(0,0,0,H);
+          pathLight.addColorStop(0,"#fff5d8");
+          pathLight.addColorStop(.62,CREAM);
+          pathLight.addColorStop(1,"#ffcf8b");
+          ctx.save();
+          ctx.lineJoin="round";
+          ctx.lineWidth=10*SX;ctx.strokeStyle="#83143688";ctx.stroke();
+          ctx.lineWidth=4*SX;ctx.strokeStyle="#ff9575";ctx.stroke();
+          ctx.fillStyle=pathLight;ctx.fill();
+          ctx.restore();
         }
 
         // closing tunnels: dark ribs across the path and shaded
@@ -3203,7 +3243,7 @@
             // Tan, never red: confetti is ground dressing, not a
             // hazard — drawing it hazard-red made deaths near it
             // read as dying on a red thing that never kills.
-            ctx.fillStyle = "#e8c078";
+            ctx.fillStyle = "#dbad6559";
             var s = dc.size;
             ctx.fillRect(-s / 2, -s / 2, s, s);
             ctx.restore();
@@ -3499,11 +3539,40 @@
         // that killed it.
         if (state !== "dying" || dieTimer > 0.78) {
           ctx.beginPath();
-          ctx.fillStyle = BLUE;
-          ctx.arc(dot.x, dotScreenY(), dot.r, 0, Math.PI * 2);
+          var cyDot = dotScreenY();
+          if(state==="playing"){
+            // Use distance along the trail, independent of collision substep count.
+            ctx.save();
+            ctx.lineCap="round";
+            let x=dot.x,y=cyDot;
+            for(let i=dotTrail.length-1;i>=0;i--){
+              const point=dotTrail[i],fade=1-(runTime-point.t)/.25;
+              if(fade<=0) break;
+              ctx.beginPath();ctx.moveTo(x,y);
+              x=point.x;y=cyDot+camY-point.y;
+              ctx.lineTo(x,y);
+              ctx.strokeStyle="rgba(45,148,255,"+(.48*fade)+")";
+              ctx.lineWidth=dot.r*1.45*fade;
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+          ctx.beginPath();
+          var bead = ctx.createRadialGradient(dot.x - dot.r*.32, cyDot - dot.r*.4, 0, dot.x, cyDot, dot.r);
+          bead.addColorStop(0, "#c8f8ff");
+          bead.addColorStop(.38, BLUE);
+          bead.addColorStop(1, "#1554cc");
+          ctx.fillStyle = bead;
+          ctx.arc(dot.x, cyDot, dot.r, 0, Math.PI * 2);
           ctx.fill();
         }
 
+        if(state==="dying"){
+          const age=1-dieTimer/.95;
+          ctx.save();ctx.lineWidth=3;ctx.strokeStyle="rgba(45,123,255,"+Math.max(0,.82-age*1.4)+")";
+          ctx.beginPath();ctx.arc(dot.x,dotScreenY(),dot.r*(1+age*9),0,Math.PI*2);ctx.stroke();
+          ctx.restore();
+        }
         // death particles
         for (var q = 0; q < particles.length; q++) {
           var pt = particles[q];
@@ -3550,6 +3619,7 @@
       }
 
       function die() {
+        Arcade.announce("Score · "+score, "Best "+best+" · Drag to try again",3000);
         state = "dying";
         dieTimer = 0.95;
         stopMusic();
@@ -3593,6 +3663,7 @@
 
       // The player has begun holding: the waiting run starts moving.
       function resumeRun() {
+        Arcade.dismiss();
         state = "playing";
         dragBar.classList.remove("on");
         startMusic(true);
@@ -3604,7 +3675,9 @@
       stage.addEventListener("pointerdown", function (e) {
         if (state !== "playing" && state !== "ready") return;
         if (e.target.closest("button")) return;
+        if (dragId !== null || e.button !== 0) return;
         dragId = e.pointerId;
+        stage.setPointerCapture(dragId);
         dragStartX = e.clientX;
         dragDotStart = dot.x;
         dragTarget = dot.x;
@@ -3623,6 +3696,14 @@
       }
       stage.addEventListener("pointerup", endDrag);
       stage.addEventListener("pointercancel", endDrag);
+      stage.addEventListener("lostpointercapture", endDrag);
+      window.addEventListener("arcadepause", clearSteering);
+      window.addEventListener("blur", clearSteering);
+      function clearSteering() {
+        dragId = null;
+        holding = false;
+        keyDir = 0;
+      }
 
       window.addEventListener("keydown", function (e) {
         if (e.key === "ArrowLeft") { keyDir = -1; ensureAudio(); }
@@ -3640,7 +3721,7 @@
         if (e.key === "ArrowRight" && keyDir === 1) keyDir = 0;
       });
 
-      // No pause menu: if the tab is hidden mid-run the song waits,
+      // When hidden mid-run the song waits,
       // and picks back up when the player returns.
       document.addEventListener("visibilitychange", function () {
         if (state !== "playing") return;
@@ -3659,19 +3740,26 @@
         // have to keep steering the whole way.
         if (keyDir !== 0) {
           dragTarget = clamp(dot.x + keyDir * 360 * SX * dt, dot.r * 0.4, W - dot.r * 0.4);
+          // Keyboard travel is already scaled by dt. Applying drag easing
+          // again would make steering slower at high refresh rates.
+          dot.x = dragTarget;
           if (dragId === null) dragDotStart = dragTarget;
+        } else {
+          dot.x += (dragTarget - dot.x) * (1-Math.exp(-dt*30));
         }
-        dot.x += (dragTarget - dot.x) * Math.min(1, dt * 26);
         camY += speed() * dt;
         var ns = Math.floor(camY / (80 * SY));
         if (ns !== score) {
           score = ns;
+          if (score && score%10===0) Arcade.play("glass", (score/10)%6+2,.17);
           scorePill.textContent = score;
           saveBest();
           if (score >= lastMilestone + 10) { lastMilestone = score; }
         }
         generate();
         prune();
+        // A moving wall can change within a display frame. Rebuild for this step.
+        polyStamp=-1;
         updateEvents(dt);
         pushShapes(dt);
         if (checkDeath()) die();
@@ -3679,6 +3767,7 @@
 
       var lastT = 0;
       function frame(ts) {
+        if (Arcade.paused) { lastT = ts; requestAnimationFrame(frame); return; }
         requestAnimationFrame(frame);
         var dt = Math.min((ts - lastT) / 1000 || 0, 0.05);
         lastT = ts;
@@ -3694,7 +3783,7 @@
           // dot advances a few pixels at a time and is judged at
           // each step, so it can only die at a spot it actually
           // travelled through.
-          var disp = Math.max(speed() * dt, Math.abs(dragTarget - dot.x) * Math.min(1, dt * 26), Math.abs(keyDir) * 360 * SX * dt);
+          var disp = Math.max(speed() * dt, Math.abs(dragTarget-dot.x)*(1-Math.exp(-dt*30)), Math.abs(keyDir) * 360 * SX * dt);
           var nSub = clamp(Math.ceil(disp / (dot.r * 0.5)), 1, 10);
           for (var sub = 0; sub < nSub && state === "playing"; sub++) stepWorld(dt / nSub);
         } else if (state === "dying") {

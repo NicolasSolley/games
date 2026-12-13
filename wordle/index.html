@@ -98,6 +98,53 @@
   .cal-day.done::after { content:"\2713"; position:absolute; right:4px; bottom:1px;
     font-size:13px; font-weight:700; color:#538d4e; }
   .cal-day.current.done::after { color:#fff; }
+
+  body { background:radial-gradient(ellipse at 50% 40%,#20252d,#101216 78%); overflow-y:auto; }
+  body > * { flex-shrink:0; }
+  #board-wrap { flex:1 0 auto; }
+  .tile {
+    --side: min(62px,13.2vw,clamp(32px,(100dvh - 346px - env(safe-area-inset-top) - env(safe-area-inset-bottom))/6,62px));
+    width:var(--side); height:var(--side); font-size:min(32px, var(--side)*.6);
+    background-color:#16191e; border-color:#41464e; border-radius:6px;
+  }
+  .tile.filled { color:white; border-color:#aebdce; }
+  .tile.next { border-color:#93badf; box-shadow:0 0 12px #90bfff27; }
+  .tile:is(.absent,.present,.correct), .key {
+    background-image:linear-gradient(#ffffff12,transparent);
+    box-shadow:inset 0 1px #ffffff21, inset 0 -3px #0002;
+  }
+  .key { min-width:0; padding:0; height:clamp(38px,8dvh,58px); }
+  .key.wide { font-size:clamp(10px,3vw,12px); }
+  .key:active { transform:translateY(2px); }
+  @media(max-height:540px) and (orientation:landscape) {
+    body { display:grid; grid-template-columns:38% 62%; grid-template-rows:auto auto 1fr; }
+    header, #archiveLabel { grid-column:1/-1; justify-self:center; }
+    #board-wrap { grid-column:1; grid-row:3; }
+    #keyboard, #endActions { grid-column:2; grid-row:3; justify-self:center; }
+    .tile { --side:min(6vw, (100dvh - 125px)/6); }
+  }
+
+
+  body {background:radial-gradient(ellipse at top,#1b3143,#111927 48%,#0b1019)}
+  header {border-color:#94b6d629;background:#09152238}
+  header h1 {font:950 26px system-ui;letter-spacing:-1.2px}
+  .tile {background:#182434;border:1.5px solid #344458;border-radius:9px;box-shadow:0 3px #060b1499;}
+  .tile.filled {background:#263950;border-color:#8399b8;}
+  .tile.next {border:2px solid #80ddff;box-shadow:0 0 15px #6de6ff24}
+  .key {background-color:#455772;color:#f5f9ff;border-radius:9px;font-weight:800;}
+  :is(.tile,.key,.ex-tile).correct {background-color:#218360;border-color:#4ac796;}
+  :is(.tile,.key,.ex-tile).present {background-color:#ffca65;color:#362408;border-color:#ffde93;}
+  :is(.tile,.key,.ex-tile).absent {background-color:#273344;color:#a4b3c9;border-color:#354157;}
+  .modal {background:#142131;border:1px solid #3a516a;border-radius:20px;}
+  .overlay.open .modal {animation:riseIn .25s ease-out;}
+  #stats {display:flex;gap:8px;margin:18px 0;}
+  #stats div {flex:1;border-radius:10px;background:#ffffff0d;padding:12px 0;color:#a4b6cf;font-size:12px;text-align:center;}
+  #stats b {display:block;font:850 23px system-ui;color:#83eabf;}
+  @keyframes riseIn {from{opacity:0;transform:translateY(14px)}}
+  .tile.reveal {animation:none}
+  @media(prefers-reduced-motion:reduce){.tile,.modal,.brow{animation:none!important}}
+  @media(max-width:360px){header h1{font-size:21px}.text-btn{font-size:12px}}
+
 </style>
 </head>
 <body>
@@ -143,6 +190,7 @@
     <div id="endMsg" class="end-msg"></div>
     <div id="endPuzzle" class="end-answer"></div>
     <div id="endAnswer" class="end-answer"></div>
+    <div id="stats"></div>
     <div class="countdown" id="countdownWrap">NEXT WORDLE IN<b id="countdown">00:00:00</b></div>
     <button class="big-btn" id="backTodayBtn" style="display:none">BACK TO TODAY</button>
   </div>
@@ -162,6 +210,7 @@
   </div>
 </div>
 
+<script src="../arcade/play.js?v=2" data-game="wordle"></script>
 <script>
 (function(){
 'use strict';
@@ -205,7 +254,8 @@ var revealRowIdx = -1;
 var revealCount = 0;
 var pendingEnd = null;
 var countdownTimer = null;
-var REVEAL_STEP = 300, FLIP_MS = 600;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var REVEAL_STEP = still?0:132, FLIP_MS = still?0:380;
 
 function load(){
   try {
@@ -223,7 +273,7 @@ function load(){
 }
 function save(){
   try {
-    days[viewDay] = { guesses: state.guesses, status: state.status };
+    days[viewDay] = { guesses: state.guesses, status: state.status, current:state.current };
     localStorage.setItem(STORE_KEY, JSON.stringify({ days: days }));
   } catch (e) {}
 }
@@ -236,11 +286,18 @@ function fmtDate(idx){
 }
 /* switch the board to another date's puzzle. Returns false for future dates. */
 function loadDay(day){
-  if (day < 0 || day > today || revealing) return false;
+  if (!Number.isInteger(day) || day < 0 || day > today || revealing) return false;
   viewDay = day;
   answer = answerFor(viewDay);
   var saved = days[viewDay];
-  state = { day: viewDay, guesses: saved ? saved.guesses.slice() : [], status: saved ? (saved.status || 'playing') : 'playing', current: '' };
+  if (saved && (!Array.isArray(saved.guesses) || saved.guesses.length > 6 ||
+      saved.guesses.some(function(g){ return !g || !/^[a-z]{5}$/.test(g.word); }))) saved = null;
+  if (saved) {
+    saved.guesses.forEach(function(g){ g.result = scoreGuess(g.word, answer); });
+    saved.status = saved.guesses.some(function(g){ return g.word === answer; }) ?
+      'won' : saved.guesses.length === 6 ? 'lost' : 'playing';
+  }
+  state = { day: viewDay, guesses: saved ? saved.guesses.slice() : [], status: saved ? (saved.status || 'playing') : 'playing', current: saved && saved.status==='playing' && /^[a-z]{1,5}$/.test(saved.current) ? saved.current : '' };
   revealRowIdx = -1;
   revealCount = 0;
   pendingEnd = null;
@@ -336,6 +393,7 @@ function render(){
         else if (letter) cls += ' filled';
       } else if (r === state.guesses.length) {
         letter = state.current[c] || '';
+        if (!revealing && c === state.current.length && state.status === 'playing') cls += ' next';
         if (letter) cls += ' filled';
       }
       t.className = cls;
@@ -369,10 +427,13 @@ function resetKeyboard(){
   }
 }
 
+var toastTimer;
 function toast(msg){
+  clearTimeout(toastTimer);
+  Arcade.play('wood',0,.22);
   toastEl.textContent = msg;
   toastEl.classList.add('show');
-  setTimeout(function(){ toastEl.classList.remove('show'); }, 1400);
+  toastTimer=setTimeout(function(){ toastEl.classList.remove('show'); }, 1400);
 }
 function shakeRow(r){
   var rowEl = document.getElementById('row-' + r);
@@ -381,37 +442,35 @@ function shakeRow(r){
   void rowEl.offsetWidth;
   rowEl.classList.add('shake');
 }
-/* NYT-style staggered reveal: tiles flip left to right, 300ms apart;
-   each tile's color swaps at the flip midpoint (tile edge-on), and its
-   keyboard key colors up at the same moment. */
-function revealTile(r, c, word, res){
-  var tile = tiles[r][c];
-  tile.classList.add('reveal');
-  setTimeout(function(){
-    tile.classList.remove('filled');
-    tile.classList.add(res[c]);
-    updateKey(word[c], res[c]);
-    revealCount = c + 1;
-  }, FLIP_MS / 2);
-}
-function revealRow(r, word, res){
-  revealing = true;
-  revealRowIdx = r;
-  revealCount = 0;
-  for (var c = 0; c < 5; c++) {
-    (function(c){
-      setTimeout(function(){ revealTile(r, c, word, res); }, c * REVEAL_STEP);
-    })(c);
+// Each tile turns on its own timeline. The key changes when the edge is visible.
+async function flipTile(r,c,word,res){
+  const tile=tiles[r][c];
+  if(!still){
+    const out=tile.animate([{transform:'perspective(450px) rotateX(0)'},{transform:'perspective(450px) rotateX(90deg)'}],
+      {delay:c*REVEAL_STEP,duration:FLIP_MS/2,easing:'ease-in',fill:'forwards'});
+    await out.finished.catch(()=>{});
+    out.cancel();
   }
-  setTimeout(function(){
-    revealing = false;
-    revealRowIdx = -1;
-    revealCount = 0;
-    render();
-    onRevealDone();
-  }, 4 * REVEAL_STEP + FLIP_MS);
+  tile.classList.remove('filled');
+  tile.classList.add(res[c]);
+  updateKey(word[c],res[c]);
+  revealCount=c+1;
+  Arcade.play(res[c]==='correct'?'glass':res[c]==='present'?'bell':'wood',c+2,.14);
+  if(!still){
+    const flip=tile.animate([{transform:'perspective(450px) rotateX(-90deg)'},{transform:'perspective(450px) rotateX(0)'}],
+      {duration:FLIP_MS/2,easing:'ease-out'});
+    await flip.finished.catch(()=>{});
+  }
+}
+async function revealRow(r,word,res){
+  revealing=true;revealRowIdx=r;revealCount=0;
+  render();
+  await Promise.all(res.map((_,c)=>flipTile(r,c,word,res)));
+  revealing=false;revealRowIdx=-1;revealCount=0;
+  render();onRevealDone();
 }
 function bounceRow(r){
+  if(still)return;
   for (var c = 0; c < 5; c++) {
     (function(tile, delay){
       setTimeout(function(){ tile.classList.add('win-bounce'); }, delay);
@@ -420,9 +479,11 @@ function bounceRow(r){
 }
 function onRevealDone(){
   if (pendingEnd === 'won') {
+    Arcade.play('win');
     bounceRow(state.guesses.length - 1);
     setTimeout(function(){ syncEndUI(); }, 900);
   } else if (pendingEnd === 'lost') {
+    Arcade.play('loss');
     setTimeout(function(){ syncEndUI(); }, 500);
   }
   pendingEnd = null;
@@ -432,15 +493,20 @@ function onRevealDone(){
 function typeLetter(ch){
   if (state.status !== 'playing' || revealing) return;
   if (state.current.length >= 5) return;
+  Arcade.play('felt',2+state.current.length,.17);
   state.current += ch;
+  save();
   render();
 }
 function backspace(){
   if (state.status !== 'playing' || revealing) return;
+  if(state.current)Arcade.play('wood',1,.14);
   state.current = state.current.slice(0, -1);
+  save();
   render();
 }
 function submitGuess(){
+  if (dayIndex() !== today) { checkRollover(); return; }
   if (state.status !== 'playing' || revealing) return;
   var g = state.current;
   if (g.length < 5) { shakeRow(state.guesses.length); toast('Not enough letters'); return; }
@@ -454,7 +520,6 @@ function submitGuess(){
   if (won) { state.status = 'won'; pendingEnd = 'won'; }
   else if (state.guesses.length >= 6) { state.status = 'lost'; pendingEnd = 'lost'; }
   revealRow(row, g, res);
-  render();
   save();
 }
 var WIN_WORDS = ['Genius','Magnificent','Impressive','Splendid','Great','Phew'];
@@ -549,6 +614,15 @@ function closeOverlay(id){
   if (id === 'resultOverlay' && countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
 }
 function openResult(){
+  const finished=Object.values(days).filter(d=>d && ['won','lost'].includes(d.status));
+  const wins=finished.filter(d=>d.status==='won');
+  const avg=wins.length?(wins.reduce((v,d)=>v+(d.guesses?.length||0),0)/wins.length).toFixed(1):'–';
+  const stats=document.getElementById('stats');
+  stats.replaceChildren();
+  for(const [label,value] of [['Played',finished.length],['Wins',wins.length],['Avg. guesses',avg]]){
+    const box=document.createElement('div'),num=document.createElement('b');
+    num.textContent=value;box.append(num,label);stats.append(box);
+  }
   var em = document.getElementById('endMsg');
   var ep = document.getElementById('endPuzzle');
   var ea = document.getElementById('endAnswer');
@@ -599,9 +673,14 @@ document.addEventListener('keydown', function(e){
     }
     return;
   }
-  if (e.key === 'Enter') submitGuess();
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if (e.key === 'Enter') {
+    if (e.target.closest && e.target.closest('button:not(.key)') && !state.current) return;
+    e.preventDefault();
+    if (!e.repeat) submitGuess();
+  }
   else if (e.key === 'Backspace') backspace();
-  else if (/^[a-zA-Z]$/.test(e.key)) typeLetter(e.key.toLowerCase());
+  else if (!e.repeat && /^[a-zA-Z]$/.test(e.key)) typeLetter(e.key.toLowerCase());
 });
 
 /* midnight rollover: if the local date changed while the tab was open, reload
