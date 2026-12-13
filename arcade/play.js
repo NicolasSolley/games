@@ -84,7 +84,10 @@ window.Arcade = (() => {
       user-select: none;
       -webkit-user-drag: none;
     }
-    body canvas { touch-action: none; }
+    body canvas, #stage, #board, #keyboard, #grid, .chop {
+      touch-action: none;
+      -webkit-tap-highlight-color: transparent;
+    }
     input, textarea, [contenteditable="true"] {
       -webkit-touch-callout: default;
       -webkit-user-select: text;
@@ -95,6 +98,20 @@ window.Arcade = (() => {
     document.addEventListener(type, e => {
       if (!e.target.closest?.('input,textarea,[contenteditable="true"],a[href]')) e.preventDefault();
     }, true);
+  }
+  // Safari can start a loupe before contextmenu. Cancel the native
+  // gesture at first contact, without suppressing the game's pointer events.
+  // Leave native clicks and scrollable puzzle instructions alone.
+  const isPlaySurface = el => {
+    if (!el || el.closest('a, input, textarea, select, [contenteditable], dialog')) return false;
+    if (el.closest('button:not(.chop)')) return false;
+    return !puzzle || !!el.closest('#board, #grid, #keyboard');
+  };
+  function blockNativeGesture(event) {
+    if (event.cancelable && isPlaySurface(event.target)) event.preventDefault();
+  }
+  for (const type of ['touchstart','touchmove','gesturestart']) {
+    document.addEventListener(type, blockNativeGesture, {capture:true, passive:false});
   }
   const tip = document.createElement('div');
   tip.id='arcadeTip';

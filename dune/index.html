@@ -47,7 +47,7 @@
   <body>
     <canvas id="game" aria-label="Slopes game — the ball starts on a stick-bow mounted on a post on a dock on a green hill, in the very middle of the screen; drag to aim the bow and pull the string way back, release to launch the ball into the sky, then hold to dive down the hills and gain speed, release at a crest to fly over the hills while the view zooms out upward into the sky the higher you climb — past birds first, then the sky darkens and stars fade in as it turns toward space, and only speed built up over many chained dives carries the ball that high — hold in the air to dive back down, land on the green downslope to score; with no input the ball sits still on the hill"></canvas>
     <p class="sr-only">Slopes — an endless game about a white ball rolling over smooth hills. Every run begins the same way: the ball rests on the string of a simple bent-stick bow mounted on a wooden post, standing on a small dock on a green hill, in the very middle of the screen — hills banded in shades of green under a pale teal sky, white clouds, and layered blue mountains behind — and you drag to aim the bow up, pull its string way back, and release to shoot the ball up into the sky off the hill; the deeper the pull, the stronger the launch. The ball only ever moves because you play: with no input it sits still on the hill. As you travel, the landscape changes look stretch by stretch: solid teal islands over water, dusty sunset dunes, pink highlands, an olive meadow, and a starry night. The sky changes with altitude, too: birds flap through the mid-sky as you climb, then the light thins and the sky darkens, stars fade in, and at the very top of a huge flight a moon and a slow satellite appear — the edge of space. Early flights stay low: only speed built up over many chained dives carries the ball up there. Press and hold anywhere to press the ball down into the slope so it dives downhill and gains speed; release at a crest and it flies off the hill on the speed it built — more speed means a higher, longer flight; while airborne, hold to dive back down onto the slope, or release to keep flying. Leave a crest fast and upward to stack perfect slides — four in a row light FEVER — and touch down on a downslope, matching its angle, to bank the multiplier and keep your speed; land on an upslope or slam down hard and your momentum bleeds away, but a held press always keeps the ball creeping slowly forward — a wall of water chases you from behind, and if it catches you the run ends and restarts on its own from there. One slide on its own only buys a modest hop: height and speed build gradually, over many dives chained well. The faster the ball travels — and the longer it stays fast — the more it catches fire, escalating through stages you cannot fully predict: small flames, then blazing tongues, blue-rooted inferno plasma, a molten meteor with shockwave rings and tumbling chunks, and finally a white-hot supernova with a rotating corona and orbiting sparks. Collect the gold star coins floating above the dunes. Your best score and coin total are saved on this device.</p>
-    <script src="../arcade/play.js?v=5" data-game="dune"></script>
+    <script src="../arcade/play.js?v=6" data-game="dune"></script>
 <script>
     (function () {
       'use strict';
@@ -985,6 +985,77 @@
         ctx.restore();
       }
 
+      // The tip of the run-up meets the hill exactly at the chase boundary.
+      // Draw in distances behind that point, with the hill as the lower edge.
+      function drawBreaker(front, left, time) {
+        if (front < left - 12) return;
+        const ground = x => groundY(S.waveX + x);
+        const base = ground(0);
+        const start = Math.min(-210, left - front - 20);
+        const lift = 6*Math.sin(time*4);
+        const top = -139 + lift;
+        const surface = x => ground(x)-base-50
+          + 5*Math.sin(x*.051-time*4) + 3*Math.cos(x*.096-time*5);
+        const water = new Path2D();
+        water.moveTo(start,surface(start));
+        for(let x=start+4;x< -190;x+=4) water.lineTo(x,surface(x));
+        const join = surface(-190);
+        water.lineTo(-190,join);
+        water.bezierCurveTo(-135,join,-122,top-7,-65,top);
+        water.bezierCurveTo(-34,top-1,-9,top+18,-15,top+41);
+        water.bezierCurveTo(-19,top+57,-32,top+59,-42,top+47);
+        water.bezierCurveTo(-61,top+28,-91,top+61,-66,-54);
+        water.bezierCurveTo(-51,-30,-23,-22,0,0);
+        const body = new Path2D(water);
+        for(let x=0;x>start;x-=4) body.lineTo(x,ground(x)-base+1);
+        body.lineTo(start,ground(start)-base+1);
+        body.closePath();
+        ctx.save();
+        ctx.translate(front,base);
+        const sea=ctx.createLinearGradient(-56,top,-100,0);
+        sea.addColorStop(0,'#b2fffb');
+        sea.addColorStop(.23,'#34dce8');
+        sea.addColorStop(.54,'#058ad0');
+        sea.addColorStop(1,'#214691');
+        ctx.fillStyle=sea;ctx.fill(body);
+        ctx.save();ctx.clip(body);
+        ctx.lineCap='round';
+        for(let i=0;i<6;i++){
+          const u=(i/6+time*.34)%1;
+          ctx.strokeStyle='rgba(142,248,255,'+(.12+.32*Math.sin(u*Math.PI))+')';
+          ctx.lineWidth=2+4*u;
+          ctx.beginPath();ctx.moveTo(-210,join+26+u*33);
+          ctx.bezierCurveTo(-118,join+25,-135+50*u,top+96*u,-47,top+11+25*u);
+          ctx.stroke();
+        }
+        for(let i=0;i<55;i++){
+          const u=(time*.36+i*.618)%1;
+          const x=-172+((i*71)%156)+10*Math.sin(i+time*2);
+          ctx.beginPath();ctx.arc(x,ground(x)-base-u*135,1+i%3,0,Math.PI*2);
+          ctx.fillStyle='rgba(205,255,255,'+(.45*(1-u))+')';ctx.fill();
+        }
+        ctx.restore();
+        ctx.lineJoin=ctx.lineCap='round';
+        ctx.strokeStyle='#86f5fc';ctx.lineWidth=7;ctx.stroke(water);
+        ctx.strokeStyle='#f2ffff';ctx.lineWidth=3;ctx.stroke(water);
+        // Rounded foam follows the lip. Spray rises, arcs and falls back.
+        for(let i=0;i<17;i++){
+          const a=-1.9+i*.153;
+          const x=-57+41*Math.cos(a),y=top+33+33*Math.sin(a);
+          ctx.beginPath();ctx.arc(x,y,6+2.4*Math.sin(i*4+time*6),0,Math.PI*2);
+          ctx.fillStyle=i%2?'#d7ffff':'#fff';ctx.fill();
+        }
+        for(let i=0;i<24;i++){
+          const u=(time*1.22+i*.618)%1;
+          const crest=i%2;
+          const x=crest?-83+(i%7)*8+u*24:-48+(i%6)*3+u*31;
+          const y=crest?top+6-92*u*(1-u):-.6*Math.abs(x)-58*u*(1-u);
+          ctx.beginPath();ctx.arc(x,y,1.1+(i%4)*(1-u),0,Math.PI*2);
+          ctx.fillStyle='rgba(255,255,255,'+(1-u)+')';ctx.fill();
+        }
+        ctx.restore();
+      }
+
       function draw() {
         ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, dpr * viewOX, dpr * viewOY);
         if (S.shake > 0) {
@@ -1602,52 +1673,9 @@
           ctx.beginPath(); ctx.moveTo(bgm.cx - perpX * 4, bgm.cy - perpY * 4); ctx.lineTo(bgm.cx - perpX * 10 - dirX * 3, bgm.cy - perpY * 10 - dirY * 3); ctx.stroke();
           ctx.restore();
         }
-        // Chasing wave — a rolling wall of water behind the ball,
-        // drawn in world space. Teal body, foamy crest, curled lip
-        // at the front. Only drawn when it is near the visible
-        // window; a pulsing glow at the left screen edge warns
-        // before the wave itself comes into view.
         if (S.state === 'play') {
-          var wvGap = (S.camX + BALL_X) - S.waveX;
-          const waveScreen = S.waveX-S.camX;
-          if (waveScreen > wL - 340 && waveScreen < wR + 40) {
-            // Crest follows the terrain (Dec 7 glitch fix): the old
-            // flat top at groundY(waveX)-150 sliced through hills
-            // and floated over valleys, so the wall looked broken
-            // where it crossed uneven ground. Every column now sits
-            // 150px above its own ground, so it reads as a flood
-            // rolling over the dunes. It also fades in over the
-            // first ~200px of visibility instead of popping into
-            // existence at full opacity at the screen edge.
-            var wIn = Math.max(0, Math.min(1, (waveScreen - (wL - 340)) / 200));
-            var wTopAt = function (wx) { return groundY(wx+S.camX) - 150 - Math.sin(t * 2.2) * 6; };
-            var wBot = wB + 120;
-            var wGrad = ctx.createLinearGradient(0, wTopAt(waveScreen), 0, wBot);
-            wGrad.addColorStop(0, 'rgba(125,215,255,' + (0.95 * wIn).toFixed(3) + ')');
-            wGrad.addColorStop(0.35, 'rgba(43,120,190,' + (0.92 * wIn).toFixed(3) + ')');
-            wGrad.addColorStop(1, 'rgba(16,60,120,' + (0.95 * wIn).toFixed(3) + ')');
-            ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(wL - 40, wBot);
-            ctx.lineTo(wL - 40, wTopAt(wL - 40) + 40);
-            for (var wxi = wL - 40; wxi <= waveScreen; wxi += 24) {
-              ctx.lineTo(wxi, wTopAt(wxi) + Math.sin(wxi * 0.05 + t * 3) * 8);
-            }
-            ctx.lineTo(waveScreen, wBot);
-            ctx.closePath();
-            ctx.fillStyle = wGrad; ctx.fill();
-            ctx.strokeStyle = 'rgba(255,255,255,' + (0.85 * wIn).toFixed(3) + ')';
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            for (var wfi = wL - 40; wfi <= waveScreen; wfi += 24) {
-              var wfy = wTopAt(wfi) + Math.sin(wfi * 0.05 + t * 3) * 8;
-              if (wfi === wL - 40) ctx.moveTo(wfi, wfy); else ctx.lineTo(wfi, wfy);
-            }
-            ctx.stroke();
-            ctx.beginPath(); ctx.arc(waveScreen - 6, wTopAt(waveScreen) + 6, 16, 0, 6.284);
-            ctx.fillStyle = 'rgba(255,255,255,' + (0.9 * wIn).toFixed(3) + ')'; ctx.fill();
-            ctx.restore();
-          }
+          const wvGap = S.camX + BALL_X - S.waveX;
+          drawBreaker(S.waveX-S.camX, wL, t);
           if (wvGap < 600) {
             var warnA = (0.10 + 0.10 * Math.sin(t * 6)) * Math.min(1, (600 - wvGap) / 300);
             ctx.save();
