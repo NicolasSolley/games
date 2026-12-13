@@ -1,0 +1,61 @@
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;background:#090d20;color:#fff}
+body{min-height:100vh;background:radial-gradient(ellipse 85% 610px at 50% 0,#29337b,transparent);padding:0 max(14px,env(safe-area-inset-left)) 40px}
+header,main{max-width:1140px;margin:auto}
+header{padding-top:max(20px,env(safe-area-inset-top))}
+h1{border-radius:28px;overflow:hidden;box-shadow:0 12px 42px #01051d5e}
+img{display:block;width:100%;height:auto;object-fit:cover}
+h1 img{height:clamp(210px,34vw,398px);object-position:center 37%}
+nav,nav div,button,aside a{display:flex;align-items:center}
+nav{justify-content:space-between;margin:24px 0;gap:8px}
+nav div{background:#070c23aa;border:1px solid #ffffff19;padding:4px;border-radius:26px}
+button{justify-content:center;gap:9px;background:none;border:0;border-radius:25px;color:#c0c8ef;min-height:42px;padding:0 22px;font:750 15px system-ui;cursor:pointer}
+[aria-pressed=true]{background:#f1f4ff;color:#131938}
+#shuffle{background:#ffdc4a;color:#211735;box-shadow:0 3px #c57b20;margin-bottom:3px;min-height:45px}
+#shuffle:active{transform:translateY(2px);box-shadow:none}
+a{color:inherit;text-decoration:none;min-width:0}
+a:focus-visible,button:focus-visible{outline:3px solid #85faff;outline-offset:3px}
+#games{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}
+#games a{background:linear-gradient(135deg,#202948,#141b34);border-radius:21px;overflow:hidden;border:1px solid #ffffff14;box-shadow:0 7px 14px #02051859;transition:transform .18s,border-color .18s}
+#games img{aspect-ratio:1/1.06}
+#games [data-kind=word] img{object-fit:contain;background:#141c32}
+#games div{position:relative;padding:14px 16px 18px}
+#games div:before{content:"";position:absolute;top:-22px;right:12px;width:42px;height:42px;border-radius:50%;background:#ffdf54;box-shadow:0 3px #b76924,0 5px 12px #0004}
+#games div:after{content:"";position:absolute;right:25px;top:-9px;border:8px solid transparent;border-left:12px solid #15162d;border-right:0}
+small{font-size:10px;font-weight:850;letter-spacing:1.45px;text-transform:uppercase;color:#84e8ff}
+#games a:nth-child(-n+4) small{color:#ffe073}
+h2{font-size:clamp(17px,1.66vw,22px);letter-spacing:-.035em;margin:3px 0 6px;line-height:1.15}
+p{font-size:14px;line-height:1.42;color:#c2cbea}
+aside{margin-top:35px;border-top:1px solid #ffffff20;padding-top:18px;display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+aside h2{grid-column:1/-1}
+aside a{gap:14px}
+aside img{width:56px;height:56px;border-radius:12px;object-position:top}
+@media(hover:hover){
+ #games a:hover{transform:translateY(-5px);border-color:#ffdf54}
+ button:hover,aside a:hover{filter:brightness(1.16)}
+}
+@media(max-width:979px){#games{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}}
+@media(max-width:759px){#games{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){
+ body{padding-inline:12px}
+ header{padding-top:max(12px,env(safe-area-inset-top))}
+ h1{border-radius:18px}
+ h1 img{height:auto;aspect-ratio:1200/630}
+ nav{margin:16px 0}
+ button{padding:0 12px;font-size:13px}
+ #shuffle{min-width:45px;padding:0 12px}
+ #shuffle span{display:none}
+ #games{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 11px}
+ #games a{border-radius:17px}
+ #games div{padding:10px 12px 14px}
+ #games div:before{height:36px;width:36px;top:-18px;right:10px}
+ #games div:after{right:20px;top:-8px}
+ small{font-size:9px;letter-spacing:1px}
+ h2{font-size:clamp(15px,4.6vw,21px)}
+ p{font-size:13px}
+ aside{grid-template-columns:1fr}
+}
+@media(max-width:360px){button{padding:0 10px}#games div{padding-inline:9px}small{letter-spacing:.6px}}
+@media(prefers-reduced-motion:reduce){#games a{transition:none}}
+aside b:after{content:"";display:inline-block;width:14px;height:14px;margin-left:6px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2398cfff' stroke-width='2.5'%3E%3Cpath d='M4 16L16 4M5 4H16V15'/%3E%3C/svg%3E")}
