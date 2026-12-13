@@ -1,0 +1,49 @@
+#phoneOpen{width:auto;min-width:85px;padding:0 12px;gap:7px;display:flex;justify-content:center;color:#abfff0;border-color:#68ffe3a8;background:#071e29db;font-variant-numeric:tabular-nums}
+#phoneOpen:before{content:'';border:1.5px solid currentColor;width:9px;height:15px;border-radius:3px;box-shadow:inset 0 -3px #82ffff99}
+#phone{position:fixed;inset:0;background:#03071ca8;display:grid;place-items:center;padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));z-index:10}
+#shell{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(100%,416px);height:min(100%,710px);min-height:0;overflow:hidden;background:radial-gradient(140% 75% at 12% -20%,#254576,#101629 72%);border:1px solid #7a97c780;box-shadow:0 16px 60px #02041095;border-radius:26px}
+#shell,#feed,#feed *{touch-action:pan-y}
+#feed{overflow-y:auto;overscroll-behavior:contain;padding:2px 15px 18px;scrollbar-width:thin}
+#status{display:flex;align-items:center;gap:12px;padding:12px 15px}
+#balance{color:#99ffe7;font-size:23px;letter-spacing:-.8px;margin-right:auto}
+#status small{font-size:10px;letter-spacing:1px;line-height:1.6;color:#c5cced}
+#closePhone{width:38px;height:38px}
+#shell nav{display:flex;justify-content:space-around;padding:8px 4px;background:#080e20}
+#shell nav button{background:none;border:0;color:#a5b4cd;width:auto;font-size:11px;gap:4px;padding:4px;flex:1;border-radius:12px;height:55px}
+#shell nav button[aria-pressed=true]{background:#193443;color:#9affec}
+#shell svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#shell h2{font-size:23px;margin:8px 0 12px;letter-spacing:-.6px}
+#shell h3{font-size:11px;color:#8de8de;margin:20px 0 8px;text-transform:uppercase;letter-spacing:1.8px}
+#shell p{color:#b7c6dc;font-size:13px;line-height:1.45;margin:7px 0 11px;font-weight:500}
+#feed button{display:flex;justify-content:space-between;text-align:left;gap:12px;width:100%;height:auto;border:1px solid #9ccfff24;background:#1a233d;border-radius:15px;padding:14px;margin:7px 0;font-size:15px}
+#feed button span{min-width:0}
+#feed button small{font:500 12px/1.45 system-ui;letter-spacing:0;color:#b3c2dc;margin-top:4px}
+#feed em{color:#92ffed;font:750 13px system-ui;white-space:nowrap}
+#feed button:disabled em{color:#a6b4cc}
+#feed button.feature{background:linear-gradient(125deg,#1b4756,#243363);border-color:#68ffe480}
+#feed button:not(:disabled):active{background:#324563}
+#note{position:sticky;top:0;background:#263858;border-radius:10px;padding:9px 12px;color:#ffe4a3;font-size:13px;z-index:1}
+#note:empty{display:none}
+#tools{gap:6px}
+#mission{max-width:85vw}
+#ride{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 26px);transform:translateX(-50%);border-radius:10px;background:#041329cf;color:#aaffec;padding:7px 12px;font-variant-numeric:tabular-nums;font-size:12px}
+@media(orientation:landscape){
+ #tools{right:calc(121px + env(safe-area-inset-right))}
+ #shell{width:min(740px,100%);grid-template-columns:96px 1fr;grid-template-rows:auto minmax(0,1fr)}
+ #shell nav{grid-column:1;grid-row:1/3;flex-direction:column}
+ #shell nav button{height:auto;padding:1px;min-height:0;gap:1px}
+ #status{grid-column:2;padding:6px 16px}
+ #feed{grid-column:2}
+ #shell h2{margin:0 0 7px;font-size:19px}
+}
+@media(orientation:landscape) and (max-width:670px){
+ #tools{right:calc(104px + env(safe-area-inset-right))}
+ #tools #phoneOpen{min-width:60px;width:auto;padding:0 7px}
+ #tools #places{min-width:59px;padding:0 6px}
+ #phoneOpen:before{display:none}
+}
+@media(max-width:470px){#atlas{top:130px;width:98px;height:98px}#ride{bottom:calc(env(safe-area-inset-bottom) + 6px)}}
+#curtain{position:fixed;inset:0;z-index:15;display:grid;place-items:center;background:linear-gradient(90deg,#132543,#192840 49.7%,#000 50%,#192840 50.3%,#132543);font-size:22px;color:#78fffb;letter-spacing:4px}
+#mission.route:before{content:"";display:inline-block;width:8px;height:8px;margin:0 9px 0 2px;border-top:2px solid;border-right:2px solid;transform:rotate(var(--bearing))}
+body.driving #tip{bottom:calc(env(safe-area-inset-bottom) + 53px);max-width:47%;pointer-events:none}
+@media(max-width:470px){body.driving #tip{bottom:auto;top:25%;max-width:75%}}

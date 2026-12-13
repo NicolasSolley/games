@@ -65,19 +65,24 @@ html,body{height:100%;overscroll-behavior:none}
 #mission{pointer-events:none}
 @media(orientation:landscape){#directory{top:60px;right:calc(16px + env(safe-area-inset-right))}}
 </style>
+<link rel="stylesheet" href="phone.css?v=1">
 <canvas id="view" aria-label="Explore the streets and shops"></canvas>
 <main>
 <header><strong role="button" tabindex="0" id="toggle" aria-label="Toggle map" aria-expanded="false">VESPER<small id="district">Ember Row</small><small id="address"></small></strong><button id="sound" aria-label="Toggle sound" aria-pressed="false">SFX</button><a href="../" aria-label="Back to games">✕</a></header><canvas id="atlas" width="276" height="276" hidden></canvas>
-<div id="tools"><button id="places">Places</button><button id="expand" aria-label="Full screen">⛶</button></div>
+<div id="tools"><button id="phoneOpen" aria-label="Open phone">$50</button><button id="places">Places</button><button id="expand" aria-label="Full screen">⛶</button></div>
 <div id="directory" hidden></div><div id="tip" hidden></div>
 <div id="mission"></div><div id="dialog" hidden></div>
 <div id="pad"><i></i></div><div id="hint">Left to move · Drag to look<br>Tap Places to find a shop</div>
 <button id="action" hidden></button>
+<div id="ride" hidden></div>
 </main>
-<div id="load"><b>VESPER</b>Entering the city…</div>
+<div id="phone" role="dialog" aria-label="Vesper phone" aria-modal="true" hidden>
+<section id="shell"><div id="status"><div id="balance"></div><small id="cityTime"></small><button id="closePhone" aria-label="Close phone">✕</button></div>
+<div id="feed"></div><nav id="tabs" aria-label="Phone apps"></nav></section></div>
+<div id="curtain" hidden></div><div id="load"><b>VESPER</b>Entering the city…</div>
 <script>
 function fail(){document.querySelector('#load').hidden=false;document.querySelector('#load').innerHTML='Couldn’t start the 3D view. Check WebGL and reload.<a href="">Retry</a><a href="../">Back to games</a>'}
 window.addEventListener('error',fail)
 </script>
-<script type="module" src="garden.js?v=3" onerror="fail()"></script>
+<script type="module" src="garden.js?v=4" onerror="fail()"></script>
 </html>

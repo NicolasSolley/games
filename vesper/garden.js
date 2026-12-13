@@ -21,12 +21,12 @@ const sky=put(new T.SphereGeometry(340,48,24),new T.ShaderMaterial({
  void main(){
  vec3 d=normalize(v);float h=max(0.,d.y);
  vec3 col=mix(vec3(.39,.09,.4),vec3(.002,.006,.045),smoothstep(0.,.58,h));
- col=mix(col,mix(vec3(1.,.27,.11),vec3(.023,.042,.19),smoothstep(0.,.64,h)),dusk);
+ col=mix(col,mix(vec3(.98,.67,.48),vec3(.065,.37,.83),smoothstep(0.,.64,h)),dusk);
  float r=distance(d,normalize(vec3(.014,.199,-1.)));
  col+=vec3(1.,.1,.19)*(.32*exp(-6.*r)+.65*exp(-32.*abs(r-.097)));
  col=mix(col,mix(vec3(1.,.28,.28),vec3(1.,.95,.72),smoothstep(.13,.31,h)),1.-smoothstep(.095,.097,r));
  float stars=fract(sin(dot(floor(d.xy*470.),vec2(13.1,71.7)))*4938.);
- col+=step(.998,stars)*smoothstep(.28,.63,h)*.6;
+ col+=(1.-dusk)*step(.998,stars)*smoothstep(.28,.63,h)*.6;
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
  }`
@@ -106,7 +106,7 @@ function release(id){
 }
 canvas.onlostpointercapture=e=>release(e.pointerId)
 window.onblur=()=>{keys.clear();release(moveId);release(viewId)}
-window.onkeydown=e=>{keys.add(e.code);if(!e.repeat&&e.code==='KeyE'&&!action.hidden)action.click()}
+window.onkeydown=e=>{if(sim.shown())return;keys.add(e.code);if(!e.repeat&&e.code==='KeyE'&&!action.hidden)action.click()}
 window.onkeyup=e=>keys.delete(e.code)
 canvas.addEventListener('touchstart',e=>e.preventDefault(),{passive:false})
 window.oncontextmenu=e=>e.preventDefault()
@@ -134,15 +134,18 @@ function drawMap(){
  pen.fillStyle=!a&&!b?'#ffbd54':blocks.has(a+','+b)?'#4fdcd9':'#354572'
  pen.fillRect(x-4,y-4,8,8)
  }
- if(waypoint||town.agents[stage]){
- const goal=waypoint||town.agents[stage]
+ if(waypoint||sim.target()||town.agents[stage]){
+ const goal=waypoint||sim.target()||town.agents[stage]
  pen.fillStyle='#ffd264';pen.beginPath();pen.arc((goal.x/48-dx)*53,(goal.z/56-dz)*53,7,0,Math.PI*2);pen.fill()
+ }
+ if(sim.has('City scanner'))for(const a of venues){
+ pen.fillStyle='#ff69ce';pen.fillRect((a.x/48-dx)*53-2,(a.z/56-dz)*53-2,5,5)
  }
  pen.rotate(-yaw);pen.fillStyle='#fff';pen.strokeStyle='#131339';pen.lineWidth=3
  pen.beginPath();pen.moveTo(0,-15);pen.lineTo(10,11);pen.lineTo(0,6);pen.lineTo(-10,11);pen.closePath();pen.stroke();pen.fill();pen.restore()
  pen.fillStyle='white';pen.font='bold 21px sans-serif';pen.fillText('N',130,22)
 }
-import {city} from './streets.js?v=2'
+import {city} from './streets.js?v=3'
 const town=city({texture,windows,flare,target,clock,sky,cube,rod,rain})
 let tipTimer
 const blocks=new Set(),expand=$('expand')
@@ -186,7 +189,7 @@ function talk(person){
  const index=town.agents.indexOf(person)
  let line=person.line
  if(index===stage){
- stage++
+ stage++;sim.handoff(index)
  try{localStorage.setItem('vesper-delivery',String(stage))}catch{}
  tone(740,.6)
  if(stage===3){town.reward();setTimeout(()=>tone(989,1.5),180)}
@@ -223,11 +226,11 @@ function activateVenue(){
  if(!signal){signal=1;goAt=performance.now()+1300+Math.random()*2300;town.rooms.display('WAIT','#ff685d')}
  else{
  const delay=Math.max(0,Math.round(performance.now()-goAt))
- if(signal===2){record=Math.min(record,delay);tip('Best reaction · '+record+' ms')}
+ if(signal===2){sim.arcade(delay);record=Math.min(record,delay);tip('Best reaction · '+record+' ms')}
  town.rooms.display(signal===2?delay+' ms':'EARLY',signal===2?'#64ffba':'#ff635e')
  signal=0
  }
- }else if(id===2){bloom=!bloom;tone(bloom?784:392,1.3)}
+ }else if(id===2){bloom=!bloom;if(bloom)sim.collect("Fern spore",125);tone(bloom?784:392,1.3)}
  else{
  playing=!playing
  if(playing&&(!audio||!volume.gain.value))$('sound').click()
@@ -239,7 +242,7 @@ function explore(){
  if(next!==room){
  room=next;playing=false;signal=0;town.rooms.display('SIGNAL','#66ffff')
  if(room){
- visited.add(room);room.badge.textContent='✓';waypoint=null;closeTalk();menu(false)
+ visited.add(room);sim.visit(room.name);room.badge.textContent='✓';waypoint=null;closeTalk();menu(false)
  tip(room.name+' · '+visited.size+' of 4 explored')
  }
  }
@@ -272,9 +275,9 @@ function explore(){
  return true
 }
 function guide(){
- if(explore())return
+ if(explore()){mission.classList.remove("route");return}
  action.onclick=null
- const goal=waypoint||town.agents[stage]
+ const goal=waypoint||sim.target()||town.agents[stage]
  const distance=a=>Math.hypot(a.x-player.x,a.z-player.z)
  if(goal){
  // Guide along the street grid before turning toward the destination.
@@ -285,11 +288,11 @@ function guide(){
  aim=Math.abs(player.z-cross)>2.1?{x:lane,z:cross}:{x:targetLane,z:cross}
  }else if(Math.abs(player.z-goal.z)>3)aim={x:lane,z:goal.z}
  const angle=Math.atan2(aim.x-player.x,player.z-aim.z)+yaw%tau
- const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle*4/Math.PI)+8)%8]
- const label=arrow+'  '+goal.name+' · '+Math.round(distance(goal))+' m'
+ mission.classList.add('route');mission.style.setProperty('--bearing',(angle-Math.PI/4)+'rad')
+ const label=goal.name+' · '+Math.round(distance(goal))+' m'
  if(mission.textContent!==label)mission.textContent=label
- }else mission.textContent='✓  Seed run complete'
- const nearby=!waypoint&&town.agents.find(a=>distance(a)<4.7)
+ }else{mission.classList.remove('route');mission.textContent='Seed run complete'}
+ const nearby=!waypoint&&!sim.target()&&town.agents.find(a=>distance(a)<4.7)
  if(conversation&&nearby!==conversation)closeTalk()
  action.hidden=!nearby
  if(nearby){
@@ -298,8 +301,131 @@ function guide(){
  action.onclick=()=>talk(nearby)
  }
 }
+import {career} from './career.js?v=1'
+import {vehicle,spaces} from './spaces.js?v=1'
+const interiors=spaces({texture,windows}),fleet=new Map()
+let zone='Street',local=null,car=null,heading=0,lean=0,clockState=null,speakerBeat=-1
+const hoop=new T.Mesh(new T.TorusGeometry(2.42,.087,8,52),basic({color:0xffdc54}))
+town.scene.add(hoop)
+const locator=new T.Mesh(new T.OctahedronGeometry(.48),basic({color:0x7fffff}))
+town.scene.add(locator)
+function resetInput(){
+ keys.clear();release(moveId);release(viewId);menu(false);closeTalk()
+}
+function route(dest=null){waypoint=dest;map.hidden=true}
+function travel(to){
+ resetInput();route();room=null;playing=false;signal=0;served=false
+ if(to==='Drive'){
+ places.hidden=true
+ heading=yaw;pitch=-.324;tip('Push up to drive · Steer left or right · Tap Park to walk')
+ return
+ }
+ zone=to;local=zone==='Street'?null:interiors(zone,sim.has('Studio upgrade'))
+ places.hidden=!!local
+ if(local&&zone==='Harbor'&&sim.ride==='Skimmer')player.set(0,1.68,-9)
+ else{sim.park();player.set(0,1.68,zone==='Street'?12.5:zone==='Metro'?10:5)}
+ yaw=heading=0;pitch=sim.ride?-.324:.04
+ if(zone==='Apartment'||zone==='Penthouse'){
+ $('curtain').hidden=false;$('curtain').textContent=zone==='Penthouse'?'↑  LEVEL 72':'↑  LEVEL 18'
+ setTimeout(()=>$('curtain').hidden=true,850)
+ }
+ tip(zone==='Street'?'Ember Row':zone)
+}
+const sim=career({player,town,venues,tip,tone,stage,controls:resetInput,route,travel,canRide:()=>!local&&!room&&Math.min(Math.abs(player.x-Math.round(player.x/48)*48),Math.abs(player.z-Math.round(player.z/56)*56))<3.15})
+for(const v of venues)if(sim.data.visits.includes(v.name)){visited.add(v);v.badge.textContent='✓'}
+function parking(){
+ if(sim.ride==='Skimmer'){sim.park();travel('Harbor');return}
+ sim.park();pitch=.035;yaw=heading;tip('Parked')
+}
+function transport(v,dt){
+ document.body.classList.toggle('driving',!!sim.ride)
+ const id=sim.ride,boat=id==='Skimmer',air=id==='Aero',cycle=id==='Cycle'||id==='Moto'
+ if(car&&car.userData.id!==id){car.removeFromParent();car=null}
+ if(!id){$('ride').hidden=true;places.hidden=!!local;return false}
+ if(!car){
+ if(!fleet.has(id))fleet.set(id,vehicle(id))
+ car=fleet.get(id);car.userData.id=id;(local?.scene||town.scene).add(car)
+ }
+ const speed=sim.drive(dt,-v.z)
+ heading-=v.x*dt*(cycle?2.44:1.77)*(speed<-.3?-1:1)
+ if(viewId===null){
+ yaw+=Math.atan2(Math.sin(heading-yaw),Math.cos(heading-yaw))*Math.min(1,dt*5)
+ pitch+=(-.324-pitch)*Math.min(1,dt*5)
+ }
+ const steps=Math.max(1,Math.ceil(Math.abs(speed)*dt/.18))
+ const allowed=(x,z)=>{
+ if(boat)return local.open(x,z,true)
+ const near=Math.min(Math.abs(x-48*Math.round(x/48)),Math.abs(z-56*Math.round(z/56)))
+ return near<(air?3.95:cycle?4.16:3.24)&&(air||town.agents.every(a=>Math.hypot(a.x-x,a.z-z)>(cycle?.97:1.86)))
+ }
+ for(let n=0;n<steps;n++){
+ const x=player.x-Math.sin(heading)*speed*dt/steps,z=player.z-Math.cos(heading)*speed*dt/steps
+ if(!allowed(x,z)){if(Math.abs(speed)>4)tone(82,.13);sim.stop();break}
+ player.x=x;player.z=z
+ }
+ const elevation=air?3.56+Math.sin(time*2.6)*.12:boat?-.4+Math.sin(time*3)*.045:Math.sin(time*16)*Math.min(.022,Math.abs(speed)*.001)
+ lean+=(v.x*clampSpeed(speed/32)-lean)*Math.min(1,dt*6)
+ car.position.set(player.x,elevation,player.z);car.rotation.set(0,heading,-lean*(cycle?.55:.135),'YXZ')
+ const follow=cycle?4.38:6.5
+ cam.position.set(player.x+Math.sin(yaw)*follow,elevation+(cycle?2.58:3.1),player.z+Math.cos(yaw)*follow)
+ cam.position.y=Math.min(cam.position.y,7.18)
+ if(!boat){
+ // Bring the camera in at tight corners to keep it out of shops.
+ const near=Math.min(Math.abs(cam.position.x-Math.round(cam.position.x/48)*48),Math.abs(cam.position.z-Math.round(cam.position.z/56)*56))
+ if(near>5.65){
+ const factor=1-Math.min(.57,(near-5.65)*.155)
+ cam.position.x=player.x+(cam.position.x-player.x)*factor
+ cam.position.z=player.z+(cam.position.z-player.z)*factor
+ }
+ }
+ $('ride').hidden=false;$('ride').textContent=id+' · '+Math.round(Math.abs(sim.speed)*3.6)+' km/h'
+ return true
+}
+function clampSpeed(x){return Math.max(-1,Math.min(1,x))}
+function localGuide(){
+ mission.classList.remove('route')
+ const prize=zone==='Metro'?'Tunnel token':'Harbor pearl'
+ const found=sim.data.inventory.includes(prize)
+ local.tick(time,found)
+ if(local.prize.visible&&Math.hypot(player.x-local.prize.position.x,player.z-local.prize.position.z)<2.7)sim.collect(prize,1250)
+ if(zone==='Metro'){
+ mission.textContent=found?'Tunnel token found':'Search the far platform'
+ action.textContent='Express to Ion Heights'
+ action.onclick=()=>{travel('Street');player.set(48,1.68,0);tip('Ion Heights · Express arrival')}
+ }else if(zone==='Harbor'){
+ mission.textContent=found?'Pearl found':sim.ride?'Golden beacon · Northwest':'Skimmer available in Garage'
+ action.textContent='Return to city';action.onclick=()=>travel('Street')
+ }else{
+ mission.textContent=sim.has('Studio upgrade')||zone==='Penthouse'?'Studio FM · SFX':'Studio · Level 18'
+ action.textContent='Lift to street';action.onclick=()=>travel('Street')
+ if((sim.has('Studio upgrade')||zone==='Penthouse')&&speakerBeat!==Math.floor(time*2)){
+ speakerBeat=Math.floor(time*2);tone([164,246,330,293][speakerBeat%4],.78,.05)
+ }
+ }
+ action.hidden=false
+}
+let trafficBus
+function streetAudio(){
+ if(!audio||!volume.gain.value)return
+ if(!trafficBus){
+ const pan=audio.createStereoPanner?.()||audio.createGain(),amp=audio.createGain()
+ const engine=audio.createOscillator();engine.type='triangle';engine.connect(amp).connect(pan).connect(volume);engine.start()
+ trafficBus={pan,amp,engine}
+ }
+ const {pan,amp,engine}=trafficBus,at=audio.currentTime
+ const pass=Math.sin(time*.72),speed=Math.abs(sim.speed)
+ pan.pan?.setTargetAtTime(sim.ride?0:pass*Math.cos(yaw),at,.08)
+ amp.gain.setTargetAtTime(sim.ride?.036+speed*.001:local?0:.027*(1-Math.abs(pass)),at,.08)
+ engine.frequency.setTargetAtTime(sim.ride?76+speed*4:90+pass*19,at,.055)
+}
 function update(dt){
- if(audio)ambience.gain.setTargetAtTime(room?.009:.073,audio.currentTime,.16)
+ const dtGame=sim.shown()?0:dt
+ dt=dtGame
+ clockState=sim.tick(dt,!local)
+ streetAudio()
+ const wet=['Rain','Storm'].includes(clockState.weather)
+
+ if(audio)ambience.gain.setTargetAtTime(local||room?.009:wet?.073:.018,audio.currentTime,.16)
  clock.value=time
  const drops=rain.geometry.attributes.position
  motes.forEach(([x,y,z],i)=>{
@@ -312,23 +438,41 @@ function update(dt){
  const dir=(a,b)=>Number(keys.has(a))-Number(keys.has(b))
  yaw+=dir('ArrowLeft','ArrowRight')*dt*1.8
  const v=new V(stick.x+dir('KeyD','KeyA'),0,stick.y+dir('KeyS','KeyW')+dir('ArrowDown','ArrowUp')).clampLength(0,1)
- v.applyAxisAngle(new V(0,1,0),yaw);
+ if(!transport(v,dt)){
+ v.applyAxisAngle(new V(0,1,0),yaw)
  if(v.lengthSq()>.1&&time>stepTime){
  stepTime=time+.34
  if(audio&&volume.gain.value)tone(82+Math.random()*14,.155,.032)
  }
- const step=dt*5.3
- if(town.open(player.x+v.x*step,player.z))player.x+=v.x*step
- if(town.open(player.x,player.z+v.z*step))player.z+=v.z*step
+ const step=dt*(local?3.8:5.3)*(sim.has('Runner boots')?1.3:1)*(sim.data.bonus>0?1.22:1)
+ const valid=local?local.open:town.open
+ if(valid(player.x+v.x*step,player.z))player.x+=v.x*step
+ if(valid(player.x,player.z+v.z*step))player.z+=v.z*step
  cam.position.copy(player);cam.position.y+=Math.sin(time*9)*.035*v.length()
+ }
  cam.rotation.set(pitch,yaw,0,'YXZ')
  cam.updateMatrixWorld()
- const [i,j,label]=town.update(player,cam,time)
- guide();hint.hidden=!action.hidden||time>7;blocks.add(i+','+j)
+ if(local){
+ if(!map.hidden){map.hidden=true;$('toggle').setAttribute('aria-expanded','false')}
+ localGuide()
+ if(sim.ride){action.textContent='Dock';action.onclick=parking}
+ $('district').textContent=zone;$('address').textContent=clockState.stamp;hint.hidden=true
+ return
+ }
+ const [i,j,label]=town.update(player,cam,time,clockState)
+ const goal=sim.target()
+ hoop.visible=locator.visible=!!goal
+ if(goal){
+ hoop.position.set(goal.x,2.48,goal.z);hoop.rotation.y=Math.atan2(player.x-goal.x,player.z-goal.z)
+ locator.position.set(goal.x,2.2+Math.sin(time*3)*.24,goal.z);locator.rotation.y=time*2
+ }
+ guide()
+ if(sim.ride){action.hidden=false;action.textContent='Park';action.onclick=parking}
+ hint.hidden=!action.hidden||time>7;blocks.add(i+','+j)
  const district=room?.name||label
  if($('district').textContent!==district)$('district').textContent=district
  $('district').style.color='#87faff'
- const address=i+' / '+(-j)+' · '+blocks.size+(blocks.size===1?' block':' blocks')
+ const address=clockState.stamp
  if($('address').textContent!==address)$('address').textContent=address
  drawMap()
 }
@@ -343,6 +487,7 @@ function loop(now){
  }
  }
  update(dt)
+ if(local){renderer.setRenderTarget(null);renderer.render(local.scene,cam);requestAnimationFrame(loop);return}
  mirror.copy(cam);mirror.layers.set(0);mirror.position.y*=-1;mirror.rotation.x*=-1
  const world=town.scene,ground=town.road
  ground.visible=false

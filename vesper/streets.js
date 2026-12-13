@@ -1,5 +1,5 @@
 import {makeVenues,passage} from './venues.js?v=1'
-import {populate} from './life.js?v=1'
+import {populate} from './life.js?v=2'
 import * as T from './three.module.js'
 
 // A street cell is addressed by its northwest junction.
@@ -504,10 +504,18 @@ export function city({texture,windows,flare,target,clock,sky,cube,rod,rain}){
  if(Math.abs(a-6)<.67&&track<.74)return false
  return true
  }
- function update(player,cam,time){
+ function update(player,cam,time,{hour,weather}){
+ const day=Math.max(0,Math.sin((hour-6)*Math.PI/12))
+ const storm=weather==='Storm',flash=storm&&time%9<.105
+ horizon.material.uniforms.dusk.value=flash?1:day*(storm?.32:1)
+ scene.fog.color.set(0x244567).lerp(new T.Color(0x92c6eb),day*.84)
+ scene.fog.density=weather==='Fog'?.042:storm?.024:.0145
+ shower.visible=weather==='Rain'||storm
+ life.lighting(day,flash)
+
  const i=Math.round(player.x/48),j=Math.round(player.z/56)
  if(cx!==i||cz!==j)stream(i,j)
- life.update(player.x,player.z,time)
+ life.update(player.x,player.z,time,hour,shower.visible)
  for(const agent of agents)if(Math.hypot(player.x-agent.x,player.z-agent.z)<68)
  life.person(agent.x,agent.z,Math.atan2(player.x-agent.x,player.z-agent.z),agent.k,time,true)
  life.finish()

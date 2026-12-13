@@ -32,12 +32,13 @@ export function populate(scene,flare){
  const [y,z]=a,[v,w]=b
  draw(rod,coat,x,(y+v)/2,(z+w)/2,r,Math.hypot(y-v,z-w),r,c,Math.atan2(z-w,y-v))
  }
+ let raining=true
  function person(x,z,a,k,t,still=false){
  origin(x,0,z,a)
  const phase=t*5.6+k*2,dip=still?.008*Math.sin(t*2):Math.abs(Math.sin(phase))*.043
  const skin=[0xc87954,0x915838,0xeab28b,0x603b34][k%4]
  const color=[0xec762b,0x1e344d,0x501539,0x3a4846,0x2c1b49,0x151928][k%6]
- const accent=still?amber:[ice,red,0xa490ff][k%3],umbrella=!still&&k%3!==1
+ const accent=still?amber:[ice,red,0xa490ff][k%3],umbrella=raining&&!still&&k%3!==1
  draw(oval,shade,0,.019,0,1.48,1.1,1,0xffffff,-pi/2)
  const hip=.91+dip
  for(const s of [-1,1]){
@@ -140,14 +141,19 @@ export function populate(scene,flare){
  }
  }
  }
- function update(x,z,time){
+ function update(x,z,time,hour,wet){
+ raining=wet
  for(const m of pools.values())m.count=0
  const i=Math.round(x/48),j=Math.round(z/56),wrap=(x,w)=>T.MathUtils.euclideanModulo(x+w/2,w)-w/2
- for(let k=0;k<16;k++){
+ for(let k=0;k<(hour<6?6:hour<10?20:hour<16?12:16);k++){
  const sign=k%2?1:-1,off=(k%3)*.34+4.86
- const u=wrap(time*1.24*sign+13*k-(k<8?z:x),92)
- if(k<8)person(i*48+off*sign,z+u,sign>0?0:pi,k,time)
- else person(x+u,j*56+off*sign,sign*pi/2,k,time)
+ // Commuters stop to browse, then rejoin the sidewalk stream.
+ const clock=time+k*4.36,period=clock%28
+ const distance=(Math.floor(clock/28)*23+Math.min(23,period))*1.24
+ const u=wrap(distance*sign+13*k-(k<8?z:x),92)
+ const look=period>23?sign*pi/2:0
+ if(k<8)person(i*48+off*sign,z+u,(sign>0?0:pi)+look,k,period>23?0:time)
+ else person(x+u,j*56+off*sign,sign*pi/2+look,k,period>23?0:time)
  }
  freighter(i*48,17.25,z+wrap(26-time*5-z,170))
  taxi(i*48+2.63,4.45+.13*Math.sin(time),z+wrap(time*8-19-z,112),0,0)
@@ -158,5 +164,9 @@ export function populate(scene,flare){
  function finish(){
  for(const m of pools.values()){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true}
  }
- return {update,person,finish}
+ function lighting(day,flash){
+ sun.intensity=flash?11:2.7+day*2.6
+ rim.intensity=2.3-day*1.23
+ }
+ return {update,person,finish,lighting}
 }
