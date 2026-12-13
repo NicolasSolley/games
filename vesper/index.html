@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="city.webmanifest">
-<meta property="og:image" content="https://nicolassolley.github.io/games/vesper/preview.jpg?v=2">
+<meta property="og:image" content="https://nicolassolley.github.io/games/vesper/preview.jpg?v=3">
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#090c20;color:white;font:600 14px system-ui;overflow:hidden}
@@ -24,26 +24,18 @@ button,a,#pad{border:1px solid #c9f9ff56;color:white;border-radius:60px;backgrou
 #action{width:auto;padding:0 18px;background:#affff9;color:#091329;box-shadow:0 0 24px #00ffff55}
 #load{display:grid;place-content:center;text-align:center;gap:15px;letter-spacing:2px;padding:20px}
 #load a{width:auto}
-#markers button{position:absolute;transform:translate(-50%,-50%);box-shadow:0 0 15px #7affff66;background:#101432be;color:#b3ffff;border-color:currentColor;width:38px;height:38px;font-size:21px}
 [hidden]{display:none!important}
 @media(max-height:480px){#pad{bottom:20px;width:90px;height:90px}#hint,#action{bottom:32px}}
-#markers button:after{content:attr(data-label);position:absolute;top:43px;white-space:nowrap;font-size:10px;color:white;text-shadow:0 1px 4px #080a23;background:#0b0e2385;padding:2px 5px;border-radius:6px}
-#markers button{width:42px;height:42px}
-@media(max-height:480px){#markers button:after{font-size:9px}}
 #district{text-transform:uppercase;letter-spacing:1.6px}
 #address{font-weight:500;color:white;letter-spacing:.6px}
-#home{font-size:22px}
 #toggle{pointer-events:auto;cursor:pointer}
 #atlas{position:absolute;left:max(16px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 74px);width:126px;height:126px;border:1px solid #aeffff66;border-radius:15px;background:#070b20da}
-#markers button{z-index:1}
 #pad,#action{z-index:2}
 @media(max-width:360px){#hint{font-size:11px}#pad{left:17px;width:94px;height:94px}}
-#lift,#expand{background:#061220c9;border-color:#84fff997}
-#lift{width:auto;min-width:82px;padding:0 12px;color:#a4fff9;letter-spacing:.6px}
+#places,#expand{background:#061220c9;border-color:#84fff997}
+#places{width:auto;min-width:82px;padding:0 12px;color:#a4fff9;letter-spacing:.6px}
 #expand{font-size:22px}
 #tools{position:absolute;display:flex;gap:8px;right:max(18px,env(safe-area-inset-right));top:calc(74px + env(safe-area-inset-top))}
-#curtain{position:fixed;inset:0;display:grid;place-items:center;color:#bcffff;font-size:13px;letter-spacing:3px;background:repeating-linear-gradient(0deg,#051025,#051025 3px,#07152b 4px);transition:opacity .22s;opacity:0;pointer-events:none}
-#curtain.active{opacity:1;pointer-events:auto}
 #tip{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:#081828ed;padding:10px 14px;border-radius:16px;width:max-content;max-width:88%;text-align:center;font-size:12px}
 html,body{height:100%;overscroll-behavior:none}
 :fullscreen{background:#060926}
@@ -67,20 +59,25 @@ html,body{height:100%;overscroll-behavior:none}
 #dialog{position:absolute;bottom:calc(135px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(88%,350px);padding:15px;border-left:3px solid #ffb02c;background:#040e21eb;line-height:1.5;border-radius:8px;pointer-events:auto}
 #dialog b{color:#ffbe58;letter-spacing:2px}
 @media(orientation:landscape){#mission{top:64px}#dialog{width:min(45%,330px);bottom:calc(25px + env(safe-area-inset-bottom));font-size:13px}}
+#directory{position:absolute;right:max(18px,env(safe-area-inset-right));top:calc(128px + env(safe-area-inset-top));pointer-events:auto;background:#081328f5;border:1px solid #82ffff55;padding:7px;border-radius:15px;z-index:4;width:202px}
+#directory button{width:100%;height:39px;border:0;border-radius:8px;display:flex;justify-content:space-between;padding:0 12px}
+#directory button:active{background:#194061}
+#mission{pointer-events:none}
+@media(orientation:landscape){#directory{top:60px;right:calc(16px + env(safe-area-inset-right))}}
 </style>
-<canvas id="view" aria-label="Explore the city and sky gardens"></canvas>
+<canvas id="view" aria-label="Explore the streets and shops"></canvas>
 <main>
-<header><strong role="button" tabindex="0" id="toggle" aria-label="Toggle map" aria-expanded="false">VESPER<small id="district">Sky Garden</small><small id="address"></small></strong><button id="home" hidden aria-label="Return to garden">⌂</button><button id="sound" aria-label="Toggle sound" aria-pressed="false">SFX</button><a href="../" aria-label="Back to games">✕</a></header><canvas id="atlas" width="276" height="276" hidden></canvas>
-<div id="tools"><button id="lift">↓ Streets</button><button id="expand" aria-label="Full screen">⛶</button></div>
-<div id="tip" hidden></div>
-<div id="mission" hidden></div><div id="dialog" hidden></div><div id="markers"></div>
-<div id="pad"><i></i></div><div id="hint">Left to move · Drag to look<br>Tap VESPER for map</div>
+<header><strong role="button" tabindex="0" id="toggle" aria-label="Toggle map" aria-expanded="false">VESPER<small id="district">Ember Row</small><small id="address"></small></strong><button id="sound" aria-label="Toggle sound" aria-pressed="false">SFX</button><a href="../" aria-label="Back to games">✕</a></header><canvas id="atlas" width="276" height="276" hidden></canvas>
+<div id="tools"><button id="places">Places</button><button id="expand" aria-label="Full screen">⛶</button></div>
+<div id="directory" hidden></div><div id="tip" hidden></div>
+<div id="mission"></div><div id="dialog" hidden></div>
+<div id="pad"><i></i></div><div id="hint">Left to move · Drag to look<br>Tap Places to find a shop</div>
 <button id="action" hidden></button>
 </main>
-<div id="curtain"></div><div id="load"><b>VESPER</b>Entering sky garden…</div>
+<div id="load"><b>VESPER</b>Entering the city…</div>
 <script>
 function fail(){document.querySelector('#load').hidden=false;document.querySelector('#load').innerHTML='Couldn’t start the 3D view. Check WebGL and reload.<a href="">Retry</a><a href="../">Back to games</a>'}
 window.addEventListener('error',fail)
 </script>
-<script type="module" src="garden.js?v=2" onerror="fail()"></script>
+<script type="module" src="garden.js?v=3" onerror="fail()"></script>
 </html>
