@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Vesper · Sky Garden</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090c20">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta property="og:image" content="https://nicolassolley.github.io/games/vesper/preview.jpg">
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#090c20;color:white;font:600 14px system-ui;overflow:hidden}
+canvas,main,#load{position:fixed;inset:0;width:100%;height:100%;display:block}
+main{pointer-events:none;background:linear-gradient(#02082185,transparent 18%,transparent 74%,#0307197a);text-shadow:0 2px 8px #000}
+header{position:absolute;top:calc(env(safe-area-inset-top) + 16px);left:max(18px,env(safe-area-inset-left));right:max(18px,env(safe-area-inset-right));display:flex;align-items:center;gap:8px}
+strong{margin-right:auto;font:900 italic 21px Arial;letter-spacing:3px}
+small{display:block;color:#82ffff;font:700 9px system-ui;letter-spacing:3px}
+button,a,#pad{border:1px solid #c9f9ff56;color:white;border-radius:60px;background:#09132991;display:grid;place-items:center;text-decoration:none;width:44px;height:44px;font:700 13px system-ui;pointer-events:auto;cursor:pointer}
+#pad{position:absolute;bottom:calc(38px + env(safe-area-inset-bottom));left:max(26px,env(safe-area-inset-left));width:108px;height:108px;pointer-events:none;background:#0f193940;box-shadow:inset 0 0 18px #82ffff30}
+#pad i{width:46px;height:46px;background:#bdfaff70;border:1px solid #fff;border-radius:50%}
+#hint,#action{position:absolute;bottom:calc(68px + env(safe-area-inset-bottom));right:max(20px,env(safe-area-inset-right));text-align:center}
+#hint{line-height:1.7;font-size:13px}
+#action{width:auto;padding:0 18px;background:#affff9;color:#091329;box-shadow:0 0 24px #00ffff55}
+#load{display:grid;place-content:center;text-align:center;gap:15px;letter-spacing:2px;padding:20px}
+#load a{width:auto}
+#markers button{position:absolute;transform:translate(-50%,-50%);box-shadow:0 0 15px #7affff66;background:#101432be;color:#b3ffff;border-color:currentColor;width:38px;height:38px;font-size:21px}
+[hidden]{display:none!important}
+@media(max-height:480px){#pad{bottom:20px;width:90px;height:90px}#hint,#action{bottom:32px}}
+#markers button:after{content:attr(data-label);position:absolute;top:43px;white-space:nowrap;font-size:10px;color:white;text-shadow:0 1px 4px #080a23;background:#0b0e2385;padding:2px 5px;border-radius:6px}
+#markers button{width:42px;height:42px}
+@media(max-height:480px){#markers button:after{font-size:9px}}
+#district{text-transform:uppercase;letter-spacing:1.6px}
+#address{font-weight:500;color:white;letter-spacing:.6px}
+#home{font-size:22px}
+#toggle{pointer-events:auto;cursor:pointer}
+#atlas{position:absolute;left:max(16px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 74px);width:126px;height:126px;border:1px solid #aeffff66;border-radius:15px;background:#070b20da}
+#markers button{z-index:1}
+#pad,#action{z-index:2}
+@media(max-width:360px){#hint{font-size:11px}#pad{left:17px;width:94px;height:94px}}
+</style>
+<canvas id="view" aria-label="Explore the rooftop garden"></canvas>
+<main>
+<header><strong role="button" tabindex="0" id="toggle" aria-label="Toggle map" aria-expanded="false">VESPER<small id="district">Sky Garden</small><small id="address"></small></strong><button id="home" hidden aria-label="Return to garden">⌂</button><button id="sound" aria-label="Toggle sound" aria-pressed="false">SFX</button><a href="../" aria-label="Back to games">✕</a></header><canvas id="atlas" width="276" height="276" hidden></canvas>
+<div id="markers"></div>
+<div id="pad"><i></i></div><div id="hint">Left to move · Drag to look<br>Tap VESPER for map</div>
+<button id="action" hidden></button>
+</main>
+<div id="load"><b>VESPER</b>Entering sky garden…</div>
+<script>
+function fail(){document.querySelector('#load').hidden=false;document.querySelector('#load').innerHTML='Couldn’t start the 3D view. Check WebGL and reload.<a href="">Retry</a><a href="../">Back to games</a>'}
+window.addEventListener('error',fail)
+</script>
+<script type="module" src="garden.js?v=1" onerror="fail()"></script>
+</html>
