@@ -30,17 +30,28 @@ function size(){
 }
 size();addEventListener('resize',size);
 const minHold=.3;
-let startingPearls=0;
 function multiplier(){return Math.max(1,chain)}
+// The original hold display shows the next catch's multiplier, starting
+// at ×2 after the first pearl. Score the current catch with multiplier().
 function showMultiplier(){
-  const badge=$('#multiplier');
-  badge.hidden=owner===null||chain<2;
-  badge.textContent='×'+multiplier();
-  // A high streak is relative to all collectible pearls at spawn, never the ones left.
-  const share=startingPearls ? chain/startingPearls : 0;
-  badge.dataset.tier=share>=.75?'gold':share>=.5?'pink':share>=.25?'aqua':'base';
-  if(!badge.hidden && chain>1 && !reduced){
-    badge.animate?.([{transform:'scale(1.22)'},{transform:'scale(1)'}],{duration:160});
+  const wrap=$('#multiplier-wrap');
+  if(owner===null||!chain){
+    wrap.style.opacity='0';
+    wrap.setAttribute('aria-hidden','true');
+    return;
+  }
+  const badge=$('#multiplier'),m=chain+1;
+  const color=m>=10?'#ff7a1a':m>=7?'#ff2fae':m>=4?'#ffd23f':'#2ee6ff';
+  badge.textContent='×'+m;
+  badge.style.color=color;
+  badge.style.textShadow='0 0 22px '+color+', 0 3px 10px rgba(0,0,0,.65)';
+  wrap.style.opacity='1';
+  wrap.setAttribute('aria-hidden','false');
+  const rest=1+Math.min(.35,(m-2)*.035);
+  badge.style.transform='scale('+rest+')';
+  if(!reduced && badge.animate){
+    badge.animate([{transform:'scale('+(rest*1.5)+')'},{transform:'scale('+rest+')'}],
+      {duration:230,easing:'cubic-bezier(.2,2.2,.4,1)'});
   }
 }
 let shownHearts=-1;
@@ -65,8 +76,7 @@ function changeMap(id){
 function seed(){
   changeMap((level-1)%Maps.names.length);
   mode='play';chain=0;wait=0;hold=0;orbs=[];hit=0;
-  startingPearls=Math.min(34,12+4*(level-1));
-  left=startingPearls;
+  left=Math.min(34,12+4*(level-1));
   const reds=Math.min(9,level+2);
   for(let i=0;i<left+reds;i++){
     let x,y,safest=-Infinity,bx,by;

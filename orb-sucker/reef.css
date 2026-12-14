@@ -29,11 +29,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 canvas{background:linear-gradient(#02143299,transparent 24%,#050d3b30 65%,#06112777),url(reef.jpg) center/100% 100%;cursor:crosshair}
 @media(min-aspect-ratio:1/1){canvas{background-size:100% 100%,100% 100%}}
 #arcadeTip:empty{display:none}
-#multiplier-wrap{position:fixed;top:calc(55px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none;z-index:3}
-#multiplier{display:block;color:#fff;font:950 clamp(38px,11vw,58px)/1 system-ui;font-variant-numeric:tabular-nums;-webkit-text-stroke:4px #04132c;paint-order:stroke fill;text-shadow:0 3px 0 #04132c,0 4px 7px #020918}
-#multiplier[data-tier="aqua"]{color:#54fff4}
-#multiplier[data-tier="pink"]{color:#ff91e6}
-#multiplier[data-tier="gold"]{color:#ffdf43}
+#multiplier-wrap{position:absolute;top:calc(env(safe-area-inset-top,0px) + 56px);left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;opacity:0;transition:opacity .15s ease}
+#multiplier{display:block;font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;font-weight:700;font-size:43px;line-height:1;color:#2ee6ff;text-shadow:0 0 22px rgba(46,230,255,.8),0 3px 10px rgba(0,0,0,.65)}
 @media(max-width:370px){#score{font-size:17px}#left{padding:4px 7px;gap:4px}}
 #haze{
   position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0;

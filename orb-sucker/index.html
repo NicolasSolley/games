@@ -15,7 +15,7 @@
 <meta property="og:title" content="Orb Sucker">
 <meta property="og:description" content="Dive into the reef. Pull in pearls and blast away the red spikes.">
 <meta property="og:image" content="https://nicolassolley.github.io/games/orb-sucker/preview.jpg">
-<link rel="stylesheet" href="reef.css?v=orbtiers">
+<link rel="stylesheet" href="reef.css?v=orbclassic">
 </head>
 <body>
 <canvas id="sea" aria-label="Orb Sucker. Hold and drag to collect pearls. Release to repel red spikes. Use arrows and Space on a keyboard."></canvas>
@@ -31,12 +31,12 @@
   <div id="left"><i></i><b></b></div>
   <div id="hearts"></div>
 </header>
-<div id="multiplier-wrap"><span id="multiplier" hidden></span></div>
+<div id="multiplier-wrap" aria-hidden="true"><span id="multiplier">×2</span></div>
 <div id="notice" role="status"></div>
 <section id="cover">
   <div id="logo"><h1>ORB<span>SUCKER</span></h1></div>
   <div id="panel">
-    <p id="instructions">Hold to build your multiplier. Go for gold!<br>Keep red spikes away from the center.</p>
+    <p id="instructions">Hold to build your multiplier.<br>Keep red spikes away from the center.</p>
     <button id="start">Dive in</button>
     <p id="record"></p>
   </div>
@@ -45,6 +45,6 @@
 <script src="reef.js?v=2"></script>
 <script src="maps.js?v=1"></script>
 <script src="classic.js?v=1"></script>
-<script src="game.js?v=orbtiers"></script>
+<script src="game.js?v=orbclassic"></script>
 </body>
 </html>
