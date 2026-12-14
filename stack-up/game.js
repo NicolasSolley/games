@@ -138,10 +138,24 @@
   }
   function paint(h,t){
     city(h,t);
-    const baseY=h*.84+cam;
+    const baseY=h-Math.min(76,h*.1)+cam;
+    if(baseY<h+14){
+      // The plinth stays fixed to street level as the camera climbs.
+      const y=baseY;
+      c.fillStyle=gradient(0,y,0,y+75,'#363e6b','#101129','#080b20');
+      c.fillRect(0,y-11,400,h-y+11);
+      shape('#767ca0',0,y-11,400,y-11,400,y,0,y);
+      c.fillStyle='#161938';c.fillRect(0,y+5,400,5);
+      c.fillStyle='#ffce83';
+      for(let i=-9;i<400;i+=46)c.fillRect(i,y+29,25,3);
+      c.fillStyle='#44476d';c.fillRect(0,y+52,400,3);
+      shape('#253057',77,y,91,y-12,335,y-12,321,y);
+      c.fillStyle='#181f40';c.fillRect(77,y,244,10);
+      c.fillStyle='#7adff8';c.fillRect(77,y,244,2);
+    }
     const bounce=reduce?0:Math.sin(impact*Math.PI*2)*impact*5;
     for(let i=Math.max(0,Math.floor((baseY-h)/floor)-2);i<tower.length;i++){
-      const b=tower[i];block(b.x,baseY-(i+1)*floor+bounce,b.w,b.hue,impact>.65&&i===tower.length-1&&combo);
+      const b=tower[i];block(b.x,baseY-(i+1)*floor+(i?bounce:0),b.w,b.hue,impact>.65&&i===tower.length-1&&combo);
     }
     const y=baseY-(tower.length+1)*floor;
     if(phase!=='miss'){
