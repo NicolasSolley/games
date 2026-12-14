@@ -23,7 +23,7 @@ function puzzleHint(){
   if(!gate||gate.open||y>=gate.y)return '';
   if(!gate.puzzle)return 'Collect the key';
   const {rows,rule,step,failed}=gate.puzzle;
-  if(failed)return 'Gate locked';
+  if(failed)return '';
   if(!rule)return 'Match in order   '+rows.map((r,i)=>i<step?'✓':r.clue).join('   ');
   return (step+1)+' / '+rows.length+'     '+rows[step].clue+(rule===2?' = ?':' number');
 }
@@ -145,12 +145,17 @@ function solve(gate){
   const puzzle=gate.puzzle;
   if(puzzle.failed||gate.open)return;
   const row=puzzle.rows[puzzle.step];
-  if(y<row.y)return;
-  const chosen=row.choices.find(o=>Math.abs(x-o.x)<=31);
+  const dy=row.y-y;
+  if(dy>28)return;
+  // Contact counts on approach. Keep the original horizontal tolerance at crossing.
+  const chosen=row.choices.find(o=>dy>0?Math.hypot(x-o.x,dy)<=28:Math.abs(x-o.x)<=31);
+  if(!chosen&&dy>0)return;
   for(const o of row.choices)o.used=true;
   if(!chosen||chosen.value!==row.answer){
     puzzle.failed=true;
-    Arcade.play('wood',1);message(chosen?'Wrong orb':'Missed orb',.65);
+    damage(true);
+    reason=puzzle.rule===2?row.clue+' = '+row.answer:
+      (puzzle.rule?row.clue+' · ':'Needed ')+row.answer;
     return;
   }
   burst(chosen.x,chosen.y,blue,14);bonus+=25;
@@ -188,6 +193,7 @@ function step(dt){
   x+=dx;y+=currentSpeed()*dt;
   const gate=map.get(y).gate;
   if(gate?.puzzle)solve(gate);
+  if(mode!=='run')return;
   if(zone(y)!==oldZone){
     const n=zone(y);
     if(!practice&&n>unlocked){unlocked=n;write('blueDotSector',n)}
@@ -331,8 +337,12 @@ function pickup(o){
 
   const a=o.x,b=sy(o.y),pulse=reduced?0:Math.sin(4*age+o.y);
   if(o.type==='choice'){
+    const puzzle=map.get(y).gate?.puzzle;
+    c.save();
+    if(puzzle?.rows[puzzle.step]?.choices.includes(o))circle(a,b,25+pulse*2,null,'#a6f8ff',2);
+    else c.globalAlpha=.55;
     circle(a,b,26,'#2798ff32');circle(a,b,19,'#1261d6','#a6f8ff',2);
-    c.save();c.textAlign='center';c.textBaseline='middle';c.font='900 21px system-ui';
+    c.textAlign='center';c.textBaseline='middle';c.font='900 21px system-ui';
     c.fillStyle='white';c.fillText(o.value,a,b);c.restore();return;
   }
   circle(a,b,21+pulse*2,'#2494ff2a','#65caff66',1.5);

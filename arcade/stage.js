@@ -9,7 +9,7 @@ function makeStage(canvas, update, paint) {
     canvas.width=Math.round(r.width*dpr);
     canvas.height=Math.round(r.height*dpr);
     c.setTransform(canvas.width/400,0,0,canvas.height/height,0,0);
-    paint(height,clock);
+    paint(height,clock,accumulator*120);
   }
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   function frame(ts) {
@@ -22,7 +22,7 @@ function makeStage(canvas, update, paint) {
         update(1/120,height,clock);
         accumulator-=1/120;
       }
-      paint(height,clock);
+      paint(height,clock,accumulator*120);
     }
     requestAnimationFrame(frame);
   }

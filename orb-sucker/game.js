@@ -7,8 +7,9 @@ const bestKey='orb-sucker-best-level', scoreKey='orb-sucker-best-score';
 function read(k){try{return Number(localStorage.getItem(k))||0}catch{return 0}}
 let best=Math.max(1,read(bestKey)),record=read(scoreKey);
 function save(){
+  const oldBest=best,oldRecord=record;
   best=Math.max(best,level);record=Math.max(record,score);
-  try{localStorage.setItem(bestKey,best);localStorage.setItem(scoreKey,record)}catch{}
+  try{if(best>oldBest)localStorage.setItem(bestKey,best);if(record>oldRecord)localStorage.setItem(scoreKey,record)}catch{}
   $('#record').textContent='Best level '+best+'  ·  '+record.toLocaleString()+' pts';
 }
 let mapId=0;
@@ -39,11 +40,14 @@ function showMultiplier(){
     badge.animate?.([{transform:'scale(1.22)'},{transform:'scale(1)'}],{duration:160});
   }
 }
+let shownHearts=-1;
 function hud(){
   $('#level').textContent='LEVEL '+level;
   $('#score').textContent=score.toLocaleString();
   $('#left b').textContent=left;
   $('#left').setAttribute('aria-label',left+' pearls left');
+  if(shownHearts===hearts)return;
+  shownHearts=hearts;
   $('#hearts').innerHTML='♥'.repeat(hearts)+'<span>'+'♥'.repeat(3-hearts)+'</span>';
   $('#hearts').setAttribute('aria-label',hearts+' hearts remaining');
 }
@@ -61,7 +65,7 @@ function seed(){
   left=Math.min(34,12+4*(level-1));
   const reds=Math.min(9,level+2);
   for(let i=0;i<left+reds;i++){
-    let x,y;
+    let x,y,safest=-Infinity,bx,by;
     for(let j=0;j<100;j++){
       x=26*unit+random()*(W-52*unit);y=top+25*unit+random()*(bottom-top-50*unit);
       // Forest lanes and cove rings spread out into the open water after spawn.
@@ -70,10 +74,13 @@ function seed(){
         const angle=i*2.4+j*.32,ring=i%2?.28:.42;
         x=W*(.5+cos(angle)*ring);y=top+(bottom-top)*(.5+sin(angle)*ring);
       }
-      if(orbs.every(o=>hypot(x-o.x,y-o.y)>unit*(j<60?61:39)))break;
+      let gap=i<reds?hypot(x-p.x,y-p.y)-42*unit:Infinity;
+      for(const o of orbs)gap=Math.min(gap,hypot(x-o.x,y-o.y));
+      if(gap>safest){safest=gap;bx=x;by=y}
+      if(gap>unit*(j<60?61:39))break;
     }
     const red=i<reds,a=random()*2*PI, v=red?60:38;
-    orbs.push({x,y,vx:cos(a)*v,vy:sin(a)*v,red,k:red?5:i%5,seed:a,near:false,scatter:0});
+    orbs.push({x:bx,y:by,vx:cos(a)*v,vy:sin(a)*v,red,k:red?5:i%5,seed:a,near:false,scatter:0});
   }
   save();hud();say(level===1?'Hold to pull  ·  Let go to blast':'Level '+level+'  ·  '+Maps.names[mapId],1.5);
 }
@@ -82,7 +89,7 @@ function start(){
   level=1;score=0;hearts=3;fx=[];rings=[];rewards=[];
   seed();Arcade.play('glass',2);
 }
-$('#start').onclick=start;save();
+$('#start').onclick=start;save();addEventListener('pagehide',save);
 // A filtered swell follows the hold. Each release has its own short tail.
 let wind;
 function sound(start,end,duration,gain,kind='sine'){
@@ -130,11 +137,11 @@ function end(blast=false){
       const a=d<1?random()*PI*2:Math.atan2(y,x);
       o.vx=speed*cos(a);o.vy=speed*sin(a);o.scatter=.65;
     }
-    if(saves){score+=100*saves;say('Close call  +'+100*saves,.74);hud();save()}
+    if(saves){score+=100*saves;say('Close call  +'+100*saves,.74);hud()}
     rings.push({x:p.x,y:p.y,r,color:'#b7fdff',life:1});
     spark(p.x,p.y,'#bafaff',21);if(mapId===1)Classic.exhale(1.15);else sound(260,44,.28,.2,'triangle');
   }
-  orbs.forEach(o=>o.near=false);hold=0;chain=0;showMultiplier();
+  orbs.forEach(o=>o.near=false);hold=0;chain=0;showMultiplier();save();
 }
 canvas.onpointerdown=e=>{
   if(e.button!==0)return;
@@ -160,7 +167,7 @@ function absorb(o){
   o.gone=true;left--;chain++;
   const points=10*multiplier();
   showMultiplier();
-  score+=points;hud();save();
+  score+=points;hud();
   if(!reduced){
     // Combine rapid catches instead of covering the player's next target.
     const prev=rewards.at(-1);
@@ -176,7 +183,8 @@ function absorb(o){
   }
   if(!left){
     end();mode='clear';wait=1.12;const heal=hearts<3;
-    hearts=Math.min(3,hearts+1);hud();say(heal?'Level clear  +1 ♥':'Level clear!',1.1);
+    hearts=Math.min(3,hearts+1);hud();
+    say((heal?'+1 ♥':'Clear!')+'  ·  Next up — '+Maps.names[level%Maps.names.length],1.12);
     if(mapId===1)Classic.win();else Arcade.play('win');
     spark(p.x,p.y,'#fffca0',44);
   }
