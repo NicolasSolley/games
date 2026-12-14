@@ -172,6 +172,14 @@
     .header-left:has(.arcadeView){gap:0}
     .header-left:has(.arcadeView) > :is(.arcadeView,#arcadeSound,.icon-btn){width:32px;height:32px}
   }
+  @media (max-width:600px) and (orientation:portrait) {
+    #keyboard { max-width:none; padding-inline:max(4px,env(safe-area-inset-left)) max(4px,env(safe-area-inset-right)); }
+    .krow { gap:3px; margin-bottom:5px; }
+    .krow.mid { padding:0 2.5%; }
+    .key { height:clamp(48px,9dvh,64px); font-size:17px; touch-action:manipulation; }
+    .key.wide { flex:1.4; font-size:clamp(10px,3vw,13px); }
+    .tile { --side:min(62px,13.2vw,clamp(30px,(100dvh - 374px - env(safe-area-inset-top) - env(safe-area-inset-bottom))/6,62px)); }
+  }
 </style>
 </head>
 <body>
@@ -283,7 +291,8 @@ var revealCount = 0;
 var pendingEnd = null;
 var countdownTimer = null;
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-var REVEAL_STEP = still?0:132, FLIP_MS = still?0:380;
+// Stagger the five tiles at the original game’s 300 ms cadence.
+var REVEAL_STEP = still?0:300, FLIP_MS = still?0:500;
 
 function load(){
   try {
