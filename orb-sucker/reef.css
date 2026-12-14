@@ -33,3 +33,38 @@ canvas{background:linear-gradient(#02143299,transparent 24%,#050d3b30 65%,#06112
 #multiplier.max{color:#fff59e;border-color:#ffe373;box-shadow:0 0 14px #ffcf5170}
 #multiplier[hidden]{display:none}
 @media(max-width:370px){#score{font-size:17px}#multiplier{font-size:13px;padding:2px 4px;margin-left:4px}#left{padding:4px 7px;gap:4px}}
+#haze{
+  position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0;
+  background:radial-gradient(ellipse at center, rgba(255,30,60,.20) 0%, rgba(205,10,42,.36) 68%, rgba(150,0,28,.52) 100%);
+}
+
+#heartbreak{
+  position:absolute; left:50%; top:50%; width:58px; height:58px;
+  z-index:8; pointer-events:none; opacity:0;
+  transform:translate(-50%,-135%);
+}
+#heartbreak .hb-heart{
+  position:relative; width:100%; height:100%;
+  filter:drop-shadow(0 0 10px rgba(255,40,70,.75)) drop-shadow(0 4px 8px rgba(0,0,0,.45));
+}
+.hb-half{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+.hb-left{ clip-path:polygon(0 0, 57% 0, 47% 20%, 57% 38%, 45% 56%, 55% 76%, 49% 100%, 0 100%); }
+.hb-right{ clip-path:polygon(57% 0, 100% 0, 100% 100%, 49% 100%, 55% 76%, 45% 56%, 57% 38%, 47% 20%); }
+#heartbreak.show{ animation:hbFade .6s ease-out forwards; }
+#heartbreak.show .hb-heart{ animation:hbImpact .6s ease-out forwards; }
+#heartbreak.show .hb-left{ animation:hbLeft .6s cubic-bezier(.25,.7,.35,1) forwards; }
+#heartbreak.show .hb-right{ animation:hbRight .6s cubic-bezier(.25,.7,.35,1) forwards; }
+@keyframes hbFade{ 0%{opacity:0} 10%{opacity:1} 68%{opacity:1} 100%{opacity:0} }
+@keyframes hbImpact{ 0%{transform:scale(.7)} 18%{transform:scale(1.08)} 32%{transform:scale(1)} 100%{transform:scale(1.02)} }
+@keyframes hbLeft{ 0%,18%{transform:translate(0,0) rotate(0deg)} 42%{transform:translate(-6%,2%) rotate(-8deg)} 100%{transform:translate(-30%,24%) rotate(-24deg)} }
+@keyframes hbRight{ 0%,18%{transform:translate(0,0) rotate(0deg)} 42%{transform:translate(6%,2%) rotate(8deg)} 100%{transform:translate(30%,24%) rotate(24deg)} }
+@media (prefers-reduced-motion: reduce){
+  #heartbreak.show .hb-left{ animation-name:hbFade; }
+  #heartbreak.show .hb-right{ animation-name:hbFade; }
+  #heartbreak.show .hb-heart{ animation-name:hbFade; }
+}
+
+#haze.show{animation:hazeOut 1.5s ease-out forwards}
+@keyframes hazeOut{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){#haze.show{animation:none}}
+canvas[data-map="1"],canvas[data-map="2"],canvas[data-map="3"]{background:#14082b}

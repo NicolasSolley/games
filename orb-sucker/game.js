@@ -11,6 +11,7 @@ function save(){
   try{localStorage.setItem(bestKey,best);localStorage.setItem(scoreKey,record)}catch{}
   $('#record').textContent='Best level '+best+'  ·  '+record.toLocaleString()+' pts';
 }
+let mapId=0;
 let W,H,unit,top,bottom,mode='title',time=0,level=1,score=0,hearts=3,left=0;
 let orbs=[],fx=[],rings=[],rewards=[],owner=null,chain=0,hold=0,wait=0,notice=0,hit=0;
 const p={x:0,y:0,tx:0,ty:0},keys=new Set();
@@ -19,6 +20,7 @@ function size(){
   W=canvas.clientWidth;H=canvas.clientHeight;
   canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);c.setTransform(d,0,0,d,0,0);
   top=parseFloat(getComputedStyle($('header')).top)+53;bottom=H-18;
+  Maps.load(mapId,W,H);
   unit=clamp(Math.min(W/390,H/600),.73,1.55);
   for(const o of [...orbs,p]){
     o.x=w?o.x*W/w:W/2;o.y=h?o.y*H/h:H/2;
@@ -47,7 +49,14 @@ function hud(){
 }
 function say(text,duration){$('#notice').textContent=text;notice=duration}
 function radius(){return unit*(74+65*(1-Math.exp(-hold*1.32)))}
+function changeMap(id){
+  mapId=id;
+  canvas.dataset.map=id;
+  Maps.load(id,W,H);
+  if(id===1)Classic.init();
+}
 function seed(){
+  changeMap((level-1)%Maps.names.length);
   mode='play';chain=0;wait=0;hold=0;orbs=[];hit=0;
   left=Math.min(34,12+4*(level-1));
   const reds=Math.min(9,level+2);
@@ -55,12 +64,18 @@ function seed(){
     let x,y;
     for(let j=0;j<100;j++){
       x=26*unit+random()*(W-52*unit);y=top+25*unit+random()*(bottom-top-50*unit);
+      // Forest lanes and cove rings spread out into the open water after spawn.
+      if(j<35&&mapId===2)x=W*(.16+.34*(i%3))+sin(y/H*7)*W*.06+(random()-.5)*W*.08;
+      if(j<35&&mapId===3){
+        const angle=i*2.4+j*.32,ring=i%2?.28:.42;
+        x=W*(.5+cos(angle)*ring);y=top+(bottom-top)*(.5+sin(angle)*ring);
+      }
       if(orbs.every(o=>hypot(x-o.x,y-o.y)>unit*(j<60?61:39)))break;
     }
     const red=i<reds,a=random()*2*PI, v=red?60:38;
     orbs.push({x,y,vx:cos(a)*v,vy:sin(a)*v,red,k:red?5:i%5,seed:a,near:false,scatter:0});
   }
-  save();hud();say(level===1?'Hold to pull  ·  Release to blast':'Level '+level,1.5);
+  save();hud();say(level===1?'Hold to pull  ·  Let go to blast':'Level '+level+'  ·  '+Maps.names[mapId],1.5);
 }
 function start(){
   $('#cover').hidden=true;$('header').hidden=false;
@@ -81,6 +96,7 @@ function sound(start,end,duration,gain,kind='sine'){
   }catch{}
 }
 function hum(on){
+  if(mapId===1){if(on)Classic.vacStart();else Classic.vacStop();return}
   if(wind){wind.stop();wind=null}
   if(!on)return;
   try{
@@ -116,7 +132,7 @@ function end(blast=false){
     }
     if(saves){score+=100*saves;say('Close call  +'+100*saves,.74);hud();save()}
     rings.push({x:p.x,y:p.y,r,color:'#b7fdff',life:1});
-    spark(p.x,p.y,'#bafaff',21);sound(260,44,.28,.2,'triangle');
+    spark(p.x,p.y,'#bafaff',21);if(mapId===1)Classic.exhale(1.15);else sound(260,44,.28,.2,'triangle');
   }
   orbs.forEach(o=>o.near=false);hold=0;chain=0;showMultiplier();
 }
@@ -153,12 +169,16 @@ function absorb(o){
     }else rewards.push({x:o.x,y:o.y,t:time,points});
   }
   spark(o.x,o.y,Reef.shades[o.k][0],13);
-  sound(315+chain*28,650+multiplier()*78,.12,.08);
-  Arcade.play('glass',Math.min(10,chain-1),.14);
+  if(mapId===1)Classic.pop(chain);
+  else{
+    sound(315+chain*28,650+multiplier()*78,.12,.08);
+    Arcade.play('glass',Math.min(10,chain-1),.14);
+  }
   if(!left){
     end();mode='clear';wait=1.12;const heal=hearts<3;
     hearts=Math.min(3,hearts+1);hud();say(heal?'Level clear  +1 ♥':'Level clear!',1.1);
-    Arcade.play('win');spark(p.x,p.y,'#fffca0',44);
+    if(mapId===1)Classic.win();else Arcade.play('win');
+    spark(p.x,p.y,'#fffca0',44);
   }
 }
 // Sweep the center against each moving spike so fast drags cannot skip a hit.
@@ -176,11 +196,21 @@ function checkContact(){
   orbs=orbs.filter(o=>!o.gone);
   return true;
 }
+function breakHeart(){
+  const heart=$('#heartbreak'),haze=$('#haze');
+  heart.style.left=clamp(p.x,38,W-38)+'px';
+  heart.style.top=clamp(p.y-16*unit,top+78,bottom)+'px';
+  heart.classList.remove('show');haze.classList.remove('show');
+  void heart.offsetWidth;
+  heart.classList.add('show');haze.classList.add('show');
+}
 function damage(o){
   o.gone=true;hearts--;hit=.42;wait=.7;end();hud();
-  spark(o.x,o.y,'#ff5166',34);sound(165,36,.4,.2,'triangle');
-  say(hearts?'−1 ♥':'',.7);
-  if(!hearts){mode='lost';Arcade.play('loss')}
+  spark(o.x,o.y,'#ff5166',34);
+  if(mapId===1){Classic.redHit();Classic.bubblePop()}
+  else sound(165,36,.4,.2,'triangle');
+  say('',0);breakHeart();
+  if(!hearts){mode='lost';if(mapId===1)Classic.lose();else Arcade.play('loss')}
 }
 function update(dt){
   time+=dt;hit=Math.max(0,hit-dt);wait=Math.max(0,wait-dt);
@@ -191,7 +221,7 @@ function update(dt){
   rings=rings.filter(r=>r.life>0);
   if(mode==='clear'&&!wait){level++;seed()}
   if(mode==='lost'&&!wait){
-    mode='over';save();$('header').hidden=true;$('#cover').hidden=false;
+    mode='over';changeMap(0);save();$('header').hidden=true;$('#cover').hidden=false;
     $('h1').innerHTML='POP<span>GAME OVER</span>';
     $('#instructions').textContent='Level '+level+'  ·  '+score.toLocaleString()+' points';
     $('#start').textContent='Play again';
@@ -233,8 +263,12 @@ function update(dt){
         break;
       }
       const near=dist<46;
-      if(near && !o.near)sound(520,235,.17,.06,'triangle');
+      if(near && !o.near && mapId!==1)sound(520,235,.17,.06,'triangle');
       o.near=near;
+    }
+    if(!pull&&!o.scatter){
+      if(mapId===2)o.vy-=dt*21;
+      if(mapId===3)o.vx+=dt*32*sin(o.y/H*6+time*.65);
     }
     o.x+=mx;o.y+=my;
   }
@@ -260,7 +294,7 @@ function update(dt){
 function draw(){
   c.clearRect(0,0,W,H);
   const t=reduced?0:time;
-  Reef.water(c,W,H,t);
+  Maps.draw(c,mapId,W,H,t);
   if(mode==='title'||mode==='over'){
     const x=W/2,y=H*.485,r=Math.min(W*.245,H*.126);
     Reef.current(c,x,y,r,t,false);
@@ -279,13 +313,16 @@ function draw(){
     }
     c.restore();
   }
-  if(active)Reef.current(c,p.x,p.y,radius()*Math.min(1,.55+hold*5),t,alert);
+  if(mapId===1){
+    Maps.halo(c,p.x,p.y,active?radius():36*unit,t);
+    if(active)Classic.vacUpdate(Math.min(1,hold/2),1+sin(time*3)*.06);
+  }else if(active)Reef.current(c,p.x,p.y,radius()*Math.min(1,.55+hold*5),t,alert);
   else Reef.circle(c,p.x,p.y,14*unit,'#65fbff32','#baffff95',2);
   for(const o of orbs){
     if(o.scatter&&!reduced){
       for(let i=1;i<=4;i++)Reef.circle(c,o.x-o.vx*.014*i*unit,o.y-o.vy*.014*i*unit,(10-i*2)*unit,'#ffffff59');
     }
-    Reef.orb(c,o,(o.red?17:16)*unit,t);
+    (mapId===1?Maps.classicOrb:Reef.orb)(c,o,(o.red?17:16)*unit,t);
   }
   for(const r of rings){
     c.globalAlpha=r.life;Reef.circle(c,r.x,r.y,r.r*(1.45-r.life*.98),null,r.color,5*r.life);
@@ -295,11 +332,11 @@ function draw(){
     Reef.circle(c,f.x,f.y,4*unit*f.life,f.color);
   }
   c.globalAlpha=1;
-  if(active&&(alert||chain>1)){
+  if(active&&chain>1){
     c.save();c.font='900 '+Math.round(18*unit)+'px system-ui';c.textAlign='center';
     const x=clamp(p.x,54*unit,W-54*unit),y=p.y<top+100*unit?p.y+85*unit:p.y-69*unit;
-    c.lineWidth=5;c.strokeStyle=alert?'#97203c':'#0c3a78';c.fillStyle='white';
-    const label=alert?'RELEASE!':'×'+multiplier();
+    c.lineWidth=5;c.strokeStyle='#0c3a78';c.fillStyle='white';
+    const label='×'+multiplier();
     c.strokeText(label,x,y);c.fillText(label,x,y);c.restore();
   }
   rewards=rewards.filter(a=>time-a.t<.56);

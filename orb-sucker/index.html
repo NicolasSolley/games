@@ -15,10 +15,17 @@
 <meta property="og:title" content="Orb Sucker">
 <meta property="og:description" content="Dive into the reef. Pull in pearls and blast away the red spikes.">
 <meta property="og:image" content="https://nicolassolley.github.io/games/orb-sucker/preview.jpg">
-<link rel="stylesheet" href="reef.css?v=2">
+<link rel="stylesheet" href="reef.css?v=4">
 </head>
 <body>
 <canvas id="sea" aria-label="Orb Sucker. Hold and drag to collect pearls. Release to repel red spikes. Use arrows and Space on a keyboard."></canvas>
+<div id="haze"></div>
+<div id="heartbreak" aria-hidden="true">
+  <div class="hb-heart">
+    <svg class="hb-half hb-left" viewBox="0 0 24 24"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.3.9 4.4 2.4C13.1 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="#ff3355"/></svg>
+    <svg class="hb-half hb-right" viewBox="0 0 24 24"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.3.9 4.4 2.4C13.1 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="#ff3355"/></svg>
+  </div>
+</div>
 <header hidden>
   <div><small id="level"></small><strong id="score"></strong><span id="multiplier" hidden></span></div>
   <div id="left"><i></i><b></b></div>
@@ -28,13 +35,15 @@
 <section id="cover">
   <div id="logo"><h1>ORB<span>SUCKER</span></h1></div>
   <div id="panel">
-    <p id="instructions">Keep pulling pearls to build up to ×12.<br>Release before red hits the center!</p>
+    <p id="instructions">Keep pulling pearls to build up to ×12.<br>Keep red spikes away from the center.</p>
     <button id="start">Dive in</button>
     <p id="record"></p>
   </div>
 </section>
 <script src="../arcade/play.js?v=9" data-game="orb-sucker"></script>
 <script src="reef.js?v=2"></script>
-<script src="game.js?v=3"></script>
+<script src="maps.js?v=1"></script>
+<script src="classic.js?v=1"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>
