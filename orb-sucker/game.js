@@ -29,13 +29,16 @@ function size(){
   p.tx=p.x;p.ty=p.y;fx=[];rings=[];
 }
 size();addEventListener('resize',size);
-const maxMultiplier=12, minHold=.3;
-function multiplier(){return clamp(chain,1,maxMultiplier)}
+const minHold=.3;
+let startingPearls=0;
+function multiplier(){return Math.max(1,chain)}
 function showMultiplier(){
   const badge=$('#multiplier');
   badge.hidden=owner===null||chain<2;
   badge.textContent='×'+multiplier();
-  badge.classList.toggle('max',chain>=maxMultiplier);
+  // A high streak is relative to all collectible pearls at spawn, never the ones left.
+  const share=startingPearls ? chain/startingPearls : 0;
+  badge.dataset.tier=share>=.75?'gold':share>=.5?'pink':share>=.25?'aqua':'base';
   if(!badge.hidden && chain>1 && !reduced){
     badge.animate?.([{transform:'scale(1.22)'},{transform:'scale(1)'}],{duration:160});
   }
@@ -62,7 +65,8 @@ function changeMap(id){
 function seed(){
   changeMap((level-1)%Maps.names.length);
   mode='play';chain=0;wait=0;hold=0;orbs=[];hit=0;
-  left=Math.min(34,12+4*(level-1));
+  startingPearls=Math.min(34,12+4*(level-1));
+  left=startingPearls;
   const reds=Math.min(9,level+2);
   for(let i=0;i<left+reds;i++){
     let x,y,safest=-Infinity,bx,by;
