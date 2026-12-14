@@ -93,7 +93,8 @@ function explorer(){
  scarf=part(torso,'scarf',-.065,.508,.082)
  for(const s of [-1,1]){
   const leg=part(hips,'thigh',s*.09,0,0),arm=part(torso,'arm',s*.199,.436,0)
-  legs.push([leg,part(leg,'boot',0,-.42,0)])
+  const shin=part(leg,'boot',0,-.42,0)
+  legs.push([leg,shin,part(shin,'shoe',0,-.39,0)])
   arms.push([arm,part(arm,'forearm',0,-.314,0)])
  }
  hero.traverse(o=>{if(o.isMesh){o.material=bodyMaterial;o.castShadow=true;o.receiveShadow=true}})
@@ -103,6 +104,8 @@ function explorer(){
 // Periodic cubic interpolation keeps angular velocity continuous through foot strike.
 const thighCycle=[.43,.18,-.19,-.48,-.58,-.41,-.08,.38,.86,1.11,1.02,.73]
 const kneeCycle=[-.32,-.57,-.33,-.22,-.75,-1.49,-1.96,-2.11,-1.86,-1.33,-.78,-.43]
+// Foot pitch in world space. Roll off the toes, tuck, then level before contact.
+const footCycle=[-.07,.01,.2,.63,1.02,1.32,1.51,1.32,.83,.35,.07,-.12]
 function cycle(values,u){
  const i=floor(u),t=u-i,n=values.length
  const a=values[(i+n-1)%n],b=values[i%n],c=values[(i+1)%n],d=values[(i+2)%n]
@@ -110,27 +113,29 @@ function cycle(values,u){
 }
 function pose(px,pz,heading,turnLean){
  const run=mode!=='title'?smooth(clamp(distance/2.7))*smooth(clamp(pace*1.65)):0
- const air=smooth(clamp(height*1.46)),k=cos(stride+.88)*run,roll=turnLean*.31+lean
+ const air=smooth(clamp(height*1.46)),k=cos(stride+1.29)*run,roll=turnLean*.31+lean
  const grounded=(1-duck)*(1-air),swing=grounded*run
  hero.position.set(px,height,pz);hero.rotation.y=-heading
- hips.rotation.set(0,-k*.098,-roll)
- torso.rotation.set(-.045-.21*run+duck*1.27-air*.074-landing*.16+.013*sin(time*3),k*.29,-roll*.18+.031*k)
- head.rotation.set(.15*run-.78*duck,-k*.17-.22*turnLean,-.035*k)
+ hips.rotation.set(0,k*.116,-roll)
+ torso.rotation.set(-.045-.245*run+duck*1.27-air*.074-landing*.16+.013*sin(time*3),-k*.265,-roll*.18+.031*k)
+ head.rotation.set(.15*run-.78*duck,k*.143-.22*turnLean,-.035*k)
  tail.rotation.set(-.22-.7*run+.19*cos(stride*2+1)-.29*air,.38*k+.31*turnLean,.13*k)
  scarf.rotation.set(-.71-.97*run+.13*sin(time*16),-.42+.21*k-.26*turnLean,.17)
  let reach=0
  for(let i=0;i<2;i++){
   const s=i?1:-1,u=stride*6/PI+i*6
-  const [hip,knee]=legs[i],[arm,elbow]=arms[i]
+  const [hip,knee,ankle]=legs[i],[arm,elbow]=arms[i]
   const forward=cycle(thighCycle,u),flex=cycle(kneeCycle,u)
   hip.rotation.set(forward*swing+.06*s*(1-run)+duck*(1.57+s*.12)+air*(.65+s*.66)+landing*.31,0,s*(.042+duck*.13))
   knee.rotation.x=flex*swing-.07*(1-run)-air*(1.22+s*.28)-duck*(.33-.21*s)-landing*.55
   const shin=hip.rotation.x+knee.rotation.x
-  reach=max(reach,.42*cos(hip.rotation.x)+.5*cos(shin)+max(.18*sin(shin),-.065*sin(shin)))
-  arm.rotation.set(-.02-.42*run-s*k*.93-duck*.46-air*.26,s*.15,s*(.099+air*.54+abs(turnLean)*.22))
-  elbow.rotation.x=.31+run*1.06-.28*s*k-duck*1.09
+  const pitch=-cycle(footCycle,u)*swing-.48*air+.14*duck
+  ankle.rotation.x=pitch-shin
+  reach=max(reach,.42*cos(hip.rotation.x)+.39*cos(shin)+.11*cos(pitch)+max(-.18*sin(pitch),.08*sin(pitch)))
+  arm.rotation.set(-.02-.34*run+s*k*.81-duck*.46-air*.26,s*.15,s*(.099+air*.54+abs(turnLean)*.22))
+  elbow.rotation.x=.31+run*1.11+.22*s*k-duck*1.09
  }
- const hipsY=max(reach,.792+.075*(1-cos(2*stride-.85))-.095*landing)
+ const hipsY=max(reach,.805+.071*(1-cos(2*stride-1.15))-.095*landing)
  hips.position.set(.024*sin(stride)*run,hipsY*grounded+.237*duck+.84*air*(1-duck),0)
  shadow.position.set(px,.053,pz);shadow.rotation.z=-heading;shadow.scale.set(.93,1.54,1);shadow.material.opacity=.53-height*.21
  shadow.visible=!road.hazards.some(h=>h.type==='gap'&&abs(z-h.z)<2)
@@ -139,6 +144,7 @@ const quarter=PI/2,radius=5.5
 // A late swipe shortens only the entry half. Never jump to a point on a curve.
 let approach=radius,previousApproach=radius,grace=0,pace=1,landing=0,lean=0
 let mode='title',z=0,distance=0,x=0,lane=0,chosen=0,zone=0,stage=0,time=0,jump=0,height=0,slide=0,total=0,best=0,speed=14,previous=0
+let fall=null
 let incoming=0,branches=[],retired=[],nextBuild=[]
 try{best=Number(localStorage.sunstrideBest)||0}catch{}
 function segment(index,ox,oz,yaw,bonus=false){
@@ -197,6 +203,7 @@ function* build(path){
   put('gem',0,5.32,z-1.13,2,2,1.2,0x41fadd,0,0,true)
  }
  for(const {z:at,type,safe} of hazards){
+  barrier=at
   if(type==='wall'){
    for(const l of [-1,0,1])if(l!==safe){
     put('idol',l*1.47,0,at,.79)
@@ -237,10 +244,19 @@ function* build(path){
    if(bridge){
     box(2.46*s,.58,d+1,.058,.074,2.02,0x553626)
     box(2.46*s,.29,d+1,.045,.06,2.02,0x553626)
-    if(d%4===3)box(2.46*s,.12,d,.16,1.48,.18,0x784425)
+    if(d%4===3){
+     put('wood',2.46*s,.12,d,.16,1.48,.18,0x784425)
+     for(const y of [.3,.58,.74])box(2.46*s,y,d,.2,.054,.22,0xd69c53)
+     put('braid',2.46*s,.86,d,.62)
+    }
+    for(const v of [.3,1.3])put('pillar',s*2.14,.005,d+v,.094,.022,.094,0x473328)
    }else{
     box(width*s,.058,d+1,.39,.32,1.96,d%6===1?grass:stone)
     box(s*2.29,.01,d+1,.05,.022,2,0xedc886)
+    if(d%4===3){
+     put('braid',s*width,.22,d+1,.94,.84,.94,0xffffff,.785)
+     for(const v of [-1,1])box(width*s,.222,d+1+.34*v,.36,.017,.046,0xc7a368)
+    }
     if(d%8===3)put('pillar',s*2.15,-5,d,.99,9,.99,stone)
    }
    if(d%16===3&&d>6&&d<len-7)torch(s*2.63,d)
@@ -273,6 +289,15 @@ function* build(path){
   for(const v of [-1,1])box(turn?0:s*.76,1.37+v*.24,len+2.84,.81,.17,.12,0xffcf3c,0,-v*s*.72,true)
  }
  if(!bridge)arch(index?13:10)
+ for(const side of [-1,1]){
+  const at=len-16,dx=side*8.6
+  for(let h=0;h<4;h++){
+   const w=5.4-h*.69
+   put('cliff',dx,h*1.18-.45,at,w,1.24,w,stone,.18)
+   put('pillar',dx,h*1.18+.17,at,w+.31,.21,w+.31,grass,.18)
+  }
+  put('spire',dx,3.8,at,1.08,1.12,1.08,0xffffff,.31)
+ }
  yield
  for(let j=0;j<len/3.9;j++){
   const d=j*3.9-6
@@ -289,6 +314,15 @@ function* build(path){
    if(!far&&j%6===0){
     box(dx-s*2.9,h-8,d,.31,16,2.6,water)
     for(let a=0;a<5;a++)box(dx-s*3.07,h-8,d-1+random()*2,.13,16,.088,zone===2?0xffc335:0xc1ffff)
+   }
+   if(!far&&j%4===2){
+    // Split hanging vines, icicles and glowing mineral seams along cliff lips.
+    for(let k=0;k<8;k++){
+     const drop=.46+random()*2.85
+     const offset=k*.36-1.27
+     put(zone===1?'point':'pillar',dx-s*(3.04-offset*offset*.19),h-drop/2,d+offset,
+      .09+random()*.13,drop,.11,[0x598431,0xcffaff,0xff7028][zone],0,PI,zone===2)
+    }
    }
    if(!far&&zone===0){
     put('fern',s*3.59,-.07,d,1.18,1.22,1.37,0xffffff,j)
@@ -335,14 +369,14 @@ function prepare(budget){
 function reset(){
  for(const path of [road,...branches,...retired])if(path)remove(path.group)
  retired=[];stage=zone=distance=total=chosen=x=lane=z=jump=height=slide=incoming=stride=duck=0
- finger=null;grace=landing=lean=0;pace=1;approach=previousApproach=radius
+ fall=null;finger=null;grace=landing=lean=0;pace=1;approach=previousApproach=radius
  speed=14;road=segment(0,0,0,0)
  while(!road.builder.next().done){}
  plan();prepare(1000)
 }
 const horizon=$('#horizon')
 const baseColor=new T.Color(),highColor=new T.Color()
-scene.fog=new T.FogExp2(0xffedb7,.029)
+scene.fog=new T.FogExp2(0xffedb7,.014)
 function atmosphere(){
  const a=palettes[(zone+2)%3],b=palettes[zone],f=stage&&stage%3===0?smooth(clamp(z/27)):1
  const c=scene.fog.color.set(a[1]).lerp(baseColor.set(b[1]),f)
@@ -375,9 +409,10 @@ function follow(){
  const px=ox+sin(yaw)*forward+cos(yaw)*right,pz=oz-cos(yaw)*forward+sin(yaw)*right
  pose(px,pz,heading,tilt)
  const launch=smooth(clamp(distance/9))
- const range=3.95+launch*((camera.aspect<.61?4.78:4.32)-3.95)
- camera.position.set(px-sin(view)*range-x*.27*cos(yaw),2.09+.44*launch+height*.16+.018*sin(stride*2),pz+cos(view)*range-x*.27*sin(yaw))
- camera.rotation.order='YXZ';camera.rotation.set(-.101-.052*launch,-view,tilt*.059)
+ const range=3.95+launch*((camera.aspect<.61?5.14:4.7)-3.95)
+ camera.position.set(px-sin(view)*range-x*.27*cos(yaw),2.26+.81*launch+height*.14+.009*sin(stride*2),pz+cos(view)*range-x*.27*sin(yaw))
+ camera.rotation.order='YXZ';camera.rotation.set(-.118-.075*launch,-view,tilt*.059)
+ if(fall)fallPose(yaw)
  horizon.style.backgroundPositionX=(camera.aspect*50-200-view*200/PI)+"dvh"
 }
 function draw(){
@@ -411,10 +446,59 @@ function menu(title,tag,button){
  $('#record').textContent=(mode==='over'?total+' coins   ·   ':'')+'Best '+best+' m'
  play.textContent=button
 }
-function lose(reason){
- finger=null;mode='over';fx('crash');best=max(best,floor(distance))
+function advanceFall(dt){
+ fall.t+=dt
+ if(fall.t<1.36)return
+ mode='over'
+ menu(floor(distance)+' m',fall.reason,'Run again')
+}
+// Rebuild the pose from the final stride each frame so a slow frame can't amplify the fall.
+function fallPose(yaw){
+ const {kind,t}=fall,gap=kind==='gap',bend=kind==='turn'
+ const lead=bend ? .18 : 0,u=max(0,t-lead),hit=smooth(clamp(u/.22))
+ const down=clamp(u/.57),settle=smooth(clamp((u-.53)/.38))
+ const ease=smooth(clamp(t/1.12)),flinch=sin(PI*clamp(u/.22))
+ const bounce=sin(PI*clamp((u-.57)/.24))*(1-settle)
+ const travel=gap?min(2.15,t*4.6):bend?1.94*(1-(1-clamp(t/lead))**2):0
+ const offset=travel-(gap?0:(kind==='jump'?1.14:.87)*smooth(down))
+ hero.position.x+=sin(yaw)*offset;hero.position.z-=cos(yaw)*offset
+ const mix=(a,b,f=hit)=>a+(b-a)*f
+ const side=x<0?-1:1
+ if(gap){
+  hero.position.y-=10*t*t
+  hips.rotation.x=mix(0,-.46)
+  shadow.visible=false
+ }else{
+  hero.position.y*=1-hit
+  hips.position.y=mix(hips.position.y,.91+.105*flinch-.744*down*down+.095*bounce)
+  hips.rotation.set(1.53*smooth(down)+.13*flinch-.09*bounce,side*.21*hit,side*.13*hit)
+  shadow.position.copy(hero.position);shadow.position.y=.053
+  shadow.scale.set(1.02,1.54+down*.98,1);shadow.material.opacity=.51
+ }
+ torso.rotation.set(mix(torso.rotation.x,gap?-.19:.17*flinch-.11+.145*settle),mix(torso.rotation.y,.06*side),mix(torso.rotation.z,0))
+ head.rotation.set(mix(head.rotation.x,-.27+.32*settle),mix(head.rotation.y,.42*side),0)
+ scarf.rotation.x=mix(scarf.rotation.x,gap?-2.58:-.42)
+ for(let i=0;i<2;i++){
+  const s=i?1:-1,[hip,knee,foot]=legs[i],[arm,elbow]=arms[i]
+  const scramble=s*sin(15*u)*(1-settle)
+  hip.rotation.x=mix(hip.rotation.x,gap ? .46+scramble*.72 : 1.18-.89*settle+s*.17+.23*scramble)
+  hip.rotation.z=mix(hip.rotation.z,s*.22)
+  knee.rotation.x=mix(knee.rotation.x,gap?-1.03:-1.44+1.05*settle-s*.28)
+  foot.rotation.x=mix(foot.rotation.x,-.32)
+  arm.rotation.set(mix(arm.rotation.x,gap?2.31+.65*scramble:1.32-1.22*settle),0,mix(arm.rotation.z,s*(.96+.32*scramble-.21*settle)))
+  elbow.rotation.x=mix(elbow.rotation.x,.83-.67*settle)
+ }
+ camera.position.y+=ease*.72
+ camera.rotation.x-=ease*(gap ? .52 : bend ? .115 : .412)+.025*flinch
+ camera.rotation.z+=side*(.043*flinch+.018*ease)
+}
+function lose(reason,kind='turn'){
+ fall={kind,reason,t:0}
+ $('#pause').hidden=true;$('#cue').textContent=''
+
+ finger=null;mode='fall';fx('crash');best=max(best,floor(distance))
  try{localStorage.sunstrideBest=best}catch{}
- menu(floor(distance)+' m',reason,'Run again')
+
 }
 // Reserve the end of the road for turns only after the last hazard.
 const turnWindow=()=>min(road.len-(road.hazards.at(-1)?.z??0)-1.25,speed*1.75)
@@ -450,7 +534,7 @@ function advance(dt){
  z+=step;distance+=step
  const remain=road.len-z
  const old=stride
- stride+=step/speed*(13.2+(speed-14)*.38)
+ stride+=step/speed*(12.35+(speed-14)*.36)
  if(floor(stride/PI)>floor(old/PI)&&!jump&&!slide)fx(road.bridge?'wood':'step')
  lean+=((lane*1.47-x)*.16-lean)*(1-Math.exp(-dt*12))
  landing=max(0,landing-dt*5.5)
@@ -464,10 +548,10 @@ function advance(dt){
   const d=h.z-z
   if(d>1&&d<speed*(h.type==='wall'?.98:.69)&&stage<3)cue=h.type==='wall'?(h.safe===-1?'← Left':h.safe===1?'Right →':'Center'):h.type==='slide'?'↓ Slide':'↑ Jump'
   if(abs(d)<(h.type==='gap'?1.89:.51)){
-   if(h.type==='wall'&&abs(x-h.safe*1.47)>.78)return lose('Dodge the guardians')
-   if(h.type==='slide'&&!slide)return lose('Slide under the gate')
-   if(h.type==='gap'&&height<.06)return lose('Jump across the gap')
-   if(h.type==='jump'&&height<.77)return lose('Jump over the barrier')
+   if(h.type==='wall'&&abs(x-h.safe*1.47)>.78)return lose('Dodge the guardians','wall')
+   if(h.type==='slide'&&!slide)return lose('Slide under the gate','gate')
+   if(h.type==='gap'&&height<.06)return lose('Jump across the gap','gap')
+   if(h.type==='jump'&&height<.77)return lose('Jump over the barrier','jump')
   }
  }
  for(const c of road.coins)if(!c.used&&abs(c.z-z)<.73&&abs(x-c.x)<.86&&abs(height+1-c.y)<1.24){
@@ -490,7 +574,7 @@ function advance(dt){
  if($('#coins').textContent!=='◆ '+total)$('#coins').textContent='◆ '+total
 }
 function start(){
- if(play.disabled||mode==='run')return
+ if(play.disabled||mode==='run'||mode==='fall')return
  if(mode==='over')reset()
  mode='run';wake();previous=performance.now()
  $('main').hidden=true;$('#pause').hidden=$('#stats').hidden=false;$('#zone').textContent=names[zone]
@@ -532,8 +616,9 @@ function resize(){
 }
 function frame(now){
  let dt=min(.085,max(0,(now-previous)*.001));previous=now
- if(mode==='run'||mode==='title'){
+ if(mode==='run'||mode==='title'||mode==='fall'){
   time+=dt
+  if(mode==='fall')advanceFall(dt)
   if(mode==='run'){
    score(zone);prepare(z>32?12:4)
    while(dt>0&&mode==='run'){const step=min(dt,1/90);advance(step);dt-=step}
@@ -543,11 +628,11 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 try{
- const [data,maps]=await Promise.all([fetch('relic.bin?v=3'),fetch('surfaces.bin?v=1')])
+ const [data,maps]=await Promise.all([fetch('relic.bin?v=4'),fetch('surfaces.bin?v=1')])
  if(!data.ok)throw Error('Missing scenery')
  unpack(await data.arrayBuffer())
  const context=canvas.getContext('webgl2',{alpha:true,antialias:true})
- renderer=context?new T.WebGLRenderer({canvas,context,alpha:true,antialias:true}):(await import('./software.js?v=3')).software(canvas)
+ renderer=context?new T.WebGLRenderer({canvas,context,alpha:true,antialias:true}):(await import('./software.js?v=4')).software(canvas)
  sky=document.body;explorer();materials(await maps.arrayBuffer());if(context)daylight();reset();resize();addEventListener('resize',resize)
  menu('SUNSTRIDE','◆  Lost kingdoms  ◆','Start run');play.disabled=false
  requestAnimationFrame(frame)

@@ -3,7 +3,7 @@ import * as T from '../vesper/three.module.js'
 export function software(canvas){
  const ctx=canvas.getContext('2d'),world=new T.Matrix4(),view=new T.Matrix4(),local=new T.Matrix4()
  const {min,max,ceil,sqrt}=Math
- let w,h,image,pixels,depth,focal,fogR,fogG,fogB
+ let w,h,image,pixels,depth,focal,fogFactor,fogR,fogG,fogB
  let texture,shade,uv
  const pts=new Float32Array(16000),tint=new T.Color(),white=new T.Color()
  function setSize(width,height){
@@ -24,7 +24,7 @@ export function software(canvas){
   const sun=flat?1:.77+.52*max(0,(-.5*nx-.73*ny+.48*nz)/sqrt(nx*nx+ny*ny+nz*nz))
   let r=color.r,g=color.g,bl=color.b
   if(light){const ix=i/3*3;r*=light[ix];g*=light[ix+1];bl*=light[ix+2]}
-  const f=1-Math.exp(-.007569/((3*z+dz1+dz2)**2)),l=255*sun*(1-f)
+  const f=1-Math.exp(-fogFactor/((3*z+dz1+dz2)**2)),l=255*sun*(1-f)
   const rgb=0xff000000|min(255,l*sqrt(r)+fogR*f)|min(255,l*sqrt(g)+fogG*f)<<8|min(255,l*sqrt(bl)+fogB*f)<<16
   let ux,uy,vx,vy,u0,v0
   if(texture||shade){
@@ -92,7 +92,7 @@ export function software(canvas){
  function render(scene,cam){
   camera=cam;camera.updateMatrixWorld();scene.updateMatrixWorld()
   focal=camera.projectionMatrix.elements[5]*h*.5
-  const c=scene.fog.color.getHex();fogR=c>>16;fogG=c>>8&255;fogB=c&255
+  fogFactor=9*scene.fog.density**2;const c=scene.fog.color.getHex();fogR=c>>16;fogG=c>>8&255;fogB=c&255
   pixels.fill(0);depth.fill(0);let shadow
   scene.traverseVisible(o=>{if(o.isMesh&&o.material.transparent)shadow=o;else mesh(o)})
   if(shadow)mesh(shadow)

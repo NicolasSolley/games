@@ -297,8 +297,8 @@ function spawn(){
  if(formation===3){x=margin+(w-2*margin)*(i%2?.82:.18);y=view+h*(.19+.13*Math.floor(i/2))}
  }
  if(hypot(x-p.x,y-p.y)<110)y=clamp(p.y+(p.y<view+h*.53?1:-1)*h*.38,topY+44,lowY-43)
- const hp=boss?(level===5?315:640)+tier*(level===5?55:98):
- Math.round([17,32,19,22,0,34,19,34,27][kind]+level*2+chapter*3)
+ const hp=boss?[315,640,1060,1580][level/5-1]+tier*(level*8+16):
+ Math.round([17,32,19,22,0,34,19,34,27][kind]+level*2+chapter*3+max(0,level-10)*4)
  const e={x,y,hp,max:hp,kind,r:boss?37:[1,5,7,8].includes(kind)?18:15,speed:boss?39:kind===5?0:[65,46,64,49,0,0,78,43,57][kind]+level*2+chapter*2,phase:i*1.7,cd:1.05+i*.22,hit:0,slow:0,born:.56+i*.048}
  move(e,0,0);foes.push(e)
  }
@@ -380,7 +380,7 @@ function enemy(e,dt){
  if(boss){
  e.pattern=(e.pattern||0)+1
  const count=7+Math.floor(level/2)+chapter
- if((chapter%3===2||level===10&&chapter===3)&&e.pattern%3===0){
+ if((chapter%3===2||level===chapterLength&&chapter===3)&&e.pattern%3===0){
  for(let j=0;j<10;j++){shot(e,tau*j/10,112,true);shot(e,tau*(j+.5)/10,177,true)}
  }else if(chapter%3===1&&e.pattern%3===0){
  for(let j=0;j<8;j++)shot({x:margin+(j+.5)*(w-2*margin)/8,y:topY},Math.PI/2,144,true)
@@ -419,7 +419,7 @@ function step(dt){
  view+=(clamp(p.y-h*anchor,0,span)-view)*min(1,dt*8)
  if(walking){
  walking+=dt;p.x+=(w/2-p.x)*dt*10;p.y+=(topY-32-p.y)*dt*7
- if(walking>.5){loot.forEach(collect);loot=[];if(level===10)finish(true);else upgrade()}
+ if(walking>.5){loot.forEach(collect);loot=[];if(level===chapterLength)finish(true);else upgrade()}
  return
  }
  p.recoil=max(0,(p.recoil||0)-dt)
@@ -495,7 +495,7 @@ function step(dt){
  pending=.86;play('warning',.42,1.28)
  }else{
  profile.best=max(level,profile.best)
- if(level<10)profile.progress[chapter]=max(profile.progress[chapter],level)
+ if(level<chapterLength)profile.progress[chapter]=max(profile.progress[chapter],level)
  save()
  shake=5;flash=.23;chime();play('break',.4,.69)
  for(let j=0;j<26;j++)particles(w/2+cos(j)*48,topY-15,world()[4],2)
@@ -518,7 +518,7 @@ function upgrade(){
  state='choice';pointer=null
  heal(bossMap()?3:selected===2?2:1)
  const pool=skills.filter(s=>(level>=3||!['Twin shot','Star fan','Chain light'].includes(s[0]))&&(p.perks[s[0]]||0)<s[4]),opts=[]
- while(opts.length<3){
+ while(opts.length<3&&pool.length){
  const forced=opts.length===0?(level===1?'Quick draw':level===3?'Twin shot':''):''
  const idx=pool.findIndex(a=>a[0]===forced)
  const s=pool.splice(idx>=0?idx:Math.floor(Math.random()*pool.length),1)[0]
@@ -529,7 +529,7 @@ function upgrade(){
 function pause(){
  if(state!=='battle')return
  state='pause';pointer=null;keys.clear();save()
- panel('Take a breath','Drag to dodge. Stop to shoot. Fill the ring by moving for a double-damage arrow. Retries keep your map and clear all blessings.',[['Resume',()=>state='battle','gold'],[profile.sound?'Mute sound':'Enable sound',()=>{$('mute').click();state='battle';pause()}],['Restart map',()=>start(chapter)],['End run',()=>finish(false)]],address()+'  ·  '+mapName())
+ panel('Take a breath','Drag to dodge. Stop to shoot. Fill the ring by moving for a double-damage arrow. Death ends the run. Retry from level 1 without blessings.',[['Resume',()=>state='battle','gold'],[profile.sound?'Mute sound':'Enable sound',()=>{$('mute').click();state='battle';pause()}],['Restart chapter',()=>start(chapter,true)],['End run',()=>finish(false)]],address()+'  ·  '+mapName())
 }
 function sprite(id,x,y,size,flip=1,tilt=0,squash=1){
  g.save();g.translate(x,y);g.rotate(tilt);g.scale(flip/squash,squash);g.drawImage(art[id],-size/2,-size/2,size,size);g.restore()
