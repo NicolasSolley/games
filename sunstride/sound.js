@@ -54,7 +54,7 @@ export function score(z){
    if(z===1)note(505,.04,2,t,'sine',530,.9)
    if(z===2){hiss(135,.47,1.7,t);note(62,.19,1.45,t,'sine',27)}
   }
-  next+=.129;beat++
+  next+=.113;beat++
  }
 }
 export function fx(kind,i=0){
@@ -64,6 +64,8 @@ export function fx(kind,i=0){
  if(kind==='step'){hiss(650,.16,.1);note(115,.082,.085,t,'sine',48)}
  if(kind==='jump'){hiss(1450,.18,.44);note(180,.077,.3,t,'sine',490)}
  if(kind==='slide')hiss(480,.41,.64)
+ if(kind==='wood'){hiss(870,.11,.09);note(177,.085,.13,t,'triangle',96)}
+ if(kind==='turn')hiss(860,.23,.52)
  if(kind==='turn')for(let j=0;j<3;j++)note(330*1.26**j,.12,.6,t+j*.075,'triangle')
  if(kind==='crash'){hiss(310,.72,1);note(155,.38,1.22,t,'triangle',30)}
 }

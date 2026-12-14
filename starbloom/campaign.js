@@ -47,7 +47,7 @@ function routePanel(i){
  panel(c.name,c.maps.map((name,n)=>'<span class="stop '+(n<profile.progress[i]?'done':'')+'">'+(n<profile.progress[i]?'✓ ':n+1+'  ')+name+([4,9].includes(n)?'  ♛':'')+'</span>').join(''),actions,'CHAPTER '+(i+1))
 }
 function checkpoint(){
- profile.saves[chapter]={level,hero:JSON.parse(JSON.stringify(p))}
+ profile.saves[chapter]={level}
  profile.active=chapter
  save()
 }
@@ -56,13 +56,9 @@ function start(i=profile.active,restart=false){
  if(!profile.owned.includes(selected))selected=profile.hero
  chapter=i
  const cp=!restart&&profile.saves[i]
- profile.hero=selected;kills=run=combo=0
+ profile.hero=selected;kills=run=combo=0;lastKill=-10;unlock()
  level=cp?cp.level:1
  p={x:0,y:0,r:13,hp:10,max:10,damage:22,speed:215,count:1,rate:.86,charge:0,crit:.06,rays:0,guard:0,pierce:0,chain:0,turn:1,cast:0,perks:{},pulse:0,angle:-Math.PI/2}
- if(cp){
-  Object.assign(p,JSON.parse(JSON.stringify(cp.hero)))
-  p.hp=p.max
- }
  $('menu').hidden=true;$('layer').hidden=true;document.querySelector('header').hidden=true;enter()
 }
 function finish(win){
@@ -76,7 +72,7 @@ function finish(win){
  }
  save()
  const choices=win&&more?[['Next chapter',()=>start(next),'gold']]:[[win?'Replay':'Retry map',()=>start(chapter),'gold']]
- panel(win?(more?'Chapter complete':'Nightfall cleared'):'Run over',kills+' defeated  ·  ✦ '+run+' stars earned'+(win?' including a 50-star bonus.':' · Retry with full health.'),choices.concat([['Keepers & chapters',menu]]),address()+'  ·  '+mapName())
+ panel(win?(more?'Chapter complete':'Nightfall cleared'):'Run over',kills+' defeated  ·  ✦ '+run+' stars earned'+(win?' including a 50-star bonus.':' · Retry with full health and no blessings.'),choices.concat([['Keepers & chapters',menu]]),address()+'  ·  '+mapName())
 }
 
 // Inlaid paths and landmarks are drawn once per map into the terrain buffer.

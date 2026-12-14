@@ -4,7 +4,7 @@ export function software(canvas){
  const ctx=canvas.getContext('2d'),world=new T.Matrix4(),view=new T.Matrix4(),local=new T.Matrix4()
  const {min,max,ceil,sqrt}=Math
  let w,h,image,pixels,depth,focal,fogR,fogG,fogB
- const pts=new Float32Array(8000),tint=new T.Color(),white=new T.Color()
+ const pts=new Float32Array(16000),tint=new T.Color(),white=new T.Color()
  function setSize(width,height){
   const k=min(1,sqrt(205000/(width*height)))
   w=canvas.width=Math.round(width*k);h=canvas.height=Math.round(height*k)
@@ -23,7 +23,7 @@ export function software(canvas){
   const sun=flat?1:.77+.52*max(0,(-.5*nx-.73*ny+.48*nz)/sqrt(nx*nx+ny*ny+nz*nz))
   let r=color.r,g=color.g,bl=color.b
   if(light){const ix=i/3*3;r*=light[ix];g*=light[ix+1];bl*=light[ix+2]}
-  const f=1-Math.exp(-.00476/((3*z+dz1+dz2)**2)),l=255*sun*(1-f)
+  const f=1-Math.exp(-.007569/((3*z+dz1+dz2)**2)),l=255*sun*(1-f)
   const rgb=0xff000000|min(255,l*sqrt(r)+fogR*f)|min(255,l*sqrt(g)+fogG*f)<<8|min(255,l*sqrt(bl)+fogB*f)<<16
   const p=pts[j],q=pts[j+1],m=pts[k],n=pts[k+1]
   for(let line=first;line<=last;line++){

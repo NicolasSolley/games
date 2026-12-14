@@ -1,42 +1,51 @@
 'use strict'
-// Short layered samples, synthesized once at the device sample rate.
-let audio,mix,bank={}
+// One decoded effects atlas and one gapless score. No third-party audio calls at runtime.
+let audio,mix,music,master,track,bank,requested=false
+const sounds=['release','impact','break','gem','air','seed','clear','hurt','warning','ui']
+const lastSound={}
+async function loadTrack(url){
+ const response=await fetch(url)
+ if(!response.ok)throw Error(url)
+ return audio.decodeAudioData(await response.arrayBuffer())
+}
 function unlock(){
  try{
- if(!audio){
-  audio=new AudioContext()
-  mix=audio.createDynamicsCompressor()
-  mix.threshold.value=-16;mix.ratio.value=5;mix.connect(audio.destination)
-  for(const [name,length] of Object.entries({release:.48,impact:.31,break:.49,gem:.52,air:.27})){
-   const sample=audio.createBuffer(1,Math.ceil(length*audio.sampleRate),audio.sampleRate)
-   const data=sample.getChannelData(0)
-   let low=0,soft=0
-   for(let i=0;i<data.length;i++){
-    const x=i/audio.sampleRate,n=Math.random()*2-1
-    low+=(n-low)*.31;soft+=(low-soft)*.045
-    const tone=(f,k)=>sin(tau*x*f)*Math.exp(-x*k)
-    const crack=(low-soft)*Math.exp(-x*80)
-    let value=0
-    if(name==='release'){
-     const wind=Math.exp(-(((x-.066)/.043)**2))
-     value=crack*.52+.23*tone(194,26)+.14*tone(393,29)+.065*tone(782,35)+.14*(low-soft)*wind+.064*tone(293,13)
-    }else if(name==='impact')value=crack*.7+.48*tone(106,27)+.23*tone(219,42)+soft*Math.exp(-x*18)
-    else if(name==='break')value=.5*sin(380*x+11*(1-Math.exp(-52*x)))*Math.exp(-x*13)+.52*low*Math.exp(-x*20)+.1*tone(510,16)
-    else if(name==='gem')value=.3*tone(587,10)+.13*tone(1176,12)+.042*tone(2632,19)
-    else value=(low-soft)*Math.sin(Math.PI*x/length)**3*.4
-    data[i]=value*Math.min(1,x*1400,(data.length-i)/120)
-   }
-   bank[name]=sample
+  if(!audio){
+   audio=new (window.AudioContext||window.webkitAudioContext)()
+   master=audio.createGain();master.gain.value=profile.sound?1:0;master.connect(audio.destination)
+   mix=audio.createDynamicsCompressor();mix.threshold.value=-14;mix.ratio.value=4;mix.connect(master)
+   music=audio.createGain();music.gain.value=0;music.connect(master)
   }
- }
- if(audio.state==='suspended')audio.resume()
+  if(audio.state!=='running')audio.resume()
+  if(!requested){
+   requested=true
+   if(!bank)loadTrack('grove-fx.mp3').then(b=>bank=b).catch(()=>requested=false)
+   if(!track)loadTrack('grove.mp3').then(b=>{
+    if(track)return
+    track=audio.createBufferSource();track.buffer=b;track.loop=true;track.loopEnd=Math.min(b.duration,60)
+    track.connect(music);track.start();syncMusic()
+   }).catch(()=>requested=false)
+  }
  }catch{}
 }
+let lastMix=''
+function syncMusic(){
+ if(!audio)return
+ const mode=state==='battle'?(bossMap()&&wave===waves?'boss':'battle'):state
+ const key=mode+profile.sound+document.hidden
+ if(key===lastMix)return
+ lastMix=key
+ master.gain.setTargetAtTime(profile.sound&&!document.hidden?1:0,audio.currentTime,.021)
+ music.gain.setTargetAtTime(({menu:.4,battle:.56,boss:.74,choice:.28,end:.21,pause:0})[mode]||0,audio.currentTime,.16)
+}
 function play(name,volume=1,pitch=1,delay=0){
- if(!profile.sound||!bank[name])return
- const src=audio.createBufferSource(),gain=audio.createGain()
- src.buffer=bank[name];src.playbackRate.value=pitch;gain.gain.value=volume
- src.connect(gain).connect(mix);src.start(audio.currentTime+delay)
+ if(!profile.sound||!bank||document.hidden)return
+ const slot=sounds.indexOf(name),at=audio.currentTime+delay
+ if(slot<0||at-lastSound[name]<.029&&!delay)return
+ lastSound[name]=at
+ const source=audio.createBufferSource(),gain=audio.createGain()
+ source.buffer=bank;source.playbackRate.value=pitch;gain.gain.value=volume*.68
+ source.connect(gain).connect(mix);source.start(at,slot*2,1.94)
 }
 function arrow(x,y,a,length,fire=false){
  g.save();g.translate(x,y);g.rotate(a)
@@ -89,6 +98,6 @@ function aim(dt){
   const angle=a+(j-(p.count-1)/2)*spread
   const offset=8*(j-(p.count-1)/2)
   const start={x:p.x+cos(angle)*16-sin(a)*offset,y:p.y+sin(angle)*16+cos(a)*offset}
-  shot(start,angle,730,false,(p.damage+profile.power*1.6)*(charged?2:1),selected===1&&p.cast%4===0)
+  shot(start,angle,730,false,p.damage*(charged?2:1),selected===1&&p.cast%4===0)
  }
 }
