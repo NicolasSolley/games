@@ -3,7 +3,8 @@ function makeStage(canvas, update, paint) {
   const c=canvas.getContext('2d'), tau=2*Math.PI;
   let height, last, accumulator=0, clock=0;
   function resize() {
-    const r=canvas.getBoundingClientRect(), dpr=Math.min(devicePixelRatio||1,2.5);
+    const r=canvas.getBoundingClientRect(), dpr=Math.min(devicePixelRatio||1,Number(canvas.dataset.maxDpr)||2.5);
+    if(!r.width||!r.height)return;
     height=400*r.height/r.width;
     canvas.width=Math.round(r.width*dpr);
     canvas.height=Math.round(r.height*dpr);

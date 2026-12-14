@@ -54,9 +54,23 @@
     Arcade.play('loss');
     Arcade.announce('Score · '+S.score,reason==='ceiling'?'Release earlier':reason==='floor'?'Hold a little sooner':'Aim between the gold edges',2500);
   }
+  const trailColors=Array.from({length:65},(_,i)=>'rgba(255,255,255,'+(.42*i/64)+')');
+  let pendingSave=false;
+  function saveBest(){
+    pendingSave=false;
+    try {localStorage.setItem('sky-tunnel-best',best)}catch{}
+  }
+  addEventListener('pagehide',saveBest);
   function award(points){
     S.score+=points;S.pulse=1;
-    if(S.score>best){best=S.score;try{localStorage.setItem('sky-tunnel-best',best);}catch{}}
+    if(S.score>best){
+      best=S.score;
+      if(!pendingSave){
+        pendingSave=true;
+        if(window.requestIdleCallback)window.requestIdleCallback(saveBest,{timeout:900});
+        else setTimeout(saveBest,100);
+      }
+    }
   }
   function step(dt){
     for(let i=shards.length-1;i>=0;i--){
@@ -94,10 +108,47 @@
       }
     }
   }
+  // Anchor each cached strip to world coordinates so contour samples stay
+  // aligned when advancing into the next 224 units of terrain.
+  const hills=[],walls=[];
+  const skyColors=[['#79b4bd','#529aaa','#397b96'],['#50458b','#41366f','#302858']];
+  const wallColors=[['#fff1bd','#66c39d','#297585','#114657'],['#ffbe97','#a26091','#513568','#211d48']];
+  function strip(cache,index,offset,height,getY,depth){
+    let tile=cache[index];
+    if(!tile||offset<tile.start||offset>tile.start+224||tile.height!==height){
+      const start=Math.floor(offset/4)*4;
+      const path=new Path2D();
+      path.moveTo(-4,depth);
+      for(let x=-4;x<=636;x+=4)path.lineTo(x,getY(start+x));
+      path.lineTo(636,depth);path.closePath();
+      cache[index]=tile={start,path,height};
+    }
+    c.save();c.translate(tile.start-offset,0);c.fill(tile.path);c.restore();
+  }
+  const mountain=[0,1,2].map(layer=>x=>{
+    const z=x*.017+layer*2;
+    return 52+layer*32+Math.sin(z)*21+Math.sin(z*2.3)*10;
+  });
+  const profiles=[-1,1].map(side=>[0,6,19,48].map((inset,layer)=>x=>
+    center(x)*side+half(x)+inset+(layer>1?8*Math.sin(x*.038+layer):0)));
+  const flecks=new Path2D();
+  for(let i=0;i<36;i++){
+    const x=i*157%436-18,y=255+(i*97)%230;
+    for(const a of [x,x+436]){
+      flecks.moveTo(a,y-7);flecks.lineTo(a+3,y);flecks.lineTo(a,y+7);flecks.lineTo(a-3,y);flecks.closePath();
+    }
+  }
+  let theme,sky,sun;
   function background(h,t){
-    c.fillStyle=night?gradient(0,-190,0,190,'#1a235c','#5854a0','#ffa18f'):gradient(0,-185,0,175,'#289ed1','#8ed9ee','#ffedb5');
-    c.fillRect(0,-h,400,h*2);
-    halo(291,-55,100,night?'#b4bfff88':'#fff095ba');
+    if(theme!==night){
+      theme=night;
+      sky=night?gradient(0,-190,0,190,'#1a235c','#5854a0','#ffa18f'):gradient(0,-185,0,175,'#289ed1','#8ed9ee','#ffedb5');
+      sun=c.createRadialGradient(291,-55,0,291,-55,100);
+      sun.addColorStop(0,night?'#b4bfff88':'#fff095ba');sun.addColorStop(1,night?'#b4bfff00':'#fff09500');
+    }
+    // Only the 410-unit opening can expose sky. The walls cover the rest.
+    c.fillStyle=sky;c.fillRect(0,-205,400,410);
+    c.fillStyle=sun;c.fillRect(191,-155,200,200);
     disk(291,-55,26,night?'#e3ebff':'#fff4c3');
     if(night)disk(301,-62,22,'#53539a');
     for(let i=0;i<11;i++){
@@ -105,37 +156,23 @@
       c.fillStyle=night?'#e7e5ff19':'#fff9de77';
       c.beginPath();c.ellipse(x,y,32,6,0,0,tau);c.ellipse(x+4,y-4,14,10,0,0,tau);c.fill();
     }
+    const themeIndex=Number(night);
     for(let layer=0;layer<3;layer++){
-      c.fillStyle=(night?['#50458b','#41366f','#302858']:['#79b4bd','#529aaa','#397b96'])[layer];
-      const off=S.camX*(.11+.13*layer);
-      c.beginPath();c.moveTo(-5,220);
-      for(let x=-5;x<=410;x+=4){
-        let z=(x+off)*.017+layer*2;
-        c.lineTo(x,52+layer*32+Math.sin(z)*21+Math.sin(z*2.3)*10);
-      }
-      c.lineTo(410,220);c.fill();
+      c.fillStyle=skyColors[themeIndex][layer];
+      strip(hills,layer,S.camX*(.11+.13*layer),h,mountain[layer],220);
     }
-    for(const side of [-1,1]){
-      c.save();c.scale(1,side);
+    for(let side=0;side<2;side++){
+      c.save();c.scale(1,side?1:-1);
       for(let layer=0;layer<4;layer++){
-        c.beginPath();c.moveTo(-4,h);
-        for(let x=-4;x<410;x+=4){
-          const wx=x+S.camX;
-          c.lineTo(x,center(wx)*side+half(wx)+[0,6,19,48][layer]+(layer>1?8*Math.sin(wx*.038+layer):0));
-        }
-        c.lineTo(410,h);
-        c.fillStyle=(night?['#ffbe97','#a26091','#513568','#211d48']:['#fff1bd','#66c39d','#297585','#114657'])[layer];c.fill();
+        c.fillStyle=wallColors[themeIndex][layer];
+        strip(walls,side*4+layer,S.camX,h,profiles[side][layer],layer===3?h/2+1:270);
       }
-      for(let i=0;i<36;i++){
-        const x=((i*157-S.camX*.7)%436+436)%436-18,y=255+(i*97)%230;
-        shape('#ffffff14',x,y-7,x+3,y,x,y+7,x-3,y);
-      }
-      c.restore();
+      c.fillStyle='#ffffff14';c.translate(-((S.camX*.7)%436),0);c.fill(flecks);c.restore();
     }
   }
   function gate(g,t){
     const x=g.x-S.camX;
-    if(x>424)return;
+    if(x>424||x< -26)return;
     for(const sign of [-1,1]){
       c.save();c.translate(x,g.y+sign*g.size);c.scale(1,sign);
       const len=half(g.x)+(center(g.x)-g.y)*sign-g.size+32;
@@ -157,7 +194,7 @@
     if(!S.crash){
       for(let i=0;i<S.trail.length;i+=2){
         const f=i/S.trail.length;
-        disk(X-(S.trail.length-i)*S.speed/120,S.trail[i],f*8,'rgba(255,255,255,'+(.42*f)+')');
+        disk(X-(S.trail.length-i)*S.speed/120,S.trail[i],f*8,trailColors[Math.round(64*f)]);
       }
       const y=S.y+(S.atRest?Math.sin(t*3)*4:0);
       if(S.atRest){
