@@ -29,10 +29,10 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 canvas{background:linear-gradient(#02143299,transparent 24%,#050d3b30 65%,#06112777),url(reef.jpg) center/100% 100%;cursor:crosshair}
 @media(min-aspect-ratio:1/1){canvas{background-size:100% 100%,100% 100%}}
 #arcadeTip:empty{display:none}
-#multiplier{display:inline-block;margin-left:7px;padding:2px 7px;vertical-align:2px;border:1px solid #a0ffff99;border-radius:15px;background:#052950dd;color:#9efffa;font:900 15px/1.2 system-ui;font-variant-numeric:tabular-nums;box-shadow:0 0 12px #36eeee36}
-#multiplier.max{color:#fff59e;border-color:#ffe373;box-shadow:0 0 14px #ffcf5170}
-#multiplier[hidden]{display:none}
-@media(max-width:370px){#score{font-size:17px}#multiplier{font-size:13px;padding:2px 4px;margin-left:4px}#left{padding:4px 7px;gap:4px}}
+#multiplier-wrap{position:fixed;top:calc(55px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none;z-index:3}
+#multiplier{display:block;color:#9efffa;font:900 clamp(38px,11vw,58px)/1 system-ui;font-variant-numeric:tabular-nums;text-shadow:0 0 20px #25dcdc,0 3px 8px #002441}
+#multiplier.max{color:#fff59e;text-shadow:0 0 20px #ffcf51,0 3px 8px #002441}
+@media(max-width:370px){#score{font-size:17px}#left{padding:4px 7px;gap:4px}}
 #haze{
   position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0;
   background:radial-gradient(ellipse at center, rgba(255,30,60,.20) 0%, rgba(205,10,42,.36) 68%, rgba(150,0,28,.52) 100%);

@@ -29,11 +29,11 @@ function size(){
   p.tx=p.x;p.ty=p.y;fx=[];rings=[];
 }
 size();addEventListener('resize',size);
-const maxMultiplier=12;
+const maxMultiplier=12, minHold=.3;
 function multiplier(){return clamp(chain,1,maxMultiplier)}
 function showMultiplier(){
   const badge=$('#multiplier');
-  badge.hidden=owner===null;
+  badge.hidden=owner===null||chain<2;
   badge.textContent='×'+multiplier();
   badge.classList.toggle('max',chain>=maxMultiplier);
   if(!badge.hidden && chain>1 && !reduced){
@@ -127,7 +127,7 @@ function begin(id,x,y){
 function end(blast=false){
   if(owner===null)return;
   owner=null;hum(false);
-  if(blast && hold>.045){
+  if(blast && hold>=minHold){
     const r=radius();let saves=0;
     for(const o of orbs){
       let x=o.x-p.x,y=o.y-p.y,d=hypot(x,y);
@@ -248,7 +248,7 @@ function update(dt){
   const R=radius();
   for(const o of orbs){
     const dx=p.x-o.x,dy=p.y-o.y,d=Math.max(.1,hypot(dx,dy)),dist=d/unit;
-    const pull=active&&d<R;
+    const pull=active&&hold>=minHold&&d<R;
     o.scatter=Math.max(0,o.scatter-dt);
     if(pull){
       const force=(o.red?520:870)*(1.85-d/R);
@@ -305,7 +305,6 @@ function draw(){
   Maps.draw(c,mapId,W,H,t);
   if(mode==='title'||mode==='over'){
     const x=W/2,y=H*.485,r=Math.min(W*.245,H*.126);
-    Reef.current(c,x,y,r,t,false);
     for(let i=0;i<7;i++){
       const a=2*PI*i/7+t*.34,k=[5,0,1,4,5,3,2][i];
       Reef.orb(c,{x:x+r*1.26*cos(a),y:y+r*1.08*sin(a),k,red:k===5,seed:i},r*(k===5?.242:.184),t);
@@ -321,11 +320,12 @@ function draw(){
     }
     c.restore();
   }
-  if(mapId===1){
-    Maps.halo(c,p.x,p.y,active?radius():36*unit,t);
-    if(active)Classic.vacUpdate(Math.min(1,hold/2),1+sin(time*3)*.06);
-  }else if(active)Reef.current(c,p.x,p.y,radius()*Math.min(1,.55+hold*5),t,alert);
-  else Reef.circle(c,p.x,p.y,14*unit,'#65fbff32','#baffff95',2);
+  if(active){
+    if(mapId===1){
+      Maps.halo(c,p.x,p.y,radius(),t);
+      Classic.vacUpdate(Math.min(1,hold/2),1+sin(time*3)*.06);
+    }else Reef.current(c,p.x,p.y,radius()*Math.min(1,.55+hold*5),t,alert);
+  }
   for(const o of orbs){
     if(o.scatter&&!reduced){
       for(let i=1;i<=4;i++)Reef.circle(c,o.x-o.vx*.014*i*unit,o.y-o.vy*.014*i*unit,(10-i*2)*unit,'#ffffff59');
@@ -340,13 +340,6 @@ function draw(){
     Reef.circle(c,f.x,f.y,4*unit*f.life,f.color);
   }
   c.globalAlpha=1;
-  if(active&&chain>1){
-    c.save();c.font='900 '+Math.round(18*unit)+'px system-ui';c.textAlign='center';
-    const x=clamp(p.x,54*unit,W-54*unit),y=p.y<top+100*unit?p.y+85*unit:p.y-69*unit;
-    c.lineWidth=5;c.strokeStyle='#0c3a78';c.fillStyle='white';
-    const label='×'+multiplier();
-    c.strokeText(label,x,y);c.fillText(label,x,y);c.restore();
-  }
   rewards=rewards.filter(a=>time-a.t<.56);
   c.save();c.textAlign='center';c.lineWidth=3;c.strokeStyle='#092458';
   c.font='900 '+Math.round(16*unit)+'px system-ui';c.fillStyle='#fff5ae';

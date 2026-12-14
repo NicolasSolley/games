@@ -15,7 +15,7 @@
 <meta property="og:title" content="Orb Sucker">
 <meta property="og:description" content="Dive into the reef. Pull in pearls and blast away the red spikes.">
 <meta property="og:image" content="https://nicolassolley.github.io/games/orb-sucker/preview.jpg">
-<link rel="stylesheet" href="reef.css?v=4">
+<link rel="stylesheet" href="reef.css?v=orbhold">
 </head>
 <body>
 <canvas id="sea" aria-label="Orb Sucker. Hold and drag to collect pearls. Release to repel red spikes. Use arrows and Space on a keyboard."></canvas>
@@ -27,10 +27,11 @@
   </div>
 </div>
 <header hidden>
-  <div><small id="level"></small><strong id="score"></strong><span id="multiplier" hidden></span></div>
+  <div><small id="level"></small><strong id="score"></strong></div>
   <div id="left"><i></i><b></b></div>
   <div id="hearts"></div>
 </header>
+<div id="multiplier-wrap"><span id="multiplier" hidden></span></div>
 <div id="notice" role="status"></div>
 <section id="cover">
   <div id="logo"><h1>ORB<span>SUCKER</span></h1></div>
@@ -44,6 +45,6 @@
 <script src="reef.js?v=2"></script>
 <script src="maps.js?v=1"></script>
 <script src="classic.js?v=1"></script>
-<script src="game.js?v=5"></script>
+<script src="game.js?v=orbhold"></script>
 </body>
 </html>
