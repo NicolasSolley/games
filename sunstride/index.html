@@ -4,8 +4,10 @@
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 body{height:100dvh;margin:0;background:#12282d;color:#fff9dd;text-align:center;font:800 16px system-ui;overflow:hidden;text-shadow:0 2px 5px #100c12}
+#horizon{position:absolute;inset:0;pointer-events:none;background:url(horizon.webp) repeat-x 50% 0 / 400dvh 50dvh}
 canvas,main,#shade{position:absolute;inset:0;width:100%;height:100%}
 #shade{pointer-events:none;background:linear-gradient(#091e2e88,transparent 24%,transparent 70%,#03101786)}
+#zone,header{pointer-events:none}header a,header button{pointer-events:auto}
 header{position:absolute;top:max(14px,env(safe-area-inset-top));left:4%;right:4%;display:flex;justify-content:space-between;align-items:center;z-index:3;gap:8px}
 button,a{color:inherit;background:#10202bd9;border:1px solid #ffe5a56b;font:inherit;cursor:pointer;text-decoration:none;border-radius:50px;padding:0 14px;min-width:44px;line-height:42px}
 #mute{margin-left:auto}#stats{flex:1;font-size:21px;font-variant-numeric:tabular-nums}#coins{color:#ffdf58;margin-left:15px}
@@ -25,9 +27,9 @@ footer{bottom:max(5%,env(safe-area-inset-bottom));font-size:14px}
 #play{letter-spacing:.025em}
 @media(max-width:370px){header{gap:3px;left:2%;right:2%}button,a{padding:0 9px}#stats{font-size:17px}#coins{margin-left:8px}}
 </style></head><body>
-<canvas aria-label="Sunstride chase"></canvas><div id="shade"></div>
+<div id="horizon"></div><canvas aria-label="Sunstride chase"></canvas><div id="shade"></div>
 <header><a href="../" aria-label="Back to games">‹</a><div id="stats" hidden><span id="meters"></span><span id="coins"></span></div><button id="mute">♫ On</button><button id="pause" hidden aria-label="Pause">Ⅱ</button></header>
 <small id="zone"></small><div id="cue"></div>
 <main><section><small id="tag">◆ &nbsp; Lost kingdoms &nbsp; ◆</small><h1>SUNSTRIDE</h1><div id="record"></div></section>
 <footer><button id="play" disabled>Loading ruins…</button>Swipe or use arrow keys<br>↑ Jump &nbsp; ↓ Slide &nbsp; ↔ Dodge or turn</footer></main>
-<script type="module" src="game.js?v=2"></script></body></html>
+<script type="module" src="game.js?v=3"></script></body></html>

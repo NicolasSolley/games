@@ -114,17 +114,35 @@ for j in range(5):
 cone(0,gold,0,8.3,0,1.35,2,1.35)
 name='palm'
 for j in range(7):cone(.74,'72402b',.28*sin(j*.45),.315+j*.585,0,.52-j*.028,.65,.51-j*.027, .11*sin(j-.9))
-for i in range(11):
-    a=i*2.4
-    vs=[(0,0,4),(.86,-.47,4.42),(.86,.47,4.42),(1.3,0,4.73),(2,-.32,4.24),(2,.32,4.24),(2.8,0,3.33)]
-    mesh=bpy.data.meshes.new('leaf')
-    mesh.from_pydata([(x*cos(a)-y*sin(a),y*cos(a)+x*sin(a),z+(i%3)*x*.22) for x,y,z in vs],[],[(0,1,3),(0,3,2),(1,4,3),(3,5,2),(4,6,3),(3,6,5)])
-    obj=bpy.data.objects.new('leaf',mesh);bpy.context.collection.objects.link(obj)
-    parts[name].append((obj,['28743a','76b730','319544','a0cc41'][i%4]))
+def frond(a,z,length,reach,col,origin=0,leaflets=8):
+    pts=[];faces=[]
+    def node(r,y,d):
+        pts.append(((r+origin)*cos(a)-d*sin(a),(r+origin)*sin(a)+d*cos(a),y))
+        return len(pts)-1
+    def height(t):return z+reach*t+length*.29*sin(pi*t)
+    for j in range(leaflets):
+        t=j/leaflets;v=(j+1)/leaflets
+        w=length*(.022+.128*sin(pi*(.06+.92*t))**.6)
+        left=node(t*length,height(t),0);right=node(v*length,height(v),0)
+        for sign in [-1,1]:
+            tip=node((t+.17)*length,height(t+.12)-.74*w,w*sign)
+            end=node((t+.21)*length,height(t+.16)-.82*w,w*sign*.92)
+            faces.append((left,right,end,tip) if sign==1 else (tip,end,right,left))
+    mesh=bpy.data.meshes.new('frond')
+    mesh.from_pydata(pts,[],faces);mesh.update()
+    obj=bpy.data.objects.new('frond',mesh);bpy.context.collection.objects.link(obj)
+    parts.setdefault(name,[]).append((obj,col))
+for i in range(13):
+    frond(i*2.4,4,2.45+.45*cos(i),-.93+(i%5)*.59,['1c5131','548927','246537','759733'][i%4])
+for j in range(5):ball('623712',cos(j*2.4)*.23,3.79,sin(j*2.4)*.23,.32,.4,.32)
+name='fern'
+for i in range(9):
+    frond(i*2.4,0,.78+.28*sin(i),.15+.2*(i%4),['18492c','407b36','719342'][i%3],leaflets=5)
 name='pine'
 cone(.65,leather,0,1,0,.51,2,.51)
 for j in range(4):
-    w=3.7-j*.65
+    for i in range(8):frond(i*2.4+j,2.1+j,1.61-j*.31,-.83,'204153' if i%3 else 'c7eaf2',leaflets=4)
+    w=2.6-j*.55
     cone(0,'175568',0,j+2,0,w,2.87,w)
     cone(0,'ccf8f5',0,j+2.26,0,w*.88,2.52,w*.88)
 name='crystal'

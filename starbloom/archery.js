@@ -75,12 +75,38 @@ function bow(){
  if(draw>0)arrow(24-draw*14,0,0,26)
  g.restore()
 }
+// Earliest contact along the entire flight segment, including a glancing hit.
+function cover(from,to,r=0){
+ const dx=to.x-from.x,dy=to.y-from.y,len=dx*dx+dy*dy
+ let first=Infinity
+ for(const wall of walls){
+  const x=wall.x-from.x,y=wall.y-from.y,reach=wall.r+r
+  const gap=x*x+y*y-reach*reach
+  if(gap<=0)return 0
+  const along=x*dx+y*dy
+  if(along<=0||!len)continue
+  const det=along*along-len*gap
+  if(det<0)continue
+  const u=(along-Math.sqrt(det))/len
+  if(u<=1&&u<first)first=u
+ }
+ return first
+}
+function blockedShot(from,to,r){
+ const u=cover(from,to,r)
+ if(u===Infinity)return false
+ particles(from.x+(to.x-from.x)*u,from.y+(to.y-from.y)*u,'#ffdfab',4)
+ play('impact',.21,.71)
+ return true
+}
 function aim(dt){
  const targets=foes.filter(e=>e.hp>0&&e.born<=0)
- const target=targets.sort((a,b)=>dist(p,a)-dist(p,b))[0]
+ const target=targets.sort((a,b)=>dist(p,a)-dist(p,b)).find(e=>cover(p,e,5)===Infinity)
  if(!target){p.draw=0;return}
  const lead=min(.32,dist(target,p)/730)
- const a=atan2(target.y+lead*(target.vy||0)-p.y,target.x+lead*(target.vx||0)-p.x)
+ const predicted={x:target.x+lead*(target.vx||0),y:target.y+lead*(target.vy||0)}
+ const point=cover(p,predicted,5)===Infinity?predicted:target
+ const a=atan2(point.y-p.y,point.x-p.x)
  const diff=a-p.angle
  p.angle+=atan2(sin(diff),cos(diff))*min(1,dt*22)
  p.turn=cos(a)<0?-1:1
@@ -98,6 +124,7 @@ function aim(dt){
   const angle=a+(j-(p.count-1)/2)*spread
   const offset=8*(j-(p.count-1)/2)
   const start={x:p.x+cos(angle)*16-sin(a)*offset,y:p.y+sin(angle)*16+cos(a)*offset}
+  if(blockedShot(p,start,5))continue
   shot(start,angle,730,false,p.damage*(charged?2:1),selected===1&&p.cast%4===0)
  }
 }

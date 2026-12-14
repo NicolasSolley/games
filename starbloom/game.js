@@ -332,7 +332,7 @@ function hit(e,d,chain=false){
  label(e.x,e.y-19,crit?d+'!':d,crit?'#ffea4e':'#fff')
  particles(e.x,e.y,'#b7fffc',4);play('impact',chain?.19:.57,.9+Math.random()*.22)
  if(!chain&&p.chain){
- const other=foes.filter(f=>f!==e&&f.hp>0&&dist(e,f)<200).sort((a,b)=>dist(e,a)-dist(e,b))[0]
+ const other=foes.filter(f=>f!==e&&f.hp>0&&dist(e,f)<200&&cover(e,f)===Infinity).sort((a,b)=>dist(e,a)-dist(e,b))[0]
  if(other){dust.push({x:e.x,y:e.y,to:other,life:.16,c:'#98fff9',vx:0,vy:0});hit(other,d*.45*p.chain,true)}
  }
  if(e.hp<=0){
@@ -458,15 +458,17 @@ function step(dt){
  if(!clearing)touchFeatures(dt)
  for(const e of foes)enemy(e,dt)
  for(const b of shots){
- b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt
+ if(b.life<=0)continue
+ const next={x:b.x+b.vx*dt,y:b.y+b.vy*dt}
+ if(blockedShot(b,next,b.r)){b.life=0;continue}
+ b.x=next.x;b.y=next.y;b.life-=dt
  if(b.enemy){
- if(walls.some(a=>dist(a,b)<a.r+b.r))b.life=0
  for(let i=0;i<p.guard;i++)if(dist(orbit(i),b)<15)b.life=0
  if(b.life>0&&dist(b,p)<p.r+b.r){harm();b.life=0}
  }else for(const e of foes){
  if(e.hp<=0||e.born>0||b.seen.has(e)||dist(b,e)>b.r+e.r)continue
  hit(e,b.damage);b.seen.add(e)
- if(b.blast){particles(e.x,e.y,'#ff8b35',13);for(const q of foes)if(q!==e&&dist(q,e)<105)hit(q,b.damage*.8,true)}
+ if(b.blast){particles(e.x,e.y,'#ff8b35',13);for(const q of foes)if(q!==e&&dist(q,e)<105&&cover(e,q)===Infinity)hit(q,b.damage*.8,true)}
  if(b.seen.size>p.pierce){b.life=0;break}
  }
  }

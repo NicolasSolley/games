@@ -5,7 +5,7 @@ const {sin,cos,PI,abs,min,max,random,floor}=Math
 const clamp=x=>min(1,max(0,x)),smooth=x=>x*x*(3-2*x)
 const names=['Jade Falls','Frostspire','Cinder Rift']
 const palettes=[
- ['#67cddd','#ffedb7',0x426b59,0x90bf3d,0xc4a36d,0x40cac9,'palm'],
+ ['#579ebc','#ffdfb1',0x536454,0x729637,0xbd9c74,0x40cac9,'palm'],
  ['#5666b8','#ffcbe4',0x40577b,0xd6fcff,0x9ab6cd,0x7ee3ff,'pine'],
  ['#56264b','#ff9351',0x39293e,0x8e4536,0x986556,0xff571a,'crystal']
 ]
@@ -13,9 +13,56 @@ const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.1,135)
 const geo={},mat=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.95,side:T.DoubleSide})
 let renderer,hero,torso,scarf,shadow,sky,road,legs=[],arms=[]
 const light=new T.DirectionalLight(0xffe2ac,2.18)
-light.position.set(-6,10,4);scene.add(light,new T.HemisphereLight(0xfffaff,0xc2a2c1,1.69))
+light.position.set(-6,10,4);scene.add(light,new T.HemisphereLight(0xc2e6ff,0x9a754f,1.27))
 const colored=new T.MeshLambertMaterial({flatShading:true}),lit=new T.MeshBasicMaterial()
 Object.assign(geo,{box:new T.BoxGeometry(),rock:new T.DodecahedronGeometry(.5),point:new T.ConeGeometry(.5,1,6),pillar:new T.CylinderGeometry(.5,.37,1,7),coin:new T.CylinderGeometry(.31,.31,.11,12).rotateX(PI/2),gem:new T.OctahedronGeometry(.36)})
+const terrainMats={}
+function surface(bytes,slot,strength){
+ const gray=new Uint8Array(bytes,slot*65536,65536)
+ const rgba=new Uint8Array(gray.length*4)
+ for(let i=0;i<gray.length;i++){
+  const k=4*i
+  rgba[k]=rgba[k+1]=rgba[k+2]=gray[i];rgba[k+3]=255
+ }
+ const map=new T.DataTexture(rgba,256,256)
+ map.generateMipmaps=true;map.anisotropy=4;map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.needsUpdate=true
+ const m=new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:strength,roughness:.91})
+ m.userData.gray=gray
+ return m
+}
+function materials(data){
+ terrainMats.tile=surface(data,0,.024);terrainMats.wood=surface(data,1,.013)
+ terrainMats.cliff=surface(data,2,.11);terrainMats.rock=terrainMats.cliff
+ geo.tile=geo.wood=geo.box
+ // Irregular basalt columns, with taper, ledges and minor fissures.
+ const cliff=geo.cliff=new T.CylinderGeometry(.5,.45,1,14,10)
+ const pts=cliff.attributes.position,uv=cliff.attributes.uv
+ for(let i=0;i<pts.count;i++){
+  const x=pts.getX(i),y=pts.getY(i),z=pts.getZ(i)
+  const radial=1+.064*sin(x*22+z*37)+.087*sin(z*13-y*18)+.043*sin(76*y+x*8)
+  pts.setXYZ(i,x*radial,y,z*radial)
+  uv.setY(i,uv.getY(i)*3)
+ }
+ cliff.computeVertexNormals()
+ const pixels=new Uint8Array(64*64*4)
+ for(let j=0;j<4096;j++){
+  const d=Math.hypot(j%64-31.5,floor(j/64)-31.5)/32
+  pixels.fill(255,j*4,j*4+3);pixels[j*4+3]=255*(1-smooth(clamp(d)))
+ }
+ const shade=new T.DataTexture(pixels,64,64)
+ shade.magFilter=T.LinearFilter;shade.needsUpdate=true;shadow.material.map=shade
+}
+function daylight(){
+ renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
+ renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.14
+ light.castShadow=true;light.intensity=3.3
+ light.shadow.mapSize.set(1024,1024)
+ Object.assign(light.shadow.camera,{left:-11,right:11,top:11,bottom:-11,near:.4,far:50})
+ light.shadow.camera.updateProjectionMatrix()
+ light.shadow.bias=-.00025;light.shadow.normalBias=.023
+ scene.add(light.target)
+}
 function unpack(buf){
  const v=new DataView(buf),color=new T.Color()
  let pos=0
@@ -49,34 +96,48 @@ function explorer(){
   legs.push([leg,part(leg,'boot',0,-.42,0)])
   arms.push([arm,part(arm,'forearm',0,-.314,0)])
  }
- hero.traverse(o=>{if(o.isMesh)o.material=bodyMaterial})
+ hero.traverse(o=>{if(o.isMesh){o.material=bodyMaterial;o.castShadow=true;o.receiveShadow=true}})
  shadow=new T.Mesh(new T.CircleGeometry(.42,26),new T.MeshBasicMaterial({color:0x140e1a,transparent:true,depthWrite:false}))
  shadow.rotation.x=-PI/2;scene.add(shadow)
 }
+// Periodic cubic interpolation keeps angular velocity continuous through foot strike.
+const thighCycle=[.43,.18,-.19,-.48,-.58,-.41,-.08,.38,.86,1.11,1.02,.73]
+const kneeCycle=[-.32,-.57,-.33,-.22,-.75,-1.49,-1.96,-2.11,-1.86,-1.33,-.78,-.43]
+function cycle(values,u){
+ const i=floor(u),t=u-i,n=values.length
+ const a=values[(i+n-1)%n],b=values[i%n],c=values[(i+1)%n],d=values[(i+2)%n]
+ return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)))
+}
 function pose(px,pz,heading,turnLean){
- const run=mode!=='title',air=clamp(height*1.9),k=run?sin(stride):0
- const lean=turnLean*.32+(lane*1.47-x)*.12
- const beat=run?.046*k*k+.012:.007*sin(time*3)
+ const run=mode!=='title'?smooth(clamp(distance/2.7))*smooth(clamp(pace*1.65)):0
+ const air=smooth(clamp(height*1.46)),k=cos(stride+.88)*run,roll=turnLean*.31+lean
+ const grounded=(1-duck)*(1-air),swing=grounded*run
  hero.position.set(px,height,pz);hero.rotation.y=-heading
- hips.position.set(0,.926+beat-.65*duck-.05*air,0)
- hips.rotation.set(0,-k*.13,-lean)
- torso.rotation.set(-.035-(run?.24:0)+duck*1.01+air*.09,k*.36,-lean*.26+.052*k)
- head.rotation.set(run?.172:0,-k*.2-.25*turnLean,.04*k)
- tail.rotation.set(-.22-(run?.67:0)+.24*cos(stride*2+1),.32*k,.23*k)
- scarf.rotation.set(-.51-(run?1.07:0)+.21*sin(time*17),-.52+.29*k,.18)
+ hips.rotation.set(0,-k*.098,-roll)
+ torso.rotation.set(-.045-.21*run+duck*1.27-air*.074-landing*.16+.013*sin(time*3),k*.29,-roll*.18+.031*k)
+ head.rotation.set(.15*run-.78*duck,-k*.17-.22*turnLean,-.035*k)
+ tail.rotation.set(-.22-.7*run+.19*cos(stride*2+1)-.29*air,.38*k+.31*turnLean,.13*k)
+ scarf.rotation.set(-.71-.97*run+.13*sin(time*16),-.42+.21*k-.26*turnLean,.17)
+ let reach=0
  for(let i=0;i<2;i++){
-  const s=i?1:-1,a=k*s,lift=run?max(0,s*cos(stride-.42)):0
+  const s=i?1:-1,u=stride*6/PI+i*6
   const [hip,knee]=legs[i],[arm,elbow]=arms[i]
-  const sprint=run?.29+.89*a:.05*s
-  hip.rotation.set(sprint*(1-duck-air)+duck*(1.4+s*.23)+air*(.6+s*.74),0,s*(.044+duck*.13))
-  knee.rotation.x=-(run?.19+1.65*lift:.05)*(1-duck-air)-air*(1.07+s*.2)-duck*(.48-.31*s)
-  arm.rotation.set(run?-.27-a*.96-duck*.69:-.03,s*.15,s*(.145+air*.49))
-  elbow.rotation.x=run?1.41-.23*a-duck*1.06:.27
+  const forward=cycle(thighCycle,u),flex=cycle(kneeCycle,u)
+  hip.rotation.set(forward*swing+.06*s*(1-run)+duck*(1.57+s*.12)+air*(.65+s*.66)+landing*.31,0,s*(.042+duck*.13))
+  knee.rotation.x=flex*swing-.07*(1-run)-air*(1.22+s*.28)-duck*(.33-.21*s)-landing*.55
+  const shin=hip.rotation.x+knee.rotation.x
+  reach=max(reach,.42*cos(hip.rotation.x)+.5*cos(shin)+max(.18*sin(shin),-.065*sin(shin)))
+  arm.rotation.set(-.02-.42*run-s*k*.93-duck*.46-air*.26,s*.15,s*(.099+air*.54+abs(turnLean)*.22))
+  elbow.rotation.x=.31+run*1.06-.28*s*k-duck*1.09
  }
- shadow.position.set(px,.052,pz);shadow.rotation.z=-heading;shadow.scale.set(.84,1.62,1);shadow.material.opacity=.43-height*.15
+ const hipsY=max(reach,.792+.075*(1-cos(2*stride-.85))-.095*landing)
+ hips.position.set(.024*sin(stride)*run,hipsY*grounded+.237*duck+.84*air*(1-duck),0)
+ shadow.position.set(px,.053,pz);shadow.rotation.z=-heading;shadow.scale.set(.93,1.54,1);shadow.material.opacity=.53-height*.21
  shadow.visible=!road.hazards.some(h=>h.type==='gap'&&abs(z-h.z)<2)
 }
 const quarter=PI/2,radius=5.5
+// A late swipe shortens only the entry half. Never jump to a point on a curve.
+let approach=radius,previousApproach=radius,grace=0,pace=1,landing=0,lean=0
 let mode='title',z=0,distance=0,x=0,lane=0,chosen=0,zone=0,stage=0,time=0,jump=0,height=0,slide=0,total=0,best=0,speed=14,previous=0
 let incoming=0,branches=[],retired=[],nextBuild=[]
 try{best=Number(localStorage.sunstrideBest)||0}catch{}
@@ -161,14 +222,14 @@ function* build(path){
   if(hazards.some(h=>h.type==='gap'&&abs(h.z-d-1)<2))continue
   if(bridge){
    for(let i=0;i<4;i++){
-    box(0,-.115,d+.25+i*.5,4.96+random()*.25,.22,.474,[0x966440,0xb7824e,0x9a6942,0xa27343][floor(random()*4)],random()*.008)
+    put('wood',0,-.115,d+.25+i*.5,4.96+random()*.25,.22,.474,[0x966440,0xb7824e,0x9a6942,0xa27343][floor(random()*4)],random()*.008)
    }
   }else{
    box(0,-.51,d+1,5.25,.82,2,stone)
    const seam=.78+random()*1.54
    for(const s of [-1,1]){
     const w=s<0?seam:4.72-seam
-    box(s*(2.36-w/2),-.11,d+1,w-.018,.22,1.983,col.set(tile).multiplyScalar(.78+random()*.3).getHex())
+    put('tile',s*(2.36-w/2),-.11,d+1,w-.018,.22,1.983,col.set(tile).multiplyScalar(.78+random()*.3).getHex())
     for(let i=0;i<3;i++)box(s*random()*2.18,.003,d+random()*1.81,.05+random()*.24,.007,.024,stone,random()*3)
    }
   }
@@ -189,7 +250,7 @@ function* build(path){
  // Small tiles keep the near plane clear as the camera banks.
  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
   const rim=Math.max(abs(i),abs(j))===2
-  box(i*1.2,-.49,len+j*1.2,1.2,.98,1.2,rim?tile:stone)
+  put('tile',i*1.2,-.49,len+j*1.2,1.2,.98,1.2,rim?tile:stone)
  }
  for(let j=0;j<12;j++){
   const a=j*PI/6
@@ -199,7 +260,7 @@ function* build(path){
  // A backdrop across the ravine gives the corner depth without blocking either exit.
  for(let i=-2;i<=2;i++){
   const high=4+3*cos(i*11+index)
-  put('pillar',i*8,high-11,len+19+abs(i)*2,8,22,8,stone,i)
+  put('cliff',i*8,high-11,len+19+abs(i)*2,8,22,8,stone,i)
   put('pillar',i*8,high,len+19+abs(i)*2,8.4,.7,8.4,grass,i)
   put(i===0?'spire':tree,i*8,high+.25,len+19+abs(i)*2,1.65,1.65,1.65,0xffffff,.78)
  }
@@ -221,7 +282,7 @@ function* build(path){
    const far=j%2,dx=s*(far?14+random()*4:6.5+random()*4),h=far?random()*22+2:random()*6-4
    if(far&&(d<22||d>len-22))continue
    const w=far?9:5.9
-   put('pillar',dx,h-12,d,w,24,w,stone,j)
+   put('cliff',dx,h-12,d,w,24,w,stone,j)
    put('pillar',dx,h,d,w*1.04,.57,w*1.04,grass,j)
    if(j%7===3)put('spire',dx,h+.21,d,1.34,1.34,1.34,zone===1?0xd6edff:0xffe8ce,.74)
    else put(tree,dx,h+.23,d,1+random()*.45,1+random()*.85,1.32,0xffffff,j)
@@ -229,16 +290,22 @@ function* build(path){
     box(dx-s*2.9,h-8,d,.31,16,2.6,water)
     for(let a=0;a<5;a++)box(dx-s*3.07,h-8,d-1+random()*2,.13,16,.088,zone===2?0xffc335:0xc1ffff)
    }
+   if(!far&&zone===0){
+    put('fern',s*3.59,-.07,d,1.18,1.22,1.37,0xffffff,j)
+    put('fern',s*3.45,-.11,d+2.25,.8,1,.77,0xffffff,j+.9)
+   }
    if(!far)for(let k=0;k<4;k++){
     put('rock',s*(4+random()*1.86),-.86,d+k,2,1.4,2,stone,j)
-    put('point',s*(3.46+random()),.13,d+k,.75,random()*2,.62,grass,0,s*(random()-.6))
+    if(zone!==0)put('point',s*(3.46+random()),.13,d+k,.75,random()*2,.62,grass,0,s*(random()-.6))
    }
   }
  }
  for(let j=4;j<len;j+=8)box(0,-9-index*.004,j,28,.5,8,water)
  for(const {id,items,bright,barrier} of Object.values(batches)){
   yield
-  const mesh=new T.InstancedMesh(geo[id],geo[id].attributes.color?mat:bright?lit:colored,items.length)
+  const mesh=new T.InstancedMesh(geo[id],terrainMats[id]||(geo[id].attributes.color?mat:bright?lit:colored),items.length)
+  mesh.receiveShadow=!bright
+  mesh.castShadow=!bright&&!['tile','wood','pillar'].includes(id)
   items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
   mesh.userData.barrier=barrier;group.add(mesh)
  }
@@ -268,10 +335,12 @@ function prepare(budget){
 function reset(){
  for(const path of [road,...branches,...retired])if(path)remove(path.group)
  retired=[];stage=zone=distance=total=chosen=x=lane=z=jump=height=slide=incoming=stride=duck=0
+ finger=null;grace=landing=lean=0;pace=1;approach=previousApproach=radius
  speed=14;road=segment(0,0,0,0)
  while(!road.builder.next().done){}
  plan();prepare(1000)
 }
+const horizon=$('#horizon')
 const baseColor=new T.Color(),highColor=new T.Color()
 scene.fog=new T.FogExp2(0xffedb7,.029)
 function atmosphere(){
@@ -286,29 +355,39 @@ function follow(){
  const {len,yaw,ox,oz}=road
  const remain=len-z
  let forward=z,right=x,heading=yaw,view=yaw,tilt=0
- const exit=chosen&&(!road.turn||chosen===road.turn)?chosen:0
- if(exit&&remain<radius){
-  const t=(radius-remain)/(2*radius)
-  forward=len-radius*(1-t)**2;right+=exit*radius*t*t
-  heading+=exit*Math.atan2(t,1-t)
-  tilt=exit*sin(PI*t)
- }else if(incoming&&z<radius){
-  const t=(radius+z)/(2*radius)
-  forward=radius*t*t;right+=incoming*radius*(1-t)**2
-  heading-=incoming*Math.atan2(1-t,t)
-  tilt=incoming*sin(PI*t)
+ if(chosen&&remain<=approach){
+  const t=(approach-remain)/(approach+radius)
+  const inset=approach ? (approach-remain)**2/(4*approach) : 0
+  forward-=inset;right+=chosen*inset
+  heading+=chosen*quarter*smooth(t)
+  view+=chosen*quarter*smooth((approach-remain)/(approach+9))
+  tilt=chosen*sin(PI*t)
+ }else if(incoming&&z<9){
+  const t=clamp((previousApproach+z)/(previousApproach+radius))
+  if(z<radius){
+   const inset=z<previousApproach ? (previousApproach-z)**2/(4*previousApproach) : 0
+   forward+=inset;right+=incoming*inset
+   heading-=incoming*quarter*(1-smooth(t))
+   tilt=incoming*sin(PI*t)
+  }
+  view-=incoming*quarter*(1-smooth((previousApproach+z)/(previousApproach+9)))
  }
- if(exit&&remain<7)view+=exit*quarter*smooth((7-remain)/16)
- if(incoming&&z<9)view-=incoming*quarter*(1-smooth((7+z)/16))
  const px=ox+sin(yaw)*forward+cos(yaw)*right,pz=oz-cos(yaw)*forward+sin(yaw)*right
  pose(px,pz,heading,tilt)
  const launch=smooth(clamp(distance/9))
  const range=3.95+launch*((camera.aspect<.61?4.78:4.32)-3.95)
  camera.position.set(px-sin(view)*range-x*.27*cos(yaw),2.09+.44*launch+height*.16+.018*sin(stride*2),pz+cos(view)*range-x*.27*sin(yaw))
  camera.rotation.order='YXZ';camera.rotation.set(-.101-.052*launch,-view,tilt*.059)
+ horizon.style.backgroundPositionX=(camera.aspect*50-200-view*200/PI)+"dvh"
 }
 function draw(){
  atmosphere();follow()
+ if(renderer.shadowMap){
+  // Anchor the light on whole shadow texels to prevent shimmer on distant stone.
+  const lx=Math.round((hero.position.x-sin(camera.rotation.y)*5)*32)/32
+  const lz=Math.round((hero.position.z-cos(camera.rotation.y)*5)*32)/32
+  light.target.position.set(lx,0,lz);light.position.set(lx-12,17,lz-8)
+ }
  for(const o of road.group.children)if(o.userData.barrier)o.visible=z<o.userData.barrier+.76
  let n=0
  function tokens(path,at){
@@ -333,21 +412,24 @@ function menu(title,tag,button){
  play.textContent=button
 }
 function lose(reason){
- mode='over';fx('crash');best=max(best,floor(distance))
+ finger=null;mode='over';fx('crash');best=max(best,floor(distance))
  try{localStorage.sunstrideBest=best}catch{}
  menu(floor(distance)+' m',reason,'Run again')
 }
-const turnWindow=()=>min(21,speed*.95+7)
+// Reserve the end of the road for turns only after the last hazard.
+const turnWindow=()=>min(road.len-(road.hazards.at(-1)?.z??0)-1.25,speed*1.75)
 function input(dir){
  if(mode!=='run')return
  if(dir==='up'){
-  if(jump<.095){slide=0;jump=.77;fx('jump')}
+  if(jump<.095){slide=0;landing=0;jump=.77;fx('jump')}
  }else if(dir==='down'){
-  jump=height=0;slide=.72;fx('slide')
+  jump=0;slide=.72;fx('slide')
  }else{
   const s=dir==='left'?-1:1
   if(road.len-z<=turnWindow()){
-   if(road.len-z>=7)chosen=s
+   if(chosen&&road.len-z<=approach)return
+   if(road.turn&&road.turn!==s)return
+   chosen=s;approach=min(radius,max(0,road.len-z))
   }else if(z>radius||!stage)lane=max(-1,min(1,lane+s))
  }
 }
@@ -355,18 +437,27 @@ function cross(){
  const next=branches.find(p=>p.side===chosen)
  // Geometry stays in world coordinates. Only the simulation's active reference changes.
  retired.push(road,...branches.filter(p=>p!==next))
+ previousApproach=approach;approach=radius;grace=0
  z-=road.len;incoming=chosen;road=next;chosen=0;stage=road.index;zone=road.zone
  plan();fx('turn')
 }
 function advance(dt){
  speed=min(22,14+distance*.013)
- z+=dt*speed;distance+=dt*speed
+ const left=road.len-z
+ const slow=chosen?1:.33+.67*smooth(clamp(left/5))
+ pace=chosen?min(1,pace+dt*3.6):slow
+ const step=chosen?dt*speed*pace:min(left,dt*speed*pace)
+ z+=step;distance+=step
  const remain=road.len-z
  const old=stride
- stride+=dt*(14.8+(speed-14)*.49)
+ stride+=step/speed*(13.2+(speed-14)*.38)
  if(floor(stride/PI)>floor(old/PI)&&!jump&&!slide)fx(road.bridge?'wood':'step')
+ lean+=((lane*1.47-x)*.16-lean)*(1-Math.exp(-dt*12))
+ landing=max(0,landing-dt*5.5)
+ if(jump>0&&jump<=dt)landing=.94
  x+=(lane*1.47-x)*(1-Math.exp(-dt*19))
- jump=max(0,jump-dt);height=jump*(.77-jump)*11.9;slide=max(0,slide-dt)
+ jump=max(0,jump-dt);slide=max(0,slide-dt)
+ height=slide?max(0,height-dt*13):jump*(.77-jump)*11.9
  duck+=((slide?1:0)-duck)*(1-Math.exp(-dt*31))
  let cue=''
  for(const h of road.hazards){
@@ -386,10 +477,11 @@ function advance(dt){
   const {turn}=road
   cue=chosen&&(!turn||turn===chosen)?(chosen===1?'Right ✓':'✓ Left'):turn===1?'Turn right →':turn===-1?'← Turn left':'← Safe   •   Double coins →'
   lane=0
-  if(remain<7&&(!chosen||turn&&chosen!==turn))return lose(turn===1?'Swipe right at the bend':turn===-1?'Swipe left at the bend':'Choose a path')
-  if(remain<6)cue=''
+  if(remain<=0&&!chosen)grace+=dt
+  if(grace>(finger ? .66 : .43)&&!chosen)return lose(turn===1?'Swipe right at the bend':turn===-1?'Swipe left at the bend':'Choose a path')
+  if(chosen&&remain<4)cue=''
  }
- if(remain<=0)cross()
+ if(remain<=0&&chosen)cross()
  if(z>18&&retired.length){for(const p of retired)remove(p.group);retired=[]}
  if($('#cue').textContent!==cue)$('#cue').textContent=cue
  const region=names[zone]+(road.bridge?' · Skybridge':'')+(road.bonus?'  ×2':'')
@@ -405,7 +497,7 @@ function start(){
 }
 function pause(){
  if(mode!=='run')return
- mode='pause';quiet();menu('Paused',names[zone]+' · '+floor(distance)+' m','Resume')
+ finger=null;mode='pause';quiet();menu('Paused',names[zone]+' · '+floor(distance)+' m','Resume')
 }
 play.onclick=start;$('#pause').onclick=pause
 $('#mute').onclick=e=>e.currentTarget.textContent=mute()?'♫ Off':'♫ On'
@@ -425,7 +517,8 @@ canvas.onpointerdown=e=>{
 canvas.onpointermove=e=>{
  if(!finger||finger.pointerId!==e.pointerId)return
  const a=e.clientX-finger.clientX,b=e.clientY-finger.clientY
- if(max(abs(a),abs(b))<16)return
+ if(max(abs(a),abs(b))<12)return
+ if(max(abs(a),abs(b))<25&&abs(abs(a)-abs(b))<4&&e.type!=='pointerup')return
  input(abs(a)>abs(b)?a<0?'left':'right':b<0?'up':'down')
  finger=null
 }
@@ -450,12 +543,12 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 try{
- const data=await fetch('relic.bin?v=2')
+ const [data,maps]=await Promise.all([fetch('relic.bin?v=3'),fetch('surfaces.bin?v=1')])
  if(!data.ok)throw Error('Missing scenery')
  unpack(await data.arrayBuffer())
  const context=canvas.getContext('webgl2',{alpha:true,antialias:true})
- renderer=context?new T.WebGLRenderer({canvas,context,alpha:true,antialias:true}):(await import('./software.js?v=2')).software(canvas)
- sky=document.body;explorer();reset();resize();addEventListener('resize',resize)
+ renderer=context?new T.WebGLRenderer({canvas,context,alpha:true,antialias:true}):(await import('./software.js?v=3')).software(canvas)
+ sky=document.body;explorer();materials(await maps.arrayBuffer());if(context)daylight();reset();resize();addEventListener('resize',resize)
  menu('SUNSTRIDE','◆  Lost kingdoms  ◆','Start run');play.disabled=false
  requestAnimationFrame(frame)
 }catch(error){

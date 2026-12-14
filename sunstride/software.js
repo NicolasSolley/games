@@ -4,6 +4,7 @@ export function software(canvas){
  const ctx=canvas.getContext('2d'),world=new T.Matrix4(),view=new T.Matrix4(),local=new T.Matrix4()
  const {min,max,ceil,sqrt}=Math
  let w,h,image,pixels,depth,focal,fogR,fogG,fogB
+ let texture,shade,uv
  const pts=new Float32Array(16000),tint=new T.Color(),white=new T.Color()
  function setSize(width,height){
   const k=min(1,sqrt(205000/(width*height)))
@@ -25,6 +26,15 @@ export function software(canvas){
   if(light){const ix=i/3*3;r*=light[ix];g*=light[ix+1];bl*=light[ix+2]}
   const f=1-Math.exp(-.007569/((3*z+dz1+dz2)**2)),l=255*sun*(1-f)
   const rgb=0xff000000|min(255,l*sqrt(r)+fogR*f)|min(255,l*sqrt(g)+fogG*f)<<8|min(255,l*sqrt(bl)+fogB*f)<<16
+  let ux,uy,vx,vy,u0,v0
+  if(texture||shade){
+   const ai=i/3*2,aj=j/3*2,ak=k/3*2
+   u0=uv[ai]*z;v0=uv[ai+1]*z
+   const u1=uv[aj]*(z+dz1)-u0,u2=uv[ak]*(z+dz2)-u0
+   const v1=uv[aj+1]*(z+dz1)-v0,v2=uv[ak+1]*(z+dz2)-v0
+   ux=(u1*b-u2*v)/area;uy=(u2*u-u1*a)/area
+   vx=(v1*b-v2*v)/area;vy=(v2*u-v1*a)/area
+  }
   const p=pts[j],q=pts[j+1],m=pts[k],n=pts[k+1]
   for(let line=first;line<=last;line++){
    let l1=Infinity,l2=-Infinity
@@ -33,12 +43,30 @@ export function software(canvas){
    if((line<q)!==(line<n)){const s=p+(line-q)*(m-p)/(n-q);l1=min(l1,s);l2=max(l2,s)}
    const x0=max(0,ceil(l1)),x1=min(w-1,l2)
    let zz=z+dx*(x0-x)+dy*(line-y),at=line*w+x0
-   for(let xx=x0;xx<=x1;xx++,at++,zz+=dx)if(zz>depth[at]){depth[at]=zz;pixels[at]=rgb}
+   if(!texture&&!shade){
+    for(let xx=x0;xx<=x1;xx++,at++,zz+=dx)if(zz>depth[at]){depth[at]=zz;pixels[at]=rgb}
+    continue
+   }
+   let uu=u0+ux*(x0-x)+uy*(line-y),vv=v0+vx*(x0-x)+vy*(line-y)
+   for(let xx=x0;xx<=x1;xx++,at++,zz+=dx,uu+=ux,vv+=vx)if(zz>depth[at]){
+    const U=uu/zz,V=vv/zz
+    if(shade){
+     const q=pixels[at],s=1-shade*max(0,1-4*((U-.5)**2+(V-.5)**2))**2
+     pixels[at]=0xff000000|((q&255)*s)|((q>>8&255)*s)<<8|((q>>16&255)*s)<<16
+    }else{
+     const k=texture[((V*256&255)<<8)|(U*256&255)]
+     const lightness=.88+(k-200)*min(.0035,zz*.022)
+     pixels[at]=0xff000000|min(255,(rgb&255)*lightness)|min(255,(rgb>>8&255)*lightness)<<8|min(255,(rgb>>16&255)*lightness)<<16
+     depth[at]=zz
+    }
+   }
   }
  }
  function mesh(o){
   if(!o.isMesh)return
   const geo=o.geometry,verts=geo.attributes.position.array,idx=geo.index?.array,colors=geo.attributes.color?.array
+  texture=o.material.userData.gray;uv=geo.attributes.uv?.array
+  shade=o.material.transparent?o.material.opacity:0
   if(!geo.boundingSphere)geo.computeBoundingSphere()
   const inst=o.isInstancedMesh
   for(let i=0;i<(inst?o.count:1);i++){
@@ -65,7 +93,10 @@ export function software(canvas){
   camera=cam;camera.updateMatrixWorld();scene.updateMatrixWorld()
   focal=camera.projectionMatrix.elements[5]*h*.5
   const c=scene.fog.color.getHex();fogR=c>>16;fogG=c>>8&255;fogB=c&255
-  pixels.fill(0);depth.fill(0);scene.traverseVisible(mesh);ctx.putImageData(image,0,0)
+  pixels.fill(0);depth.fill(0);let shadow
+  scene.traverseVisible(o=>{if(o.isMesh&&o.material.transparent)shadow=o;else mesh(o)})
+  if(shadow)mesh(shadow)
+  ctx.putImageData(image,0,0)
  }
  return {setSize,render,setPixelRatio(){}}
 }
