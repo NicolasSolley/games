@@ -5,9 +5,9 @@ window.Arcade = (() => {
   const puzzle = game === 'wordle' || game === 'scrabblegrams';
   const tips = {
     'neon-wake': 'Drag sideways or use the arrow keys. Pass through three gates in a row to charge a shield. Jump the mines on gold ramps. Unlock boats at 5, 15 and 30 gates in one run.',
-    'orb-sucker': 'Hold and drag to pull in pearls. Release before a red spike hits the center. Each cleared level restores one heart. Keyboard controls use arrows and Space.',
+    'orb-sucker': 'Hold and drag to chain pearls up to ×12. Red spikes instantly cost a heart on center contact. Release to blast them away and reset your multiplier. Each cleared level restores one heart. Keyboard controls use arrows and Space.',
     'bow-breaker': 'Pull down and aim between blocks for ricochets. Let the string cool between volleys. A chain of six clears some heat.',
-    'the-line-zen': 'Drag anywhere or use the arrow keys. Stay on the pale path. Blue pieces can be pushed. Red ends the run.',
+    'the-line-zen': 'Drag anywhere or use the arrow keys. Collect blue crystals, use shields and hit keys to open gates. Avoid the red walls and obstacles.',
     'stack-up': 'Tap or press Space to drop a floor. Consecutive perfect drops multiply your points and restore width.',
     'stick-it': 'Tap to launch a pin. Watch the orbit for open space. Every fifth level is a boss. You get one second chance per run.',
     'totem-smash': 'Tap left or right, or use the arrow keys. Avoid the wing on the next block above the base.',
@@ -218,6 +218,7 @@ window.Arcade = (() => {
     dialog.querySelector('button').onclick=()=>toggle(false);
     // Keep menu inputs out of gameplay handlers, including window-level hotkeys.
     window.addEventListener('keydown',e=>{
+      if(game==='the-line-zen' && document.querySelector('#pauseBox[open]')) return;
       if(e.code==='Escape' || e.code==='KeyP') {
         e.preventDefault();e.stopImmediatePropagation();
         if(!e.repeat) toggle(!paused,true);

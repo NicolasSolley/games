@@ -48,11 +48,6 @@ const Reef = (() => {
     const w=r*1.66;
     c.save();c.translate(o.x,o.y);
     if(o.red)c.rotate(.13*sin(t*3+o.seed));
-    if(o.risk>0){
-      circle(c,0,0,r*1.65,'#ff003733','#ff5a68',2);
-      c.beginPath();c.arc(0,0,r*1.65,-Math.PI/2,tau*o.risk-Math.PI/2);
-      c.strokeStyle='white';c.lineWidth=3;c.stroke();
-    }
     c.drawImage(sprites[o.k],-w,-w,2*w,2*w);
     c.restore();
   }

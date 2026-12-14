@@ -26,6 +26,17 @@ function size(){
   p.tx=p.x;p.ty=p.y;fx=[];rings=[];
 }
 size();addEventListener('resize',size);
+const maxMultiplier=12;
+function multiplier(){return clamp(chain,1,maxMultiplier)}
+function showMultiplier(){
+  const badge=$('#multiplier');
+  badge.hidden=owner===null;
+  badge.textContent='×'+multiplier();
+  badge.classList.toggle('max',chain>=maxMultiplier);
+  if(!badge.hidden && chain>1 && !reduced){
+    badge.animate?.([{transform:'scale(1.22)'},{transform:'scale(1)'}],{duration:160});
+  }
+}
 function hud(){
   $('#level').textContent='LEVEL '+level;
   $('#score').textContent=score.toLocaleString();
@@ -47,7 +58,7 @@ function seed(){
       if(orbs.every(o=>hypot(x-o.x,y-o.y)>unit*(j<60?61:39)))break;
     }
     const red=i<reds,a=random()*2*PI, v=red?60:38;
-    orbs.push({x,y,vx:cos(a)*v,vy:sin(a)*v,red,k:red?5:i%5,seed:a,risk:0,scatter:0});
+    orbs.push({x,y,vx:cos(a)*v,vy:sin(a)*v,red,k:red?5:i%5,seed:a,near:false,scatter:0});
   }
   save();hud();say(level===1?'Hold to pull  ·  Release to blast':'Level '+level,1.5);
 }
@@ -88,6 +99,7 @@ function spark(x,y,color,n){
 function begin(id,x,y){
   if(mode!=='play'||owner!==null||wait>0||Arcade.paused)return;
   owner=id;hold=0;chain=0;p.x=p.tx=x;p.y=p.ty=y;hum(true);say('',0);
+  if(!checkContact())showMultiplier();
 }
 function end(blast=false){
   if(owner===null)return;
@@ -97,7 +109,7 @@ function end(blast=false){
     for(const o of orbs){
       let x=o.x-p.x,y=o.y-p.y,d=hypot(x,y);
       if(d>r+12*unit)continue;
-      if(o.risk>.36)saves++;
+      if(o.red && d<=37*unit)saves++;
       const speed=480+Math.max(0,1-d/r)*370;
       const a=d<1?random()*PI*2:Math.atan2(y,x);
       o.vx=speed*cos(a);o.vy=speed*sin(a);o.scatter=.65;
@@ -106,7 +118,7 @@ function end(blast=false){
     rings.push({x:p.x,y:p.y,r,color:'#b7fdff',life:1});
     spark(p.x,p.y,'#bafaff',21);sound(260,44,.28,.2,'triangle');
   }
-  orbs.forEach(o=>o.risk=0);hold=0;chain=0;
+  orbs.forEach(o=>o.near=false);hold=0;chain=0;showMultiplier();
 }
 canvas.onpointerdown=e=>{
   if(e.button!==0)return;
@@ -130,7 +142,8 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{keys.delete(e.code);if(owner==='key'&&e.code==='Space')end(true)});
 function absorb(o){
   o.gone=true;left--;chain++;
-  const points=10*Math.min(12,chain);
+  const points=10*multiplier();
+  showMultiplier();
   score+=points;hud();save();
   if(!reduced){
     // Combine rapid catches instead of covering the player's next target.
@@ -140,13 +153,28 @@ function absorb(o){
     }else rewards.push({x:o.x,y:o.y,t:time,points});
   }
   spark(o.x,o.y,Reef.shades[o.k][0],13);
-  sound(315+chain*28,650+Math.min(chain,12)*78,.12,.08);
+  sound(315+chain*28,650+multiplier()*78,.12,.08);
   Arcade.play('glass',Math.min(10,chain-1),.14);
   if(!left){
     end();mode='clear';wait=1.12;const heal=hearts<3;
     hearts=Math.min(3,hearts+1);hud();say(heal?'Level clear  +1 ♥':'Level clear!',1.1);
     Arcade.play('win');spark(p.x,p.y,'#fffca0',44);
   }
+}
+// Sweep the center against each moving spike so fast drags cannot skip a hit.
+const contactRadius=22;
+function touches(x,y,dx=0,dy=0){
+  const distance2=dx*dx+dy*dy;
+  const t=distance2?clamp(-(x*dx+y*dy)/distance2,0,1):0;
+  return hypot(x+t*dx,y+t*dy)<=contactRadius*unit;
+}
+function checkContact(){
+  if(owner===null)return false;
+  const spike=orbs.find(o=>o.red && touches(p.x-o.x,p.y-o.y));
+  if(!spike)return false;
+  damage(spike);
+  orbs=orbs.filter(o=>!o.gone);
+  return true;
 }
 function damage(o){
   o.gone=true;hearts--;hit=.42;wait=.7;end();hud();
@@ -175,12 +203,11 @@ function update(dt){
       p.tx=clamp(p.tx+dx*dt*unit*365,0,W);p.ty=clamp(p.ty+dy*dt*unit*365,top,bottom);
     }
   }
-  const follow=1-Math.exp(-dt*28);
+  const oldX=p.x,oldY=p.y,follow=1-Math.exp(-dt*28);
   p.x+=(p.tx-p.x)*follow;p.y+=(p.ty-p.y)*follow;
   const active=owner!==null;
   if(active)hold+=dt;
   const R=radius();
-  let danger=null;
   for(const o of orbs){
     const dx=p.x-o.x,dy=p.y-o.y,d=Math.max(.1,hypot(dx,dy)),dist=d/unit;
     const pull=active&&d<R;
@@ -199,16 +226,18 @@ function update(dt){
       const k=1+(target/speed-1)*(1-Math.exp(-dt*2.7));
       o.vx=o.vx*k+sin(time+o.seed)*dt*15;o.vy=o.vy*k+cos(.8*time+o.seed)*dt*15;
     }
-    if(o.red){
-      if(pull&&dist<46){
-        if(o.risk===0)sound(520,235,.17,.06,'triangle');
-        o.risk=Math.min(1,o.risk+dt/Math.max(.23,.42-level*.012));
-        if(dist<22&&o.risk>=1)danger=o;
-      }else o.risk=Math.max(0,o.risk-dt*6);
+    const mx=o.vx*dt*unit,my=o.vy*dt*unit;
+    if(o.red && active){
+      if(touches(oldX-o.x,oldY-o.y,p.x-oldX-mx,p.y-oldY-my)){
+        damage(o);
+        break;
+      }
+      const near=dist<46;
+      if(near && !o.near)sound(520,235,.17,.06,'triangle');
+      o.near=near;
     }
-    o.x+=o.vx*dt*unit;o.y+=o.vy*dt*unit;
+    o.x+=mx;o.y+=my;
   }
-  if(danger&&left)damage(danger);
   orbs=orbs.filter(o=>!o.gone);
   // Split penetration and exchange only the closing normal velocity.
   for(let i=0;i<orbs.length;i++){
@@ -225,6 +254,8 @@ function update(dt){
     if(a.x<r||a.x>W-r){a.x=clamp(a.x,r,W-r);a.vx=Math.abs(a.vx)*(a.x===r?1:-1)}
     if(a.y<top+r||a.y>bottom-r){a.y=clamp(a.y,top+r,bottom-r);a.vy=Math.abs(a.vy)*(a.y===top+r?1:-1)}
   }
+  // Collision separation can also push a spike onto the center.
+  checkContact();
 }
 function draw(){
   c.clearRect(0,0,W,H);
@@ -239,10 +270,10 @@ function draw(){
     }
     return;
   }
-  const active=owner!==null,alert=orbs.some(o=>o.risk>.01);
+  const active=owner!==null,alert=orbs.some(o=>o.near);
   if(active&&alert){
     c.save();c.strokeStyle='#ffc286';c.lineWidth=3;
-    for(const o of orbs)if(o.risk>0){
+    for(const o of orbs)if(o.near){
       const a=Math.atan2(o.y-p.y,o.x-p.x);
       c.beginPath();c.arc(p.x,p.y,radius()+5,a-.36,a+.36);c.stroke();
     }
@@ -268,7 +299,7 @@ function draw(){
     c.save();c.font='900 '+Math.round(18*unit)+'px system-ui';c.textAlign='center';
     const x=clamp(p.x,54*unit,W-54*unit),y=p.y<top+100*unit?p.y+85*unit:p.y-69*unit;
     c.lineWidth=5;c.strokeStyle=alert?'#97203c':'#0c3a78';c.fillStyle='white';
-    const label=alert?'RELEASE!':'×'+Math.min(12,chain);
+    const label=alert?'RELEASE!':'×'+multiplier();
     c.strokeText(label,x,y);c.fillText(label,x,y);c.restore();
   }
   rewards=rewards.filter(a=>time-a.t<.56);
