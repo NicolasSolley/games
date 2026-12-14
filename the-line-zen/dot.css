@@ -28,3 +28,6 @@ body>.arcadeView{bottom:calc(12px + env(safe-area-inset-bottom))!important;top:a
 @media(max-width:370px){.readout{padding:0 8px;font-size:14px}#sector{font-size:10px;letter-spacing:0}#record{letter-spacing:.08em}}
 @media(max-height:540px) and (orientation:landscape){#menu{flex-direction:row;justify-content:space-between;padding:0 3vw;background:linear-gradient(90deg,#0a0924cd,transparent 45%,transparent 55%,#0a0924cd)}#heading,#actions{width:29vw}h1{font-size:6.3vw}#start{min-width:0;padding:12px 20px;font-size:17px}#heading p{font-size:14px}#practice{font-size:13px}#record{font-size:10px}}
 @media(max-height:650px) and (orientation:portrait){#actions{gap:8px}#start{padding:10px 24px}#menu{padding-bottom:20px}h1{font-size:15vw}}
+#puzzle:not(:empty){background:#08102ef5;border:1.5px solid #72eaff;border-radius:14px;padding:7px 14px;margin:5px auto 0;width:max-content;max-width:96%;font-weight:900;color:#ecfdff;white-space:pre-wrap;font-size:clamp(15px,4.4vw,20px);text-align:center;box-shadow:0 0 20px #2784ff49}
+#chain{font-size:12px;white-space:nowrap}
+@media(max-width:375px){#chain{font-size:10px}#sector{font-size:9px}}

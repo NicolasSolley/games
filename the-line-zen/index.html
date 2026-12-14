@@ -22,24 +22,24 @@
     <meta name="twitter:title" content="Blue Dot" />
     <meta name="twitter:description" content="Drag the blue dot. Touch blue, never red." />
     <meta name="twitter:image" content="https://nicolassolley.github.io/games/the-line-zen/og-image.jpg" />
-    <link rel="stylesheet" href="dot.css?v=1">
+    <link rel="stylesheet" href="dot.css?v=2">
   </head>
   <body>
     <main id="stage">
-      <canvas id="game" aria-label="Blue Dot. Drag sideways or steer with the arrow keys. Collect blue crystals and avoid red."></canvas>
+      <canvas id="game" aria-label="Blue Dot. Drag sideways or steer with the arrow keys. Match blue orbs and avoid red."></canvas>
       <audio id="music" src="blue.mp3" preload="none" loop></audio>
       <div id="hud" hidden>
         <button id="pause" aria-label="Pause game"><svg width="18" height="18" viewBox="0 0 18 18"><path stroke="white" stroke-width="4" d="M6 2V16M13 2V16"/></svg></button>
         <div class="readout"><strong id="points">0</strong><span id="sector"></span><strong id="chain"></strong></div>
         <div id="meter"><i></i></div>
-        <div id="status"></div>
+        <div id="status"></div><div id="puzzle"></div>
       </div>
       <div id="message" role="status"></div>
       <section id="menu">
         <div id="heading">
           <small id="kicker">NEON RUN</small>
           <h1>Blue Dot</h1>
-          <p id="hint">Drag to steer. Collect blue. Dodge red.</p>
+          <p id="hint">Drag to steer. Solve gates. Dodge red.</p>
         </div>
         <div id="actions">
           <button id="start">Play</button>
@@ -49,14 +49,14 @@
       </section>
       <dialog id="pauseBox">
         <h2>Paused</h2>
-        <p>Chain crystals for a higher score. White rings give you a shield. Blue switches open red gates.</p>
+        <p>Match one orb per row in the order shown. Keys open locks, clocks slow time and shields absorb one hit. Only the correct code or key opens a gate.</p>
         <button id="resume">Resume</button>
         <button id="restart">Restart</button>
         <a href="../">Back to games</a>
       </dialog>
     </main>
-    <script src="../arcade/play.js?v=10" data-game="the-line-zen"></script>
-    <script src="course.js?v=1"></script>
-    <script src="dot.js?v=1"></script>
+    <script src="../arcade/play.js?v=11" data-game="the-line-zen"></script>
+    <script src="course.js?v=2"></script>
+    <script src="dot.js?v=2"></script>
   </body>
 </html>
