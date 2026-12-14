@@ -30,8 +30,8 @@ canvas{background:linear-gradient(#02143299,transparent 24%,#050d3b30 65%,#06112
 @media(min-aspect-ratio:1/1){canvas{background-size:100% 100%,100% 100%}}
 #arcadeTip:empty{display:none}
 #multiplier-wrap{position:fixed;top:calc(55px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);pointer-events:none;z-index:3}
-#multiplier{display:block;color:#9efffa;font:900 clamp(38px,11vw,58px)/1 system-ui;font-variant-numeric:tabular-nums;text-shadow:0 0 20px #25dcdc,0 3px 8px #002441}
-#multiplier.max{color:#fff59e;text-shadow:0 0 20px #ffcf51,0 3px 8px #002441}
+#multiplier{display:block;padding:4px 16px 6px;border:2px solid #9cf9ff;border-radius:99px;background:#071a31;color:#fff;font:950 clamp(38px,11vw,58px)/1 system-ui;font-variant-numeric:tabular-nums;box-shadow:0 3px 0 #020a16,0 6px 16px #020a1699}
+#multiplier.max{color:#ffe883;border-color:#ffe883}
 @media(max-width:370px){#score{font-size:17px}#left{padding:4px 7px;gap:4px}}
 #haze{
   position:absolute; inset:0; pointer-events:none; z-index:4; opacity:0;
