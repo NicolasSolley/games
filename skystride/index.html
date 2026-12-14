@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Skystride</title>
+<style>
+*{box-sizing:border-box}body{background:#10142c;margin:0;color:white;overflow:hidden;font:800 16px system-ui;touch-action:none;user-select:none}
+canvas,main{position:fixed;inset:0;width:100%;height:100%}main{text-align:center;background:linear-gradient(#100c3c55,transparent 46%,#06062022 63%,#080d29ee)}
+h1{margin:0;font:1000 italic clamp(42px,min(14vw,12vh),120px)/.93 system-ui;letter-spacing:-.085em;transform:skewY(-5deg);text-shadow:0 .06em #bc385c,0 .1em #461c61}
+h1 span{color:#ffdb66}article{position:absolute;top:14%;width:100%}small{display:block;letter-spacing:.27em;margin-bottom:1.1em;font-size:12px}
+main footer{position:absolute;bottom:max(4%,env(safe-area-inset-bottom));width:100%;text-shadow:0 2px 4px #121535}
+main button{cursor:pointer;font:1000 italic 21px system-ui;border:none;border-radius:16px;background:#ffe26c;color:#181039;box-shadow:0 5px #ff8150;padding:12px 46px;margin:10px}
+main p{font-size:clamp(12px,2vh,17px);margin:8px}header,aside{position:absolute;left:50%;translate:-50%;text-align:center;pointer-events:none;text-shadow:0 3px 4px #081533;white-space:nowrap}
+header{top:calc(env(safe-area-inset-top) + 12px);font:1000 italic 26px system-ui}aside{top:18%;font:1000 italic clamp(18px,4vh,34px) system-ui;color:#fff4ad}
+@media(max-height:480px){article{top:7%}small{display:none}main footer{bottom:1%}main button{padding:6px 24px}aside{top:25%}}
+</style>
+<canvas aria-label="Swipe or use arrows to run, jump, slide and turn"></canvas>
+<header hidden></header><aside></aside>
+<main><article><small>ROOFTOP EXPRESS</small><h1>SKY<span>STRIDE</span></h1></article>
+<footer><p id="best"></p><button>RUN ▶</button><p>Swipe or use arrows · ↑ Jump · ↓ Slide<br>Move sideways to dodge or follow a turn sign</p></footer></main>
+<script src="../arcade/play.js?v=13" data-game="skystride"></script><script src="run.js"></script>
+</html>

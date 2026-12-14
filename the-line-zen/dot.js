@@ -14,7 +14,12 @@ let owner=null,lastX=0,scale,W,H,center,py,backdrop,track,prev=0,carry=0,toast=0
 const sy=wy=>py+y-wy;
 function currentSpeed(){
   const room=map.get(y);
-  if(room.kind==='cipher'&&!room.gate.open)return Math.min(138,103+zone(y)*4);
+  const puzzle=room.gate?.puzzle;
+  if(puzzle&&!room.gate.open&&!puzzle.failed){
+    const row=puzzle.rows[puzzle.step];
+    const start=puzzle.rows[puzzle.step-1]?.y??room.at;
+    return (row.y-start)/row.seconds;
+  }
   const speed=Math.min(246,184+zone(y)*11+(y%sector)/235);
   return Math.min(267,speed*pace);
 }
@@ -25,7 +30,7 @@ function puzzleHint(){
   const {rows,rule,step,failed}=gate.puzzle;
   if(failed)return 'Gate locked';
   if(!rule)return 'Match in order   '+rows.map((r,i)=>i<step?'✓':r.clue).join('   ');
-  return (step+1)+' / '+rows.length+'     '+rows[step].clue+(rule===2?' = ?':' number');
+  return (step+1)+' / '+rows.length+'     '+rows[step].clue;
 }
 function resize(){
   const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
@@ -331,6 +336,15 @@ function pickup(o){
 
   const a=o.x,b=sy(o.y),pulse=reduced?0:Math.sin(4*age+o.y);
   if(o.type==='choice'){
+    const puzzle=map.get(o.y).gate.puzzle;
+    const active=puzzle.rows[puzzle.step]?.y===o.y&&!puzzle.failed;
+    if(a<200){
+      c.save();c.textAlign='center';c.textBaseline='middle';
+      c.font='800 18px system-ui';c.fillStyle=active?'#fff5ac':'#98bedf';
+      c.fillText(puzzle.rule?o.clue:'Match '+o.clue,200,b-40,210);
+      c.restore();
+    }
+    if(active)circle(a,b,26,null,'#fff5ac',2);
     circle(a,b,26,'#2798ff32');circle(a,b,19,'#1261d6','#a6f8ff',2);
     c.save();c.textAlign='center';c.textBaseline='middle';c.font='900 21px system-ui';
     c.fillStyle='white';c.fillText(o.value,a,b);c.restore();return;

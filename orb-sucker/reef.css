@@ -68,3 +68,10 @@ canvas{background:linear-gradient(#02143299,transparent 24%,#050d3b30 65%,#06112
 @keyframes hazeOut{from{opacity:1}to{opacity:0}}
 @media(prefers-reduced-motion:reduce){#haze.show{animation:none}}
 canvas[data-map="1"],canvas[data-map="2"],canvas[data-map="3"]{background:#14082b}
+
+#multiplier{position:fixed;top:calc(57px + env(safe-area-inset-top));left:50%;translate:-50% 0;
+ margin:0;padding:0;border:0;background:none;box-shadow:none;font:1000 italic clamp(36px,7dvh,72px)/1 system-ui;
+ letter-spacing:-.055em;color:#daffff;-webkit-text-stroke:5px #043571;paint-order:stroke fill;
+ text-shadow:0 4px #1469ac,0 7px 9px #001842,0 0 22px #46fff6}
+#multiplier.max{color:#fff37d;text-shadow:0 4px #d04e13,0 6px 10px #652500,0 0 24px #ffbc16}
+header:has(#multiplier:not([hidden])) ~ #notice{opacity:0}

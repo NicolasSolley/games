@@ -32,11 +32,14 @@ const maxMultiplier=12;
 function multiplier(){return clamp(chain,1,maxMultiplier)}
 function showMultiplier(){
   const badge=$('#multiplier');
-  badge.hidden=owner===null;
+  badge.hidden=owner===null||chain<2;
+  badge.getAnimations().forEach(a=>a.cancel());
   badge.textContent='×'+multiplier();
   badge.classList.toggle('max',chain>=maxMultiplier);
   if(!badge.hidden && chain>1 && !reduced){
-    badge.animate?.([{transform:'scale(1.22)'},{transform:'scale(1)'}],{duration:160});
+    badge.animate?.([
+      {transform:'scale(.78)'},{transform:'scale(1.26) rotate(-4deg)',offset:.29},
+      {transform:'scale(.96)',offset:.73},{transform:'scale(1)'}],{duration:275,easing:'ease-out'});
   }
 }
 function hud(){
@@ -55,18 +58,57 @@ function changeMap(id){
   Maps.load(id,W,H);
   if(id===1)Classic.init();
 }
+// Four maps per chapter. Red hazards always keep their silhouette.
+let stage=0,chapter=0,pearls=[];
+function makePearls(){
+  if(stage<2)return [];
+  return Array.from({length:5},(_,k)=>{
+    const sprite=document.createElement('canvas');sprite.width=sprite.height=128;
+    const g=sprite.getContext('2d'),h=(stage*47+[0,22,52,175,208][k])%360;
+    const color=l=>'hsl('+h+' 94% '+l+'%)';
+    g.translate(64,64);
+    const glass=g.createRadialGradient(-14,-22,1,0,0,43);
+    [96,71,46,24,76].forEach((l,i)=>glass.addColorStop(i/4,color(l)));
+    g.shadowColor=color(65);g.shadowBlur=14;
+    Reef.circle(g,0,0,42,glass,'#efffff',3);g.shadowBlur=0;
+    g.strokeStyle=color(86);g.lineWidth=2.6;
+    for(let j=0;j<=chapter;j++){
+      const a=j*2*PI/(chapter+1);
+      g.beginPath();g.arc(0,0,35,a,a+5.4/(chapter+1));g.stroke();
+    }
+    // Cut-glass medallions with a different facet pattern at each stage.
+    const tips=3+stage%6,inner=[.84,.43,.62,.32][Math.floor(stage/6)];
+    g.beginPath();
+    for(let i=0;i<2*tips;i++){
+      const a=i*PI/tips-PI/2,r=i%2?26*inner:26;
+      g.lineTo(cos(a)*r,sin(a)*r);
+    }
+    g.closePath();g.fillStyle='#fff9df';g.shadowBlur=5;g.shadowColor='#091653';g.fill();
+    g.shadowBlur=0;Reef.circle(g,0,0,6+stage%3,color(42));
+    Reef.circle(g,-21,-25,6,'#ffffffcf');return sprite;
+  });
+}
 function seed(){
+  stage=(level-1)%24;chapter=Math.floor(stage/4);pearls=makePearls();
   changeMap((level-1)%Maps.names.length);
   mode='play';chain=0;wait=0;hold=0;orbs=[];hit=0;
-  left=Math.min(34,12+4*(level-1));
-  const reds=Math.min(9,level+2);
+  left=12+3*chapter+2*mapId;
+  const reds=Math.min(10,3+chapter+mapId);
   for(let i=0;i<left+reds;i++){
     let x,y;
     for(let j=0;j<100;j++){
       x=26*unit+random()*(W-52*unit);y=top+25*unit+random()*(bottom-top-50*unit);
       // Forest lanes and cove rings spread out into the open water after spawn.
-      if(j<35&&mapId===2)x=W*(.16+.34*(i%3))+sin(y/H*7)*W*.06+(random()-.5)*W*.08;
-      if(j<35&&mapId===3){
+      if(chapter&&j<30){
+        const a=i*2.4+j*.13, u=i/(left+reds), r=.15+.29*u;
+        const [dx,dy]=[
+          [0,0],[r*cos(a),r*sin(a)],[.38*sin(12*u),.9*u-.45],
+          [.36*cos(a),.34*sin(a*2)],[.42*(u*2-1),.21*(i%2?1:-1)+.13*cos(a)],
+          [.39*cos(a)*cos(3*a),.39*sin(a)*cos(3*a)]
+        ][chapter];
+        x=26*unit+(W-52*unit)*(.5+dx);y=top+25*unit+(bottom-top-50*unit)*(.5+dy);
+      }else if(j<35&&mapId===2)x=W*(.16+.34*(i%3))+sin(y/H*7)*W*.06+(random()-.5)*W*.08;
+      else if(j<35&&mapId===3){
         const angle=i*2.4+j*.32,ring=i%2?.28:.42;
         x=W*(.5+cos(angle)*ring);y=top+(bottom-top)*(.5+sin(angle)*ring);
       }
@@ -252,7 +294,7 @@ function update(dt){
       o.vx*=Math.exp(-dt*2.3);o.vy*=Math.exp(-dt*2.3);
     }else{
       const speed=hypot(o.vx,o.vy)||1;
-      const target=o.red?59+Math.min(82,level*6):38;
+      const target=o.red?59+Math.min(82,level*4):38;
       const k=1+(target/speed-1)*(1-Math.exp(-dt*2.7));
       o.vx=o.vx*k+sin(time+o.seed)*dt*15;o.vy=o.vy*k+cos(.8*time+o.seed)*dt*15;
     }
@@ -322,7 +364,10 @@ function draw(){
     if(o.scatter&&!reduced){
       for(let i=1;i<=4;i++)Reef.circle(c,o.x-o.vx*.014*i*unit,o.y-o.vy*.014*i*unit,(10-i*2)*unit,'#ffffff59');
     }
-    (mapId===1?Maps.classicOrb:Reef.orb)(c,o,(o.red?17:16)*unit,t);
+    if(!o.red&&pearls.length){
+      const r=24*unit;
+      c.drawImage(pearls[o.k],o.x-r,o.y-r,2*r,2*r);
+    }else (mapId===1?Maps.classicOrb:Reef.orb)(c,o,(o.red?17:16)*unit,t);
   }
   for(const r of rings){
     c.globalAlpha=r.life;Reef.circle(c,r.x,r.y,r.r*(1.45-r.life*.98),null,r.color,5*r.life);
@@ -332,13 +377,6 @@ function draw(){
     Reef.circle(c,f.x,f.y,4*unit*f.life,f.color);
   }
   c.globalAlpha=1;
-  if(active&&chain>1){
-    c.save();c.font='900 '+Math.round(18*unit)+'px system-ui';c.textAlign='center';
-    const x=clamp(p.x,54*unit,W-54*unit),y=p.y<top+100*unit?p.y+85*unit:p.y-69*unit;
-    c.lineWidth=5;c.strokeStyle='#0c3a78';c.fillStyle='white';
-    const label='×'+multiplier();
-    c.strokeText(label,x,y);c.fillText(label,x,y);c.restore();
-  }
   rewards=rewards.filter(a=>time-a.t<.56);
   c.save();c.textAlign='center';c.lineWidth=3;c.strokeStyle='#092458';
   c.font='900 '+Math.round(16*unit)+'px system-ui';c.fillStyle='#fff5ae';

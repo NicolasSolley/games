@@ -49,7 +49,7 @@ const Course=(()=>{
       case 'cipher':{
         // Pair placements come from the run seed. The answer swaps sides
         // independently of the room mirror, so memorizing a lane won't work.
-        const rule=n%4, gate=add('lock',548,0,{half:125,r:11,open:false});
+        const rule=n===0?0:1, gate=add('lock',548,0,{half:125,r:11,open:false});
         const count=n===0?2:3;
         const rows=[];
         for(let j=0;j<count;j++){
@@ -57,21 +57,40 @@ const Course=(()=>{
           const lane=((bits&1)?1:-1)*71,wy=count===2?160+j*213:125+j*158;
           const a=1+(bits>>>2)%5,b=1+(bits>>>5)%4;
           let answer,wrong,clue;
-          if(rule===0){
+          // Mix logic and visual patterns within each gate. Keep the opening tutorial.
+          const type=n===0?0:n===1&&j===0?1:1+((n-1)*3+j+seed%11)%11;
+          const shapes=['■','●','▲','◆'],s=shapes[a%4],q=shapes[(a+1)%4];
+          if(type===0){
             answer=['■','●','▲'][(bits>>>3)%3];
             wrong=['■','●','▲'][((bits>>>3)%3+1+(bits&1))%3];clue=answer;
-          }else if(rule===1){
-            answer=a*2;wrong=b*2-1;clue='Even';
-            if(j===1){[answer,wrong]=[wrong,answer];clue='Odd'}
-          }else if(rule===2){
-            answer=a+b;wrong=answer+(bits&2?1:-1);clue=a+' + '+b;
+          }else if(type===1){
+            answer=a*2;wrong=b*2-1;clue='Even number';
+            if(bits&2){[answer,wrong]=[wrong,answer];clue='Odd number'}
+          }else if(type===2){
+            answer=a+b;wrong=answer+(bits&2?1:-1);clue=a+' + '+b+' = ?';
+          }else if(type===3){
+            answer=a;wrong=a+1;clue=(a+b)+' − '+b+' = ?';
+          }else if(type===4){
+            answer=a+3*b;wrong=answer+1;clue=[a,a+b,a+2*b,'?'].join(', ');
+          }else if(type===5){
+            answer=s;wrong=q;clue=s+' '+q+' '+s+' '+q+'  ?';
+          }else if(type===6){
+            answer=a*b;wrong=answer+b;clue=a+' × '+b+' = ?';
+          }else if(type===7){
+            answer=b;wrong=b+1;clue=a+' + ? = '+(a+b);
+          }else if(type===8){
+            answer=['↑','→','↓','←'][a%4];wrong=['↓','←','↑','→'][a%4];clue='Opposite of '+wrong;
+          }else if(type===9){
+            answer=b*3;wrong=answer+1;clue='Multiple of 3';
+          }else if(type===10){
+            answer=a;wrong=a+2;clue='Between '+(a-1)+' and '+(a+1);
           }else{
             answer=a;wrong=a+b;clue='Lower';
-            if(j!==1){[answer,wrong]=[wrong,answer];clue='Higher'}
+            if(bits&4){[answer,wrong]=[wrong,answer];clue='Higher'}
           }
           node(wy,0,167,lane);
-          const row={y:at+wy,clue,answer,index:j,choices:[]};
-          for(const pos of [-71,71])row.choices.push(add('choice',wy,pos,{value:pos===lane?answer:wrong}));
+          const row={seconds:[2,3,4,6,7,9,10].includes(type)?4.6:3.6,y:at+wy,clue,answer,index:j,choices:[]};
+          for(const pos of [-71,71])row.choices.push(add('choice',wy,pos,{clue,value:pos===lane?answer:wrong}));
           rows.push(row);
         }
         node(548,0,151,0);
