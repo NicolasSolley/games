@@ -106,7 +106,7 @@ function resize(){
  const old=[w,h,topY,lowY],wide=innerWidth>innerHeight
  const k=min(innerWidth/(wide?610:384),innerHeight/(wide?352:583))
  w=innerWidth/k;h=innerHeight/k
- const ratio=min(2,devicePixelRatio||1,Math.sqrt(1550000/(innerWidth*innerHeight)))
+ const ratio=min(2.6,devicePixelRatio||1,Math.sqrt(1990000/(innerWidth*innerHeight)))
  canvas.width=Math.round(innerWidth*ratio);canvas.height=Math.round(innerHeight*ratio);scale=canvas.width/w
  topY=wide?53:74;lowY=h-(wide?22:36);margin=wide?42:23
  if(p)bounds()
@@ -234,6 +234,8 @@ function terrain(){
  for(let i=0;i<6;i++)box(w/2-50,lowY+i*11,100,9,stone,2)
  for(let i=0;i<3;i++)line(w/2-23,lowY+8+i*13,w/2+23,lowY+8+i*13,gem+'69',3)
  for(const a of walls){
+ dot(a.x+7,a.y+12,30,'#07133045',17,.45)
+ glow(a.x,a.y,45,gem+'43')
  landmarkProp(a.x,a.y)
  if(chapter===0)bush(a.x-12,a.y-23)
  }
@@ -534,9 +536,38 @@ function pause(){
 function sprite(id,x,y,size,flip=1,tilt=0,squash=1){
  g.save();g.translate(x,y);g.rotate(tilt);g.scale(flip/squash,squash);g.drawImage(art[id],-size/2,-size/2,size,size);g.restore()
 }
+// Light shafts and drifting petals, mist, dust, snow, sparks or stars are kept behind enemies.
+let detail=1,slowFrames=0,samples=0
+function weather(){
+ const tint=chapters[chapter].colors[3]
+ g.save()
+ g.globalCompositeOperation='lighter'
+ for(let i=0;i<3;i++){
+  const x=w*(.23+i*.42)+sin(.27*t+i)*23
+  const shaft=g.createLinearGradient(x,0,x-h*.45,h)
+  shaft.addColorStop(0,tint+'20');shaft.addColorStop(1,tint+'00')
+  g.fillStyle=shaft;g.beginPath();g.moveTo(x,0);g.lineTo(x+42,0)
+  g.lineTo(x+130-h*.48,h);g.lineTo(x-h*.48,h);g.fill()
+ }
+ const rate=[23,-11,9,53,-44,-7][chapter]
+ for(let i=0;i<detail*56;i++){
+  const depth=.43+.56*(i*31%71)/71
+  const x=(i*113.76+sin(t*.74+i)*23+w)%w
+  const y=((i*73+(t*rate-view*.27)*depth)%h+h)%h
+  const k=.5+.5*sin(t*1.67+i)
+  g.globalAlpha=.23+.4*k
+  if(chapter===0)dot(x,y,3.3*depth,'#ffb3ab',1.5*depth,t+i)
+  else if(chapter===4)line(x,y,x+1,y+depth*5,'#ff9730',1.5)
+  else if(chapter===5)star(x,y,depth*(1.4+3*k),tint,t*.4)
+  else dot(x,y,depth*2.1,chapter===3?'#fffaff':tint)
+  if(i%6===0&&chapter!==3)glow(x,y,9,tint+'76')
+ }
+ g.restore()
+}
 function paint(){
  g=ctx;g.setTransform(1,0,0,1,0,0);g.drawImage(bg,0,-Math.round(view*scale));g.scale(scale,scale)
- for(let i=0;i<31;i++){
+ if(state!=='menu')weather()
+ else for(let i=0;i<31;i++){
  const x=(i*113.76+sin(t+i)*12+w)%w,y=(i*73-t*13%h+h)%h
  g.globalAlpha=.48+sin(t*2+i)*.43;star(x,y,2+i%4,'#fffdad')
  }
@@ -614,6 +645,9 @@ function paint(){
  ring(p.x,p.y,25,'#11395588',3)
  if(p.charge>0)ring(p.x,p.y,25,p.charge===1?'#fffc75':'#40faff',3.6,-tau/4,-tau/4+tau*p.charge)
  if(p.safe>0&&elapsed>1)g.globalAlpha=.72+.24*sin(t*25)
+ if(p.charge===1){
+ for(let i=0;i<7;i++){const a=i*tau/7+t*2;star(p.x+cos(a)*29,p.y+sin(a)*29,2.8,'#fffda7',t)}
+ }
  const recoil=sin(Math.PI*p.recoil/.115)*3
  sprite('keeper'+selected,p.x-cos(p.angle)*recoil,p.y-7-sin(p.angle)*recoil+(p.moving?-abs(sin(t*12))*4:sin(t*4)),73,p.turn,p.moving?sin(t*12)*.102:-p.draw*.045,1-p.recoil*.61)
  bow()
@@ -713,6 +747,10 @@ window.onblur=()=>{keys.clear();pointer=null}
 document.onvisibilitychange=()=>{previous=0;keys.clear();pointer=null;save();syncMusic()}
 function frame(now){
  let dt=previous?min(.065,(now-previous)/1000):0;previous=now
+ if(state==='battle'){
+  if(dt>.023)slowFrames++
+  if(++samples>=90){detail=slowFrames>25?.42:1;samples=slowFrames=0}
+ }
  if(state==='menu'||state==='battle')t+=dt
  while(dt>0&&state==='battle'){const sub=min(dt,1/100);step(sub);dt-=sub}
  syncMusic();paint();requestAnimationFrame(frame)

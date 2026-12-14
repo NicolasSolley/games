@@ -38,6 +38,69 @@
   $('#best b').textContent=best;
   choose(0);
 
+  // Three looping recordings synthesized by art/sound.py. The shared bus owns mute and pause.
+  const voices={}
+  function startSound(){
+    for(const name of ['motor','swell','spray']){
+      if(voices[name])continue
+      try{
+        const a=Arcade.context()
+        voices[name]={}
+        fetch(name+'.mp3').then(r=>r.arrayBuffer()).then(data=>a.decodeAudioData(data)).then(buffer=>{
+          const node=a.createBufferSource(),gain=a.createGain()
+          node.buffer=buffer;node.loop=true;gain.gain.value=0
+          const pan=name==='spray'&&a.createStereoPanner?.()
+          node.connect(gain)
+          if(pan)gain.connect(pan).connect(Arcade.bus)
+          else gain.connect(Arcade.bus)
+          node.start()
+          voices[name]={node,gain,pan,a}
+        }).catch(()=>delete voices[name])
+      }catch{}
+    }
+  }
+  function mixWater(){
+    const race=state==='race',speed=clamp(dist*.012/14,0,1),turn=abs(bank)
+    const bite=jump>0?0:1,load=min(1,boost*2)
+    function mix(name,level,rate){
+      const {node,gain,pan,a}=voices[name]||{}
+      if(!node)return
+      gain.gain.setTargetAtTime(level,a.currentTime,name==='spray'?.038:.115)
+      node.playbackRate.setTargetAtTime(rate,a.currentTime,.105)
+      if(pan)pan.pan.setTargetAtTime(-bank*.79,a.currentTime,.052)
+    }
+    mix('swell',.22+.06*abs(heave),1)
+    mix('motor',race?.37+.073*load:0,race?.78+.46*speed+.19*load+.12*(1-bite)-.065*turn+.025*pitch:.44)
+    mix('spray',race?bite*(.094+.28*turn+.08*speed+.38*slap):state==='crash'?.42*max(0,1-crash*2):0,.82+.31*turn+.15*speed)
+  }
+  let bank=0,heave=0,rise=0,pitch=0,slap=0,foam=0
+  const drops=[]
+  function swellAt(z,t){return .083*sin(z*.32+t*1.6)+.042*sin(z*.571-t*1.27)+.021*sin(z*.92+t*2.9)}
+  function ride(dt,landed){
+    const target=swellAt(dist,time)
+    const old=rise
+    rise+=(235*(target-heave)-18*rise)*dt
+    heave+=rise*dt
+    pitch+=((swellAt(dist+2,time)-swellAt(dist-2,time))*1.13-pitch)*(1-exp(-13*dt))
+    bank+=(velocity/6-bank)*(1-exp(-12*dt))
+    slap*=exp(-7*dt)
+    if(landed){slap=1;rise=-1.9}
+    else if(old<0&&rise>=0&&heave<-.053)slap=max(slap,.27)
+    const turn=abs(bank)
+    if(!jump)foam+=dt*(reduced?85:348)*(turn+slap*1.9)
+    while(foam>=1){
+      foam--
+      const side=Math.random()<.5+.42*bank?-1:1
+      const force=clamp(.24+turn*.84+slap,0,1.25)*(.38+Math.random()*.67)
+      drops.push({x:x*.8+side*.38,y:-.28-heave+Math.random()*.29,vx:side*(1+force*2.94),
+        vy:-force*5.7,age:0,r:.007+Math.random()*.034})
+    }
+    for(let i=drops.length-1;i>=0;i--){
+      const p=drops[i]
+      p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=19*dt
+      if(p.age>.62||p.y>.37)drops.splice(i,1)
+    }
+  }
   // Short stereo-free synth voices share the arcade limiter and mute switch.
   let beat=0,beatTime=0;
   function note(freq,duration,level,type='sine',end=freq){
@@ -45,7 +108,7 @@
     try{
       const a=Arcade.context(),t=a.currentTime,o=a.createOscillator(),g=a.createGain();
       o.type=type;o.frequency.value=freq;o.frequency.exponentialRampToValueAtTime(end,t+duration);
-      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.014);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level*.47,t+.014);
       g.gain.exponentialRampToValueAtTime(.0001,t+duration);
       o.connect(g).connect(Arcade.bus);o.start(t);o.stop(t+duration+.01);
     }catch{}
@@ -85,7 +148,7 @@
   }
   function race(){
     if(start.disabled||state==='race'||state==='crash')return;
-    state='race';menu.hidden=true;run.hidden=false;
+    startSound();drops.length=0;bank=heave=rise=pitch=slap=foam=0;state='race';menu.hidden=true;run.hidden=false;
     left=right=shield=false;owner=null;objects=[];spray=[];
     x=aim=velocity=dist=jump=boost=chain=gates=bonus=path=row=invincible=crash=beat=beatTime=0;
     next=29;populate();hud();say('3 GATES = SHIELD',1.45);
@@ -106,7 +169,7 @@
     call.textContent=text;notice=len;call.style.opacity=1;
   }
   function finish(){
-    state='over';
+    state='over';drops.length=0;bank=heave=rise=pitch=slap=0;
     const score=floor(dist)+bonus,prev=record;
     record=max(record,gates);
     const unlocked=paints.find(p=>p[1]>prev&&p[1]<=record);
@@ -160,9 +223,11 @@
     const old=x;
     x+=(aim-x)*(1-exp(-16*dt));
     velocity+=(clamp((x-old)/dt,-6,6)-velocity)*(1-exp(-12*dt));
+    const landed=jump>0&&jump<=dt
     jump=max(0,jump-dt);boost=max(0,boost-dt);invincible=max(0,invincible-dt);
     const before=dist;
     dist+=dt*(17+min(14,dist*.012)+7*min(1,boost*3));
+    ride(dt,landed)
     if(floor(before)!==floor(dist))run.querySelector('strong').textContent=floor(dist)+bonus;
     if(floor(dist/400)>floor(before/400)){
       const zone=floor(dist/400);
@@ -224,17 +289,23 @@
     const gr=g.createLinearGradient(0,y,0,y+h);
     colors.forEach((col,i)=>gr.addColorStop(i/(colors.length-1),col));return gr;
   }
+  let quality=1,frames=0,slow=0
+  function seaSize(){
+    const k=min(1.48,ratio,Math.sqrt(345000/(W*(H-horizon))))*quality
+    sea.width=Math.round(W*k)
+    sea.height=Math.round((H-horizon)*k)
+    pixels=sg.createImageData(sea.width,sea.height)
+  }
   function resize(){
     if(W===canvas.clientWidth&&H===canvas.clientHeight)return;
     W=canvas.clientWidth;H=canvas.clientHeight;
-    ratio=min(devicePixelRatio||1,2,max(1,Math.sqrt(940000/(W*H))));
+    ratio=min(devicePixelRatio||1,2.65,max(1,Math.sqrt(1750000/(W*H))));
     canvas.width=Math.round(W*ratio);canvas.height=Math.round(H*ratio);
     c.setTransform(ratio,0,0,ratio,0,0);
     landscape=W>H;U=min(W,H*.95);lane=U*.194;
     horizon=H*(landscape?.35:.365);
-    sea.width=Math.round(min(490,W*.95))
-    sea.height=Math.round(min(314,(H-horizon)*.68))
-    pixels=sg.createImageData(sea.width,sea.height)
+    c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'
+    seaSize()
     release();draw();
   }
   const project=z=>19/(19+z);
@@ -342,18 +413,28 @@
   }
   const sea=surface(1,1),sg=sea.getContext('2d')
   let pixels
+  function sample(u,row,next,v){
+    const l=floor(u),t=u-l,a=l&255,b=(l+1)&255
+    const low=normal[row+a]*(1-t)+normal[row+b]*t
+    return low+(normal[next+a]*(1-t)+normal[next+b]*t-low)*v
+  }
+  let lightColors,daylight=1
   function ocean(scroll,sunX,colors){
     const w=sea.width,h=sea.height,d=pixels.data,S=sunX/W
     const [,,deep,shoal,light]=colors
     let q=0
     for(let j=0;j<h;j++){
       const f=(j+.5)/h,depth=1/(.035+f),z=depth*95+scroll*4.6
-      const dz=(floor(z+time*9)&255)<<8,rz=(floor(z*1.81-time*14)&255)<<8
-      const span=295*depth*W/H,dx=span/w,fade=min(1,6*f)
+      const a=z+time*9,rowB=z*1.81-time*14,va=a-floor(a),vb=rowB-floor(rowB)
+      const dz=(floor(a)&255)<<8,rz=(floor(rowB)&255)<<8
+      const world=scroll+19*((seaY(1)-horizon)/(H-horizon)/f-1)
+      const swell=swellAt(world,time)*1.87
+      const fine=clamp((f-.08)*3.5,0,1)*.49
+      const span=295*depth*W/H,dx=span/w,fade=min(1,4*f)
       const r=deep[0]+(shoal[0]-deep[0])*f,g=deep[1]+(shoal[1]-deep[1])*f,b=deep[2]+(shoal[2]-deep[2])*f
       let u=-span*.5+x*41+time*3
       for(let i=0;i<w;i++,u+=dx){
-        const n=normal[dz|(floor(u)&255)]+.6*normal[rz|(floor(u*2.07-time*11)&255)]
+        const n=fade*(sample(u,dz,(dz+256)&65535,va)+fine*sample(u*2.07-time*11,rz,(rz+256)&65535,vb)+swell)
         const lens=(i/w-S+n*.084)*3.6
         const glare=1/(1+lens*lens*14+f*f*7)
         const shine=max(0,n+.12),spec=min(1,glare*(.23+shine*shine*2.4)+max(0,n-1.02)*.85*fade)
@@ -411,6 +492,7 @@
     const phase=(dist/400)%4,zone=floor(phase),t=clamp((phase-zone-.34)/.66,0,1),blend=t*t*(3-2*t)
     const colors=skies[zone].map((v,k)=>v.map((n,i)=>Math.round(n+(skies[(zone+1)%4][k][i]-n)*blend)))
     const night=zone===1?blend:zone===2?1-blend:0
+    lightColors=colors;daylight=1-night
     const sunX=W*(.73+.082*sin(scroll*.006)-x*.036)
     const sunY=horizon*(.43+.45*(zone===0?blend:zone===1?1-blend:0))
     c.fillStyle=gradient(c,0,horizon,rgb(colors[0]),rgb(colors[1]));c.fillRect(0,0,W,horizon+1)
@@ -531,13 +613,15 @@
   const fleet=paints.map((_,skin)=>[0,1,2,3].map(i=>{
     const image=new Image();image.src='boat-'+skin+'-'+i+'.webp';return image;
   }));
+  let vessel
+  try{vessel=makeVessel()}catch{}
   function boat(px,py,scale,air){
     const racing=state==='race'||state==='crash';
-    const roll=velocity/6,turn=abs(roll),side=roll<0?-1:1;
+    const roll=bank,turn=abs(roll),side=roll<0?-1:1;
     const pose=racing?(turn>.64?2:turn>.18?1:0):3;
     const frame=fleet[paint][pose],im=frame.naturalWidth?frame:fleet[paint][0];
     c.save();c.translate(px,py);c.scale(scale,scale);
-    c.save();c.translate(0,-.21);c.rotate(racing?0:-.45);oval(c,'#002b3e66',0,0,.4,.57);c.restore();
+    c.save();c.translate(0,-.31);c.rotate(racing?roll*.29:.45);oval(c,'#002b3e66',0,0,.4,.57);c.restore();
     if(state==='race'&&air<.06){
       const tail=(H-py)/scale+.3;
       for(const s of [-1,1]){
@@ -561,9 +645,35 @@
         poly(c,plume,s*.11,0,s*.36,0,s*.55,.97,s*.17,.97);
       }
     }
-    c.translate(0,-air+sin(time*6)*.017);
-    if(racing)c.scale(side,1);
-    c.rotate((racing?turn*.085:.035*sin(time*1.3))+sin(time*2)*.012);
+    if(state==='race'&&!jump){
+      for(const s of [-1,1]){
+        const force=clamp(-s*roll+slap,0,1)
+        if(force<.035)continue
+        c.save();c.scale(s,1);c.translate(.37,-.25-heave)
+        const crest=gradient(c,-force*.71,force+.28,'#ffffff00','#ffffffab','#8ff6ff23')
+        c.fillStyle=crest;c.beginPath();c.moveTo(0,.15)
+        c.quadraticCurveTo(.37,-.04,.98*force,-force*.71)
+        c.quadraticCurveTo(.81*force,.04,force*1.25,.56)
+        c.lineTo(.03,.36);c.fill();c.restore()
+      }
+    }
+    const lift=racing?heave:.042*sin(time*2.7)
+    const trim=racing?pitch+.21*sin(PI*jump/.94)*cos(PI*jump/.94):.036*sin(time*2)
+    const mesh=vessel?.(paint,clamp(Math.ceil(scale*ratio*2.1/32)*32,160,576),
+      racing?roll*.365:.48+.044*sin(time*.83),trim,racing?roll*.235+.029*sin(time*5):.04*sin(time*1.32),lightColors,daylight)
+    if(mesh&&air<.03){
+      // Reflect narrow strips of the transom, breaking them up as the prop wash grows.
+      c.save()
+      for(let j=0;j<10;j++){
+        c.globalAlpha=(1-j/10)*(racing?.095:.27)
+        c.drawImage(mesh,0,mesh.height*(.705-j*.023),mesh.width,mesh.height*.023,
+          -.99+(.02+.011*j)*sin(time*5+j*1.8),-.036+j*.028,1.98,.03)
+      }
+      c.restore()
+    }
+    c.translate(0,-air-lift*(reduced?.38:1));
+    if(racing&&!mesh)c.scale(side,1);
+    if(!mesh)c.rotate((racing?turn*.085:.035*sin(time*1.3))+sin(time*2)*.012);
     if(state==='crash'){
       c.rotate(crash*5);c.scale(max(0,1-crash*2.6),max(0,1-crash*2.6));
     }
@@ -575,7 +685,10 @@
       c.lineWidth=.018;c.strokeStyle='#8cfff6';c.stroke();
       for(const s of [-1,1])oval(c,'white',s*.83*cos(time*3),-.39+s*.88*sin(time*3),.027);
     }
-    if(im.naturalWidth){
+    if(mesh){
+      c.drawImage(mesh,-.99,-1.43,1.98,1.98)
+    }else if(im.naturalWidth){
+      c.scale(1,1+trim*.56)
       const width=racing?1.55:1.64;
       c.drawImage(im,-width*.5+(racing?turn*.157:.11),-width*.855,width,width);
     }else{
@@ -583,6 +696,15 @@
       oval(c,'#191d55',0,-.38,.19,.31);
     }
     c.restore();
+    if(state==='race'){
+      c.save();c.translate(px,py);c.scale(scale,scale)
+      for(const p of drops){
+        const u=p.x-x*.8
+        c.globalAlpha=clamp(1-p.age*1.61,0,1)
+        line(c,'#f0ffff',p.r,u,p.y,u+p.vx*.011,p.y+p.vy*.011)
+      }
+      c.restore()
+    }
     for(const p of spray){
       oval(c,p.color,px+p.x*scale,py+scale*(p.y-.24),p.r*scale*min(1,p.life*5));
     }
@@ -616,6 +738,15 @@
   function frame(now){
     requestAnimationFrame(frame);
     if(Arcade.paused)return;
+    mixWater()
+    if(last&&state==='race'){
+      frames++;if(now-last>23)slow++
+      if(frames>=100){
+        const k=slow>29?max(.64,quality-.12):slow<3?min(1,quality+.06):quality
+        if(k!==quality){quality=k;seaSize()}
+        slow=frames=0
+      }
+    }
     if(last)carry+=clamp((now-last)*.001,0,.08);
     last=now;
     while(carry>=1/120){step(1/120);carry-=1/120}

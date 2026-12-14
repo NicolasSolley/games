@@ -369,7 +369,7 @@ function prepare(budget){
 function reset(){
  for(const path of [road,...branches,...retired])if(path)remove(path.group)
  retired=[];stage=zone=distance=total=chosen=x=lane=z=jump=height=slide=incoming=stride=duck=0
- fall=null;finger=null;grace=landing=lean=0;pace=1;approach=previousApproach=radius
+ motes.length=0;fall=null;finger=null;grace=landing=lean=0;pace=1;approach=previousApproach=radius
  speed=14;road=segment(0,0,0,0)
  while(!road.builder.next().done){}
  plan();prepare(1000)
@@ -415,8 +415,61 @@ function follow(){
  if(fall)fallPose(yaw)
  horizon.style.backgroundPositionX=(camera.aspect*50-200-view*200/PI)+"dvh"
 }
+// A single batch of paired wings crosses the ravine. Each flock has its own flight path.
+const wings=new T.BufferGeometry()
+wings.setAttribute('position',new T.Float32BufferAttribute([0,0,0,.33,.09,-.16,.87,.024,-.06,.31,.03,.15],3))
+wings.setIndex([0,1,3,1,2,3])
+const birds=new T.InstancedMesh(wings,new T.MeshBasicMaterial({color:0x263846,side:T.DoubleSide}),16)
+const mote=new T.Object3D(),debris=new T.InstancedMesh(geo.gem,new T.MeshBasicMaterial(),64)
+for(const mesh of [birds,debris]){mesh.frustumCulled=false;scene.add(mesh)}
+const motes=[],trailColor=new T.Color()
+function footfall(n){
+ const side=sin(stride+.3)>0?1:-1
+ for(let i=0;i<n;i++){
+  const alpha=random()*2*PI
+  if(motes.length>=64)motes.shift()
+  motes.push({x:hero.position.x+side*.083,y:.087,z:hero.position.z,vx:cos(alpha)*.76,vz:sin(alpha)*.76,vy:.5+random()*1.42,start:time})
+ }
+}
+function scenery(){
+ const {ox,oz,yaw}=road
+ const forward=road.len*.58
+ const flight=sin(time*.29+stage)*14
+ let n=0
+ for(let i=0;i<8;i++){
+  const right=flight+i*.89,along=forward+sin(i*7)*2+cos(time*.22)*3
+  mote.position.set(ox+sin(yaw)*along+cos(yaw)*right,5.4+sin(i*23)*1.53+.3*sin(time*1.2+i),oz-cos(yaw)*along+sin(yaw)*right)
+  for(const s of [-1,1]){
+   mote.rotation.set(0,-yaw+1.57,s*(.27+.58*sin(time*6+i)))
+   mote.scale.set(.56*s,.56,.56)
+   mote.updateMatrix();birds.setMatrixAt(n++,mote.matrix)
+  }
+ }
+ birds.instanceMatrix.needsUpdate=true
+ n=0
+ for(let i=motes.length-1;i>=0;i--){
+  const m=motes[i],age=time-m.start,y=m.y+m.vy*age-5*age*age
+  if(y<.035||age>.42){motes.splice(i,1);continue}
+  mote.position.set(m.x+m.vx*age,y,m.z+m.vz*age)
+  mote.rotation.set(age*11,i,age*8)
+  mote.scale.setScalar(.058*(1-age/.43));mote.updateMatrix()
+  debris.setMatrixAt(n,mote.matrix)
+  debris.setColorAt(n++,trailColor.set([0xffd18a,0xdfffff,0xff7739][zone]))
+ }
+ debris.count=n;debris.instanceMatrix.needsUpdate=true
+ if(n)debris.instanceColor.needsUpdate=true
+}
+let quality=1,frames=0,slow=0
+function tune(dt){
+ if(!renderer.shadowMap||!dt)return
+ if(dt>.023)slow++
+ if(++frames<110)return
+ const next=slow>33?max(.52,quality-.12):slow<3?min(1,quality+.08):quality
+ slow=frames=0
+ if(next!==quality){quality=next;resize()}
+}
 function draw(){
- atmosphere();follow()
+ atmosphere();follow();scenery()
  if(renderer.shadowMap){
   // Anchor the light on whole shadow texels to prevent shimmer on distant stone.
   const lx=Math.round((hero.position.x-sin(camera.rotation.y)*5)*32)/32
@@ -535,10 +588,10 @@ function advance(dt){
  const remain=road.len-z
  const old=stride
  stride+=step/speed*(12.35+(speed-14)*.36)
- if(floor(stride/PI)>floor(old/PI)&&!jump&&!slide)fx(road.bridge?'wood':'step')
+ if(floor(stride/PI)>floor(old/PI)&&!jump&&!slide){fx(road.bridge?'wood':'step');footfall(4)}
  lean+=((lane*1.47-x)*.16-lean)*(1-Math.exp(-dt*12))
  landing=max(0,landing-dt*5.5)
- if(jump>0&&jump<=dt)landing=.94
+ if(jump>0&&jump<=dt){landing=.94;footfall(18)}
  x+=(lane*1.47-x)*(1-Math.exp(-dt*19))
  jump=max(0,jump-dt);slide=max(0,slide-dt)
  height=slide?max(0,height-dt*13):jump*(.77-jump)*11.9
@@ -611,7 +664,7 @@ canvas.onpointercancel=()=>finger=null
 function resize(){
  camera.aspect=innerWidth/innerHeight
  camera.fov=camera.aspect<.65?68:57;camera.updateProjectionMatrix()
- renderer.setPixelRatio(min(1.65,devicePixelRatio,Math.sqrt(1400000/(innerWidth*innerHeight))))
+ renderer.setPixelRatio(min(2.4,devicePixelRatio,Math.sqrt(2030000/(innerWidth*innerHeight)))*quality)
  renderer.setSize(innerWidth,innerHeight,false);draw()
 }
 function frame(now){
@@ -620,7 +673,7 @@ function frame(now){
   time+=dt
   if(mode==='fall')advanceFall(dt)
   if(mode==='run'){
-   score(zone);prepare(z>32?12:4)
+   tune(dt);score(zone);prepare(z>32?12:4)
    while(dt>0&&mode==='run'){const step=min(dt,1/90);advance(step);dt-=step}
   }
   draw()
